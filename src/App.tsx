@@ -4,8 +4,7 @@ import {
   AlertCircle,
   CalendarRange,
   CheckCircle2,
-  Cloud,
-  CloudOff,
+  ChevronDown,
   Database,
   Download,
   FilePlus2,
@@ -14,6 +13,7 @@ import {
   History,
   Info,
   LogIn,
+  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -146,6 +146,29 @@ const NAV_ITEMS: Array<{
   },
 ];
 
+function GoogleGIcon({ className = 'w-3.5 h-3.5 shrink-0' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+      />
+    </svg>
+  );
+}
+
 export default function App() {
   const [db, setDb] = useState<AppDatabase>(() => getSeedDatabase());
   const [isLoaded, setIsLoaded] = useState(false);
@@ -173,17 +196,41 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Cloud Sync State
+  // Login Akun Google & Real-Time Firestore State
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [cloudSyncState, setCloudSyncState] = useState<CloudSyncState>('offline');
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [googleMenuOpen, setGoogleMenuOpen] = useState(false);
 
   const dbRef = useRef<AppDatabase>(db);
   dbRef.current = db;
   const cloudUserRef = useRef<User | null>(null);
   cloudUserRef.current = cloudUser;
+  const googleMenuRef = useRef<HTMLDivElement | null>(null);
   const logoPushTimerRef = useRef<number | null>(null);
   const lastRemoteToastAtRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!googleMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (googleMenuRef.current && !googleMenuRef.current.contains(e.target as Node)) {
+        setGoogleMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setGoogleMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [googleMenuOpen]);
+
+  useEffect(() => {
+    if (!cloudUser) setGoogleMenuOpen(false);
+  }, [cloudUser]);
 
   const getActiveEditorEmail = useCallback(() => {
     return cloudUserRef.current?.email || 'Pengguna Lokal';
@@ -413,10 +460,13 @@ export default function App() {
   const handleSignInGoogle = async () => {
     try {
       const user = await signInWithGoogle();
-      notify(`Masuk ke Cloud Sync sebagai ${user.email || user.displayName}.`, 'success');
+      notify(
+        `Login Akun Google berhasil sebagai ${user.email || user.displayName}. Sinkronisasi real-time aktif.`,
+        'success'
+      );
     } catch (err) {
       notify(
-        err instanceof Error ? `Login Google dibatalkan/gagal: ${err.message}` : 'Login Google gagal.',
+        err instanceof Error ? `Login Akun Google dibatalkan/gagal: ${err.message}` : 'Login Akun Google gagal.',
         'error'
       );
     }
@@ -424,11 +474,12 @@ export default function App() {
 
   const handleSignOutGoogle = async () => {
     try {
+      setGoogleMenuOpen(false);
       await signOutGoogle();
       setCloudSyncState('offline');
-      notify('Keluar dari Cloud Sync. Penyimpanan tetap berjalan lokal.', 'info');
+      notify('Keluar dari Akun Google. Penyimpanan tetap berjalan lokal.', 'info');
     } catch {
-      notify('Gagal keluar dari akun Google.', 'error');
+      notify('Gagal keluar dari Akun Google.', 'error');
     }
   };
 
@@ -1934,10 +1985,10 @@ export default function App() {
                   )}
                   {cloudUser
                     ? cloudSyncState === 'syncing'
-                      ? 'Menyinkronkan Cloud...'
+                      ? `Menyinkronkan (${cloudUser.email})...`
                       : cloudSyncState === 'error'
-                        ? 'Gangguan Sync (Lokal Aktif)'
-                        : `Live Sync Aktif (${cloudUser.email})`
+                        ? `Gangguan Sync (${cloudUser.email})`
+                        : `Real-Time Aktif (${cloudUser.email})`
                     : 'Penyimpanan Lokal Otomatis'}
                 </span>
                 {db.lastEditInfo && (
@@ -1957,37 +2008,151 @@ export default function App() {
 
           <div className="flex items-center gap-2 shrink-0">
             {cloudUser ? (
-              <button
-                type="button"
-                onClick={handleSyncNow}
-                title={`Sinkronkan dengan Cloud (${cloudUser.email})`}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                  cloudSyncState === 'syncing'
-                    ? 'bg-blue-50 text-blue-800 border-blue-200'
-                    : cloudSyncState === 'error'
-                      ? 'bg-red-50 text-red-800 border-red-200'
-                      : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                }`}
-              >
-                {cloudSyncState === 'syncing' ? (
-                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Cloud className="w-3.5 h-3.5" />
+              <div ref={googleMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setGoogleMenuOpen((prev) => !prev)}
+                  aria-expanded={googleMenuOpen}
+                  aria-haspopup="menu"
+                  title={`Login Akun Google aktif: ${cloudUser.email || cloudUser.displayName || 'Terhubung'}`}
+                  className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                    cloudSyncState === 'syncing'
+                      ? 'bg-blue-50 text-blue-800 border-blue-200'
+                      : cloudSyncState === 'error'
+                        ? 'bg-red-50 text-red-800 border-red-200'
+                        : 'bg-emerald-50 text-emerald-900 border-emerald-200 hover:bg-emerald-100'
+                  }`}
+                >
+                  {cloudSyncState === 'syncing' ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-700 shrink-0" />
+                  ) : (
+                    <GoogleGIcon className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>Login Akun Google</span>
+                  {cloudUser.email && (
+                    <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] font-normal text-emerald-800 bg-white/80 border border-emerald-200/80 rounded px-1.5 py-0.5 max-w-[165px] truncate">
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          cloudSyncState === 'syncing'
+                            ? 'bg-blue-500 animate-pulse'
+                            : cloudSyncState === 'error'
+                              ? 'bg-red-500'
+                              : 'bg-emerald-500'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{cloudUser.email}</span>
+                    </span>
+                  )}
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 opacity-70 transition-transform ${
+                      googleMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {googleMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-lg shadow-lg py-2 z-50"
+                  >
+                    <div className="px-3.5 py-2 border-b border-slate-100">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                          Akun Google Aktif
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded border ${
+                            cloudSyncState === 'syncing'
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                              : cloudSyncState === 'error'
+                                ? 'bg-red-50 text-red-700 border-red-200'
+                                : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              cloudSyncState === 'syncing'
+                                ? 'bg-blue-500 animate-pulse'
+                                : cloudSyncState === 'error'
+                                  ? 'bg-red-500'
+                                  : 'bg-emerald-500'
+                            }`}
+                          />
+                          {cloudSyncState === 'syncing'
+                            ? 'Menyinkronkan...'
+                            : cloudSyncState === 'error'
+                              ? 'Gangguan Sync'
+                              : 'Real-Time Aktif'}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-xs font-semibold text-slate-900 truncate">
+                        {cloudUser.displayName || 'Pengguna Google'}
+                      </div>
+                      <div className="text-[11px] text-slate-600 truncate">{cloudUser.email}</div>
+                      {lastSyncedAt && (
+                        <div className="text-[10px] text-slate-400 mt-0.5">
+                          Sinkron terakhir: {new Date(lastSyncedAt).toLocaleTimeString('id-ID')}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="py-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setGoogleMenuOpen(false);
+                          handleSignInGoogle();
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <GoogleGIcon className="w-3.5 h-3.5 shrink-0" />
+                        <span>Ganti Akun Google</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={cloudSyncState === 'syncing'}
+                        onClick={() => {
+                          setGoogleMenuOpen(false);
+                          handleSyncNow();
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 text-blue-600 shrink-0 ${
+                            cloudSyncState === 'syncing' ? 'animate-spin' : ''
+                          }`}
+                        />
+                        <span>Sinkronkan Data Sekarang</span>
+                      </button>
+
+                      <div className="my-1 border-t border-slate-100" />
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={handleSignOutGoogle}
+                        className="w-full px-3.5 py-2 text-left text-xs text-red-700 hover:bg-red-50 flex items-center gap-2.5 cursor-pointer"
+                      >
+                        <LogOut className="w-3.5 h-3.5 shrink-0" />
+                        <span>Keluar dari Akun Google</span>
+                      </button>
+                    </div>
+                  </div>
                 )}
-                <span className="hidden md:inline">
-                  {cloudSyncState === 'syncing' ? 'Sync...' : 'Cloud Sync'}
-                </span>
-              </button>
+              </div>
             ) : (
               <button
                 type="button"
                 onClick={handleSignInGoogle}
-                title="Masuk Google untuk sinkronisasi online antar perangkat"
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                title="Login Akun Google untuk sinkronisasi online antar perangkat"
+                className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-800 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap cursor-pointer shadow-xs"
               >
-                <CloudOff className="w-3.5 h-3.5 text-slate-500 hidden sm:inline" />
-                <LogIn className="w-3.5 h-3.5 sm:hidden" />
-                <span className="hidden sm:inline">Login Cloud Sync</span>
+                <GoogleGIcon className="w-3.5 h-3.5 shrink-0" />
+                <span>Login Akun Google</span>
               </button>
             )}
 

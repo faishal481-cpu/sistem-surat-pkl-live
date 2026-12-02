@@ -882,7 +882,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md cursor-pointer whitespace-nowrap"
                   >
                     <LogIn className="w-3.5 h-3.5" />
-                    Masuk dengan Google
+                    Login Akun Google
                   </button>
                 </div>
               )}
