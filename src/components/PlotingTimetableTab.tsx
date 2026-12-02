@@ -12,10 +12,13 @@ import {
   FilePlus2,
   FileSpreadsheet,
   FilterX,
+  GitMerge,
   Plus,
+  PlusCircle,
   Search,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Square,
   Trash2,
   Upload,
@@ -23,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CqJabatanItem,
   Dudi,
   JenisSurat,
   PlotingDraftPrefill,
@@ -33,9 +37,15 @@ import {
   Siswa,
 } from '../types';
 import {
+  findUnregisteredPlotingDudis,
+  matchDudiWithMaster,
+  UnregisteredPlotingDudiSummary,
+} from '../utils/dudiMatching';
+import {
   downloadPlotingTemplateExcel,
   exportPlotingMatrixToExcel,
   parsePlotingExcelFile,
+  PlotingExcelAutoCorrection,
 } from '../utils/excel';
 import {
   estimatePeriodeFromDates,
@@ -66,11 +76,13 @@ import {
   MONTH_SHORT_LABELS,
 } from '../utils/plotingSync';
 import { ConfirmDialog } from './ConfirmDialog';
+import { CqCombobox } from './CqCombobox';
 import { IndoDateInput } from './IndoDateInput';
 
 interface PlotingTimetableTabProps {
   siswaList: Siswa[];
   dudiList: Dudi[];
+  cqList: CqJabatanItem[];
   programKeahlianList: ProgramKeahlianItem[];
   plotingList: PlotingRecord[];
   settings: SchoolSettings;
@@ -80,6 +92,12 @@ interface PlotingTimetableTabProps {
     logDetail?: string,
     action?: 'CREATE' | 'UPDATE' | 'DELETE' | 'IMPORT'
   ) => void;
+  onAddMasterDudiFromPloting: (payload: {
+    nama_dudi: string;
+    kota_dudi: string;
+    cq_jabatan: string;
+  }) => void;
+  onRemapPlotingDudiToMaster: (rawDudiName: string, targetMasterDudi: Dudi) => void;
   onCreateLetterFromPloting: (prefill: Omit<PlotingDraftPrefill, 'nonce'>) => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -127,10 +145,13 @@ function getDefaultDatesForMonth(year: number, monthIdx: number): { start: strin
 export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   siswaList,
   dudiList,
+  cqList,
   programKeahlianList,
   plotingList,
   settings,
   onSavePlotingList,
+  onAddMasterDudiFromPloting,
+  onRemapPlotingDudiToMaster,
   onCreateLetterFromPloting,
   onNotify,
 }) => {
@@ -183,7 +204,18 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   // Import Excel Preview Modal State
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [importRows, setImportRows] = useState<PlotingRecord[]>([]);
+  const [importAutoCorrections, setImportAutoCorrections] = useState<PlotingExcelAutoCorrection[]>([]);
+  const [importUnregisteredDudis, setImportUnregisteredDudis] = useState<string[]>([]);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
+
+  // Unregistered DUDI Mapping Modal State
+  const [remapTarget, setRemapTarget] = useState<UnregisteredPlotingDudiSummary | null>(null);
+  const [remapMasterDudiId, setRemapMasterDudiId] = useState<string>('');
+
+  const unregisteredPlotingDudis = useMemo(
+    () => findUnregisteredPlotingDudis(plotingList, dudiList),
+    [plotingList, dudiList]
+  );
 
   // Option lists for filters
   const kelasOptions = useMemo(() => {
@@ -651,14 +683,25 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       return;
     }
 
+    const matchedMaster = matchDudiWithMaster(modalDudi, dudiList);
+    const resolvedDudiName = matchedMaster.dudi ? matchedMaster.dudi.nama_dudi : modalDudi.trim();
+    const resolvedKotaDudi =
+      modalKotaDudi.trim().toUpperCase() || matchedMaster.dudi?.kota_dudi || '';
+    const resolvedCqJabatan =
+      modalCqJabatan.trim() || matchedMaster.dudi?.cq_jabatan || 'HRD Manager';
+    const wasAutoCorrected =
+      Boolean(matchedMaster.dudi) &&
+      (matchedMaster.matchType === 'normalized' || matchedMaster.matchType === 'fuzzy') &&
+      modalDudi.trim() !== resolvedDudiName;
+
     const now = Date.now();
 
     if (editingRecord) {
       const updated: PlotingRecord = {
         ...editingRecord,
-        dudi: modalDudi.trim(),
-        kota_dudi: modalKotaDudi.trim().toUpperCase(),
-        cq_jabatan: modalCqJabatan.trim() || 'HRD Manager',
+        dudi: resolvedDudiName,
+        kota_dudi: resolvedKotaDudi,
+        cq_jabatan: resolvedCqJabatan,
         program_keahlian: modalProgramKeahlian.trim() || editingRecord.jurusan,
         gel_pkl: modalGelPkl.trim() || 'Gel 1',
         tanggal_awal_pkl: modalTanggalAwal.trim(),
@@ -678,7 +721,12 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         'UPDATE'
       );
       setModalOpen(false);
-      onNotify(`Ploting ${updated.nama_siswa} berhasil diperbarui.`, 'success');
+      onNotify(
+        wasAutoCorrected
+          ? `Ploting ${updated.nama_siswa} diperbarui (DUDI otomatis disamakan ke Master: "${resolvedDudiName}").`
+          : `Ploting ${updated.nama_siswa} berhasil diperbarui.`,
+        'success'
+      );
       return;
     }
 
@@ -692,9 +740,9 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       nipd: s.nipd,
       rombel: s.rombel,
       jurusan: s.jurusan,
-      dudi: modalDudi.trim(),
-      kota_dudi: modalKotaDudi.trim().toUpperCase(),
-      cq_jabatan: modalCqJabatan.trim() || 'HRD Manager',
+      dudi: resolvedDudiName,
+      kota_dudi: resolvedKotaDudi,
+      cq_jabatan: resolvedCqJabatan,
       program_keahlian: modalProgramKeahlian.trim() || s.jurusan,
       tanggal_awal_pkl: modalTanggalAwal.trim(),
       tanggal_akhir_pkl: modalTanggalAkhir.trim(),
@@ -709,7 +757,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
     onSavePlotingList(
       renumberSequential([...plotingList, ...newRecords]),
-      `Menambahkan ${newRecords.length} ploting PKL ke ${modalDudi.trim()}`,
+      `Menambahkan ${newRecords.length} ploting PKL ke ${resolvedDudiName}`,
       `Jadwal: ${modalTanggalAwal} s/d ${modalTanggalAkhir} · Siswa: ${newRecords
         .map((r) => r.nama_siswa)
         .slice(0, 4)
@@ -718,10 +766,10 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     );
     setModalOpen(false);
     onNotify(
-      `${newRecords.length} siswa berhasil diplot ke ${modalDudi.trim()} (${formatShortIndoRange(
+      `${newRecords.length} siswa berhasil diplot ke ${resolvedDudiName} (${formatShortIndoRange(
         modalTanggalAwal,
         modalTanggalAkhir
-      )}).`,
+      )})${wasAutoCorrected ? ' [DUDI auto-sync ke Master]' : ''}.`,
       'success'
     );
   };
@@ -841,14 +889,16 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         dudiList,
         getNextNumber(plotingList)
       );
-      if (parsed.length === 0) {
+      if (parsed.records.length === 0) {
         onNotify(
           'Tidak ditemukan baris ploting yang valid pada file Excel. Gunakan Template Ploting atau sheet Detail_Ploting.',
           'error'
         );
         return;
       }
-      setImportRows(parsed);
+      setImportRows(parsed.records);
+      setImportAutoCorrections(parsed.autoCorrections);
+      setImportUnregisteredDudis(parsed.unregisteredDudis);
       setImportMode('merge');
       setImportModalOpen(true);
     } catch (err) {
@@ -1119,6 +1169,87 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
             </div>
           </section>
         )}
+
+      {/* Warning Banner: Unregistered DUDIs in Ploting Data */}
+      {unregisteredPlotingDudis.length > 0 && (
+        <section className="bg-amber-50 border border-amber-300 rounded-lg p-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-xs font-bold text-amber-950">
+                  Peringatan: {unregisteredPlotingDudis.length} Nama Industri / DUDI di Ploting Belum Cocok dengan Master Database DUDI
+                </h3>
+                <p className="text-[11px] text-amber-900 mt-0.5">
+                  Agar sinkron dengan data surat &amp; Master Database, samakan nama industri di bawah ini dengan data resmi di Master DUDI atau tambahkan sebagai DUDI baru.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2 max-h-60 overflow-y-auto">
+            {unregisteredPlotingDudis.map((item) => (
+              <div
+                key={item.dudiKey}
+                className="bg-white border border-amber-200 rounded-md px-3 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="font-bold text-slate-900 flex flex-wrap items-center gap-2">
+                    <span>{item.rawName}</span>
+                    {item.kotaDudi && (
+                      <span className="text-[11px] font-normal text-slate-500">
+                        ({item.kotaDudi})
+                      </span>
+                    )}
+                    <span className="text-[11px] font-mono-tabular font-semibold text-amber-800">
+                      · {item.recordCount} jadwal siswa
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-600 mt-0.5 truncate">
+                    Siswa: {item.studentNames.slice(0, 3).join(', ')}
+                    {item.studentNames.length > 3 ? ` (+${item.studentNames.length - 3} lainnya)` : ''}
+                    {item.suggestedMaster && (
+                      <span className="ml-2 text-blue-700 font-medium">
+                        · Kemiripan dengan: <strong>{item.suggestedMaster.nama_dudi}</strong>
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {dudiList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRemapTarget(item);
+                        setRemapMasterDudiId(item.suggestedMaster?.id || dudiList[0]?.id || '');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <GitMerge className="w-3 h-3" />
+                      Samakan dengan Master DUDI
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onAddMasterDudiFromPloting({
+                        nama_dudi: item.rawName,
+                        kota_dudi: item.kotaDudi,
+                        cq_jabatan: item.cqJabatan,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded cursor-pointer whitespace-nowrap"
+                  >
+                    <PlusCircle className="w-3 h-3" />
+                    Tambahkan ke Master DUDI
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Real-Time Summary Cards */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -1800,6 +1931,31 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 </div>
 
                 <div className="sm:col-span-6">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    CQ / Jabatan Pimpinan
+                  </label>
+                  <CqCombobox
+                    value={modalCqJabatan}
+                    onChange={setModalCqJabatan}
+                    cqList={cqList}
+                    inputClassName="w-full pl-3 pr-8 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  />
+                </div>
+
+                <div className="sm:col-span-6">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Program Keahlian (Surat)
+                  </label>
+                  <input
+                    type="text"
+                    value={modalProgramKeahlian}
+                    onChange={(e) => setModalProgramKeahlian(e.target.value)}
+                    placeholder="Teknik Kimia Industri"
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+
+                <div className="sm:col-span-6">
                   <IndoDateInput
                     label="Tanggal Mulai PKL"
                     value={modalTanggalAwal}
@@ -2043,6 +2199,36 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 </div>
               </div>
 
+              {importAutoCorrections.length > 0 && (
+                <div className="bg-blue-50 border border-blue-200 rounded-md p-3 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-blue-900">
+                    <Sparkles className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                    Auto-Correct Nama DUDI ke Master Database ({importAutoCorrections.length} nama disesuaikan)
+                  </div>
+                  <div className="max-h-28 overflow-y-auto space-y-1">
+                    {importAutoCorrections.map((c, idx) => (
+                      <div key={idx} className="text-[11px] text-blue-950">
+                        <span className="line-through text-slate-500">{c.original}</span>{' '}
+                        <span aria-hidden="true">→</span>{' '}
+                        <strong className="text-blue-900">{c.corrected}</strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {importUnregisteredDudis.length > 0 && (
+                <div className="bg-amber-50 border border-amber-300 rounded-md p-3 space-y-1">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-950">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                    {importUnregisteredDudis.length} DUDI Belum Terdaftar di Master Database
+                  </div>
+                  <div className="text-[11px] text-amber-900">
+                    {importUnregisteredDudis.join(', ')} — setelah diimpor, Anda dapat menyamakan atau menambahkannya ke Master DUDI dari banner peringatan.
+                  </div>
+                </div>
+              )}
+
               {importValidation.rejected.length > 0 && (
                 <div className="border border-red-200 rounded-md divide-y divide-red-100 max-h-44 overflow-y-auto">
                   {importValidation.rejected.map((item, idx) => (
@@ -2069,6 +2255,66 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 rounded-md cursor-pointer"
               >
                 Simpan {importValidation.validRows.length} Jadwal Valid
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* REMAP UNREGISTERED DUDI TO MASTER DUDI MODAL */}
+      {remapTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
+          <div className="bg-white border border-slate-200 rounded-lg shadow-xl max-w-md w-full overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <h3 className="text-sm font-bold text-slate-900">Samakan dengan Master DUDI</h3>
+              <button
+                type="button"
+                onClick={() => setRemapTarget(null)}
+                className="p-1 text-slate-500 hover:text-slate-900 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-xs">
+              <div className="bg-amber-50 border border-amber-200 rounded p-2.5 text-amber-950">
+                Nama DUDI saat ini di Ploting: <strong>{remapTarget.rawName}</strong> ({remapTarget.recordCount} jadwal siswa)
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Pilih DUDI Resmi dari Master Database:
+                </label>
+                <select
+                  value={remapMasterDudiId}
+                  onChange={(e) => setRemapMasterDudiId(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
+                >
+                  {dudiList.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.nama_dudi} ({d.kota_dudi || '-'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRemapTarget(null)}
+                className="px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const chosen = dudiList.find((d) => d.id === remapMasterDudiId);
+                  if (!chosen) return;
+                  onRemapPlotingDudiToMaster(remapTarget.rawName, chosen);
+                  setRemapTarget(null);
+                }}
+                className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md cursor-pointer"
+              >
+                Terapkan &amp; Sinkronkan
               </button>
             </div>
           </div>

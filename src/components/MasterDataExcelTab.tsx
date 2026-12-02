@@ -43,6 +43,7 @@ import {
   renumberSequential,
 } from '../utils/formatters';
 import { ConfirmDialog } from './ConfirmDialog';
+import { CqCombobox } from './CqCombobox';
 
 interface MasterDataExcelTabProps {
   db: AppDatabase;
@@ -1177,12 +1178,11 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 <label className="block text-xs font-medium text-slate-700 mb-1">
                   CQ Default (Opsional)
                 </label>
-                <input
-                  type="text"
+                <CqCombobox
                   value={dudiForm.cq_jabatan}
-                  onChange={(e) => setDudiForm((p) => ({ ...p, cq_jabatan: e.target.value }))}
-                  placeholder="HRD Manager"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  onChange={(val) => setDudiForm((p) => ({ ...p, cq_jabatan: val }))}
+                  cqList={db.cqList}
+                  placeholder="Pilih / ketik CQ default..."
                 />
               </div>
             </div>

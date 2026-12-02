@@ -18,6 +18,7 @@ import {
   normalizeText,
   parseIndoDate,
 } from './formatters';
+import { matchDudiWithMaster } from './dudiMatching';
 import {
   formatShortIndoRange,
   getPlotingMonthSpanForYear,
@@ -909,12 +910,24 @@ export function downloadPlotingTemplateExcel(): void {
   XLSX.writeFile(wb, 'Template_Ploting_PKL_SMKN3_Madiun.xlsx');
 }
 
+export interface PlotingExcelAutoCorrection {
+  original: string;
+  corrected: string;
+  matchType: 'normalized' | 'fuzzy';
+}
+
+export interface PlotingExcelParseResult {
+  records: PlotingRecord[];
+  autoCorrections: PlotingExcelAutoCorrection[];
+  unregisteredDudis: string[];
+}
+
 export async function parsePlotingExcelFile(
   file: File,
   siswaList: Siswa[],
   dudiList: Dudi[],
   startNo: number
-): Promise<PlotingRecord[]> {
+): Promise<PlotingExcelParseResult> {
   const rows = await readWorkbookRows(file, [
     'Detail_Ploting',
     'DetailPloting',
@@ -924,7 +937,9 @@ export async function parsePlotingExcelFile(
   ]);
   let seq = startNo;
   const now = Date.now();
-  const results: PlotingRecord[] = [];
+  const records: PlotingRecord[] = [];
+  const correctionMap = new Map<string, PlotingExcelAutoCorrection>();
+  const unregisteredSet = new Map<string, string>();
 
   rows.forEach((row) => {
     const namaSiswa = pickField(row, ['nama_siswa', 'nama siswa', 'nama']);
@@ -954,13 +969,30 @@ export async function parsePlotingExcelFile(
         (nipd && normalizeText(s.nipd) === normalizeText(nipd)) ||
         normalizeText(s.nama_siswa) === normalizeText(namaSiswa)
     );
-    const matchedDudi = dudiList.find(
-      (d) => normalizeText(d.nama_dudi) === normalizeText(dudiName)
-    );
+
+    const dudiMatch = matchDudiWithMaster(dudiName, dudiList);
+    const matchedDudi = dudiMatch.dudi;
+    if (matchedDudi && (dudiMatch.matchType === 'normalized' || dudiMatch.matchType === 'fuzzy')) {
+      if (dudiName.trim() !== matchedDudi.nama_dudi.trim()) {
+        const key = `${normalizeText(dudiName)}->${normalizeText(matchedDudi.nama_dudi)}`;
+        if (!correctionMap.has(key)) {
+          correctionMap.set(key, {
+            original: dudiName.trim(),
+            corrected: matchedDudi.nama_dudi,
+            matchType: dudiMatch.matchType,
+          });
+        }
+      }
+    } else if (!matchedDudi) {
+      const uKey = normalizeText(dudiName);
+      if (!unregisteredSet.has(uKey)) {
+        unregisteredSet.set(uKey, dudiName.trim());
+      }
+    }
 
     const status = parsePlotingStatus(pickField(row, ['status', 'status_ploting']));
 
-    results.push({
+    records.push({
       id: generateUid('plot'),
       no: seq++,
       siswa_id: matchedSiswa?.id,
@@ -968,7 +1000,7 @@ export async function parsePlotingExcelFile(
       nipd: matchedSiswa?.nipd || nipd,
       rombel: pickField(row, ['kelas', 'rombel', 'rombel_saat_ini']) || matchedSiswa?.rombel || '',
       jurusan: pickField(row, ['jurusan']) || matchedSiswa?.jurusan || '',
-      dudi: matchedDudi?.nama_dudi || dudiName,
+      dudi: matchedDudi?.nama_dudi || dudiName.trim(),
       kota_dudi:
         pickField(row, ['kota_dudi', 'kota']).toUpperCase() || matchedDudi?.kota_dudi || '',
       cq_jabatan:
@@ -990,5 +1022,9 @@ export async function parsePlotingExcelFile(
     });
   });
 
-  return results;
+  return {
+    records,
+    autoCorrections: Array.from(correctionMap.values()),
+    unregisteredDudis: Array.from(unregisteredSet.values()),
+  };
 }

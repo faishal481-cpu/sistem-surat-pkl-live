@@ -30,10 +30,13 @@ import {
   Siswa,
   SuratRecord,
 } from '../types';
+import { matchDudiWithMaster } from '../utils/dudiMatching';
 import {
   countMatchingLampiran,
+  detectOfficialJurusansFromStudents,
   estimatePeriodeFromDates,
   findPermohonanSourceForPengantar,
+  formatProgramKeahlianSelections,
   generateUid,
   getLampiranForSuratRow,
   getNextNumber,
@@ -41,6 +44,9 @@ import {
   isoDateToIndo,
   normalizeIndoDateKey,
   normalizeText,
+  OFFICIAL_JURUSAN_OPTIONS,
+  OfficialJurusan,
+  parseProgramKeahlianSelections,
   PERIODE_PKL_OPTIONS,
   resolveArchiveViewForDudi,
 } from '../utils/formatters';
@@ -50,6 +56,7 @@ import {
   ScheduleConflictItem,
 } from '../utils/overlapValidation';
 import { buildPdfFilename, exportOfficialDocumentToPdf } from '../utils/pdfExport';
+import { CqCombobox } from './CqCombobox';
 import { IndoDateInput } from './IndoDateInput';
 import {
   OfficialLetterPreview,
@@ -128,9 +135,11 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const [cqJabatan, setCqJabatan] = useState<string>(
     dudiList[0]?.cq_jabatan || cqList[0]?.cq_jabatan || 'HRD Manager'
   );
-  const [programKeahlian, setProgramKeahlian] = useState<string>(
-    programKeahlianList[0]?.program_keahlian || 'Teknik Kimia Industri'
-  );
+  const [programKeahlian, setProgramKeahlian] = useState<string>(() => {
+    const detected = detectOfficialJurusansFromStudents(siswaList.slice(0, 4));
+    if (detected.length > 0) return formatProgramKeahlianSelections(detected);
+    return programKeahlianList[0]?.program_keahlian || 'Teknik Kimia Industri';
+  });
 
   const [gelPkl, setGelPkl] = useState<string>('Gel 1');
   const [tanggalAwal, setTanggalAwal] = useState<string>('4 Januari 2027');
@@ -160,6 +169,8 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
   const lastAutoSyncKeyRef = useRef<string>('');
   const skipAutoSyncOnceRef = useRef<boolean>(false);
+  const skipNextAutoJurusanRef = useRef<boolean>(false);
+  const lastAutoJurusanSigRef = useRef<string>('');
 
   const permohonanSource = useMemo(() => {
     if (jenisSurat !== 'pengantar') return null;
@@ -199,6 +210,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       (!hasRealPengantar && hasRealPermohonan ? 'permohonan' : 'pengantar');
 
     skipAutoSyncOnceRef.current = true;
+    skipNextAutoJurusanRef.current = true;
     lastAutoSyncKeyRef.current = `${inferredJenis}|${normalizeText(editingSurat.dudi)}|${normalizeText(
       editingSurat.gel_pkl
     )}`;
@@ -407,10 +419,28 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const handleDudiInputChange = (val: string) => {
     setDudiInput(val);
     setShowDudiDropdown(true);
-    const exact = dudiList.find((d) => normalizeText(d.nama_dudi) === normalizeText(val));
-    if (exact) {
-      setKotaDudi(exact.kota_dudi);
-      if (exact.cq_jabatan) setCqJabatan(exact.cq_jabatan);
+    const matchRes = matchDudiWithMaster(val, dudiList);
+    if (
+      matchRes.dudi &&
+      (matchRes.matchType === 'exact' || matchRes.matchType === 'normalized')
+    ) {
+      setKotaDudi(matchRes.dudi.kota_dudi);
+      if (matchRes.dudi.cq_jabatan) setCqJabatan(matchRes.dudi.cq_jabatan);
+    }
+  };
+
+  const handleDudiInputBlur = () => {
+    setTimeout(() => setShowDudiDropdown(false), 180);
+    const matchRes = matchDudiWithMaster(dudiInput, dudiList);
+    if (
+      matchRes.dudi &&
+      (matchRes.matchType === 'exact' || matchRes.matchType === 'normalized')
+    ) {
+      if (matchRes.dudi.nama_dudi !== dudiInput) {
+        setDudiInput(matchRes.dudi.nama_dudi);
+      }
+      setKotaDudi(matchRes.dudi.kota_dudi);
+      if (matchRes.dudi.cq_jabatan) setCqJabatan(matchRes.dudi.cq_jabatan);
     }
   };
 
@@ -465,6 +495,52 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     const selectedSet = new Set(selectedSiswaIds);
     return siswaList.filter((s) => selectedSet.has(s.id));
   }, [siswaList, selectedSiswaIds]);
+
+  const detectedJurusansFromStudents = useMemo(
+    () => detectOfficialJurusansFromStudents(selectedSiswaObjects),
+    [selectedSiswaObjects]
+  );
+
+  // Auto-detect & sync checked Program Keahlian whenever selected Lampiran students change
+  useEffect(() => {
+    const sig = selectedSiswaObjects.map((s) => `${s.id}:${s.jurusan}:${s.rombel}`).join('|');
+    if (sig === lastAutoJurusanSigRef.current) return;
+    lastAutoJurusanSigRef.current = sig;
+
+    if (skipNextAutoJurusanRef.current) {
+      skipNextAutoJurusanRef.current = false;
+      return;
+    }
+
+    if (selectedSiswaObjects.length === 0) {
+      setProgramKeahlian('');
+      return;
+    }
+
+    if (detectedJurusansFromStudents.length > 0) {
+      setProgramKeahlian(formatProgramKeahlianSelections(detectedJurusansFromStudents));
+    }
+  }, [selectedSiswaObjects, detectedJurusansFromStudents]);
+
+  const checkedJurusans = useMemo(
+    () => parseProgramKeahlianSelections(programKeahlian),
+    [programKeahlian]
+  );
+
+  const handleToggleJurusan = (jur: OfficialJurusan) => {
+    const next = checkedJurusans.includes(jur)
+      ? checkedJurusans.filter((j) => j !== jur)
+      : [...checkedJurusans, jur];
+    setProgramKeahlian(formatProgramKeahlianSelections(next));
+  };
+
+  const handleResetAutoJurusan = () => {
+    if (detectedJurusansFromStudents.length === 0) {
+      onNotify('Belum ada jurusan siswa terpilih yang dapat dideteksi otomatis.', 'info');
+      return;
+    }
+    setProgramKeahlian(formatProgramKeahlianSelections(detectedJurusansFromStudents));
+  };
 
   const editingLinkedLampiranIds = useMemo(() => {
     if (!editingSurat) return undefined;
@@ -1072,7 +1148,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                     type="text"
                     value={dudiInput}
                     onFocus={() => setShowDudiDropdown(true)}
-                    onBlur={() => setTimeout(() => setShowDudiDropdown(false), 180)}
+                    onBlur={handleDudiInputBlur}
                     onChange={(e) => handleDudiInputChange(e.target.value)}
                     placeholder="Cari atau ketik nama DUDI..."
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
@@ -1115,43 +1191,63 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                 </div>
 
                 {/* CQ Jabatan Dropdown + Editable */}
-                <div className="sm:col-span-6">
+                <div className="sm:col-span-12">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     CQ / Jabatan Pimpinan
                   </label>
-                  <input
-                    list="terpadu-cq-list"
-                    type="text"
+                  <CqCombobox
                     value={cqJabatan}
-                    onChange={(e) => setCqJabatan(e.target.value)}
-                    placeholder="Pilih / ketik jabatan..."
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                    onChange={setCqJabatan}
+                    cqList={cqList}
+                    placeholder="Pilih atau ketik CQ / Jabatan..."
                   />
-                  <datalist id="terpadu-cq-list">
-                    {cqList.map((c) => (
-                      <option key={c.id} value={c.cq_jabatan} />
-                    ))}
-                  </datalist>
                 </div>
 
-                {/* Program Keahlian Dropdown + Editable */}
-                <div className="sm:col-span-6">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Program Keahlian
-                  </label>
+                {/* Program Keahlian Auto-Detected Multi-Jurusan + Editable */}
+                <div className="sm:col-span-12">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-medium text-slate-700">
+                      Program Keahlian (Otomatis dari Siswa Terpilih / Edit Manual)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleResetAutoJurusan}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      Deteksi Otomatis ({detectedJurusansFromStudents.length})
+                    </button>
+                  </div>
                   <input
-                    list="terpadu-pk-list"
                     type="text"
                     value={programKeahlian}
                     onChange={(e) => setProgramKeahlian(e.target.value)}
-                    placeholder="Pilih / ketik jurusan..."
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                    placeholder="Otomatis terisi saat memilih siswa, atau centang/ketik manual..."
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md mb-2 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                   />
-                  <datalist id="terpadu-pk-list">
-                    {programKeahlianList.map((p) => (
-                      <option key={p.id} value={p.program_keahlian} />
-                    ))}
-                  </datalist>
+                  <div className="flex flex-wrap gap-1.5">
+                    {OFFICIAL_JURUSAN_OPTIONS.map((jur) => {
+                      const active = checkedJurusans.includes(jur);
+                      return (
+                        <label
+                          key={jur}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] rounded border cursor-pointer transition-colors select-none ${
+                            active
+                              ? 'bg-blue-50 text-blue-900 border-blue-300 font-semibold'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={active}
+                            onChange={() => handleToggleJurusan(jur)}
+                            className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                          />
+                          <span>{jur}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div className="sm:col-span-4">

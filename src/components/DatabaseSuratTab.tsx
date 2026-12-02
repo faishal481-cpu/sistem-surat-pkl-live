@@ -1,24 +1,33 @@
 import React, { useMemo, useState } from 'react';
-import { Calculator, Edit3, Eraser, Plus, Save, Search, Trash2 } from 'lucide-react';
-import { Dudi, LampiranRecord, SuratRecord } from '../types';
+import { Calculator, Edit3, Eraser, Plus, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
+import { CqJabatanItem, Dudi, LampiranRecord, SuratRecord } from '../types';
+import { matchDudiWithMaster } from '../utils/dudiMatching';
 import {
   countMatchingLampiran,
+  detectOfficialJurusansFromStudents,
   estimatePeriodeFromDates,
+  formatProgramKeahlianSelections,
   generateUid,
+  getLampiranForSuratRow,
   getNextNumber,
   inferSuratStage,
   normalizeIndoDateKey,
   normalizeText,
+  OFFICIAL_JURUSAN_OPTIONS,
+  OfficialJurusan,
   parseIndoDate,
+  parseProgramKeahlianSelections,
   PERIODE_PKL_OPTIONS,
   renumberSequential,
 } from '../utils/formatters';
 import { ConfirmDialog } from './ConfirmDialog';
+import { CqCombobox } from './CqCombobox';
 import { IndoDateInput } from './IndoDateInput';
 
 interface DatabaseSuratTabProps {
   suratList: SuratRecord[];
   dudiList: Dudi[];
+  cqList?: CqJabatanItem[];
   lampiranList: LampiranRecord[];
   tempatSurat: string;
   onAdd: (record: SuratRecord) => void;
@@ -29,17 +38,6 @@ interface DatabaseSuratTabProps {
 }
 
 const GELOMBANG_OPTIONS = ['Gel 1', 'Gel 2', 'Gel 3', 'Gel 4'];
-const CQ_OPTIONS = ['HRD Manager', 'Pimpinan HRD', 'Kepala Bagian Umum', 'Direktur', 'KEPALA', 'PIMPINAN'];
-const JURUSAN_OPTIONS = [
-  'Teknik Kimia Industri',
-  'Kimia Analisis',
-  'APL',
-  'TKI/APL',
-  'KA/APL',
-  'TKI/KA/APL',
-  'Teknik Perminyakan',
-  'APHP',
-];
 
 function createEmptySuratForm(nextNo: number, tempatSurat: string): Omit<SuratRecord, 'id'> {
   return {
@@ -63,6 +61,7 @@ function createEmptySuratForm(nextNo: number, tempatSurat: string): Omit<SuratRe
 export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
   suratList,
   dudiList,
+  cqList = [],
   lampiranList,
   tempatSurat,
   onAdd,
@@ -118,13 +117,61 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
       : form.jumlah_siswa_perkelompok;
 
   const handleDudiChange = (namaDudi: string) => {
-    const matched = dudiList.find((d) => normalizeText(d.nama_dudi) === normalizeText(namaDudi));
+    const matchRes = matchDudiWithMaster(namaDudi, dudiList);
+    const matched =
+      matchRes.matchType === 'exact' || matchRes.matchType === 'normalized'
+        ? matchRes.dudi
+        : null;
     setForm((prev) => ({
       ...prev,
-      dudi: namaDudi,
+      dudi: matched ? matched.nama_dudi : namaDudi,
       kota_dudi: matched ? matched.kota_dudi : prev.kota_dudi,
       cq_jabatan: matched ? matched.cq_jabatan : prev.cq_jabatan,
     }));
+  };
+
+  const checkedJurusans = useMemo(
+    () => parseProgramKeahlianSelections(form.program_keahlian),
+    [form.program_keahlian]
+  );
+
+  const handleToggleJurusan = (jur: OfficialJurusan) => {
+    const next = checkedJurusans.includes(jur)
+      ? checkedJurusans.filter((j) => j !== jur)
+      : [...checkedJurusans, jur];
+    setForm((prev) => ({
+      ...prev,
+      program_keahlian: formatProgramKeahlianSelections(next),
+    }));
+  };
+
+  const handleDetectJurusanFromLampiran = () => {
+    const linked = getLampiranForSuratRow(
+      {
+        id: selectedId || undefined,
+        dudi: form.dudi,
+        gel_pkl: form.gel_pkl,
+        tanggal_awal_pkl: form.tanggal_awal_pkl,
+        tanggal_akhir_pkl: form.tanggal_akhir_pkl,
+        jenis_surat: form.jenis_surat,
+      },
+      lampiranList,
+      form.jenis_surat
+    );
+    if (linked.length === 0) {
+      onNotify('Belum ditemukan data siswa di Lampiran untuk DUDI & gelombang ini.', 'info');
+      return;
+    }
+    const detected = detectOfficialJurusansFromStudents(linked);
+    if (detected.length === 0) {
+      onNotify('Jurusan siswa di lampiran belum terpetakan ke daftar resmi.', 'info');
+      return;
+    }
+    setForm((prev) => ({
+      ...prev,
+      program_keahlian: formatProgramKeahlianSelections(detected),
+    }));
+    onNotify(`Program Keahlian terdeteksi otomatis: ${detected.join(', ')}`, 'success');
   };
 
   const handleDateChange = (field: 'tanggal_awal_pkl' | 'tanggal_akhir_pkl', val: string) => {
@@ -436,18 +483,12 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
             <label className="block text-xs font-medium text-slate-700 mb-1">
               CQ / Jabatan Pimpinan
             </label>
-            <input
-              list="cq-options-list"
-              type="text"
+            <CqCombobox
               value={form.cq_jabatan}
-              onChange={(e) => setForm((p) => ({ ...p, cq_jabatan: e.target.value }))}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+              onChange={(val) => setForm((p) => ({ ...p, cq_jabatan: val }))}
+              cqList={cqList}
+              placeholder="Pilih / ketik CQ..."
             />
-            <datalist id="cq-options-list">
-              {CQ_OPTIONS.map((opt) => (
-                <option key={opt} value={opt} />
-              ))}
-            </datalist>
           </div>
 
           <div className="md:col-span-5">
@@ -523,22 +564,50 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
             />
           </div>
 
-          <div className="md:col-span-3">
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Program Keahlian
-            </label>
+          <div className="md:col-span-6">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="block text-xs font-medium text-slate-700">
+                Program Keahlian (Multi-Jurusan)
+              </label>
+              <button
+                type="button"
+                onClick={handleDetectJurusanFromLampiran}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" />
+                Auto dari Lampiran
+              </button>
+            </div>
             <input
-              list="jurusan-surat-list"
               type="text"
               value={form.program_keahlian}
               onChange={(e) => setForm((p) => ({ ...p, program_keahlian: e.target.value }))}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+              placeholder="Pilih centang jurusan di bawah atau ketik manual..."
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md mb-2"
             />
-            <datalist id="jurusan-surat-list">
-              {JURUSAN_OPTIONS.map((j) => (
-                <option key={j} value={j} />
-              ))}
-            </datalist>
+            <div className="flex flex-wrap gap-1.5">
+              {OFFICIAL_JURUSAN_OPTIONS.map((jur) => {
+                const active = checkedJurusans.includes(jur);
+                return (
+                  <label
+                    key={jur}
+                    className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] rounded border cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-blue-50 text-blue-900 border-blue-300 font-semibold'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={active}
+                      onChange={() => handleToggleJurusan(jur)}
+                      className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                    />
+                    <span>{jur}</span>
+                  </label>
+                );
+              })}
+            </div>
           </div>
 
           <div className="md:col-span-3">

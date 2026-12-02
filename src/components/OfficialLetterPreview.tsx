@@ -336,7 +336,7 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
                       Jumlah Peserta
                     </th>
                     <th className="border border-black py-1.5 px-2 align-middle">Pelaksanaan</th>
-                    <th className="border border-black py-1.5 px-2 w-[170px] align-middle">
+                    <th className="border border-black py-1.5 px-2 w-[185px] align-middle">
                       Program Keahlian
                     </th>
                     <th className="border border-black py-1.5 px-2 w-[56px] align-middle">Ket.</th>

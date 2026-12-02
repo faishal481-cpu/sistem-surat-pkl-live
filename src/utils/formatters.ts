@@ -107,6 +107,99 @@ export function estimatePeriodeFromDates(startIndo: string, endIndo: string): st
   return `Periode ${months}${word} bulan`;
 }
 
+export const CQ_STANDARD_OPTIONS = [
+  'PIMPINAN',
+  'HRD Manager',
+  'KEPALA',
+  'DEKAN',
+  'KETUA JURUSAN',
+  'KETUA DEPARTEMEN',
+] as const;
+
+export const OFFICIAL_JURUSAN_OPTIONS = [
+  'Teknik Kimia Industri',
+  'Kimia Analisis',
+  'APL',
+  'PMHP',
+  'APHP',
+  'Teknik Perminyakan',
+  'Teknik Pemboran',
+] as const;
+
+export type OfficialJurusan = (typeof OFFICIAL_JURUSAN_OPTIONS)[number];
+
+/**
+ * Map free-text student jurusan (e.g. "TEKNIK KIMIA INDUSTRI", "XI TKI 2", "KA")
+ * to its canonical official label when applicable.
+ */
+export function mapStudentJurusanToOfficial(raw: string | undefined | null): OfficialJurusan | null {
+  const norm = (raw || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!norm) return null;
+
+  if (norm.includes('kimia industri') || /\btki\b/.test(norm)) {
+    return 'Teknik Kimia Industri';
+  }
+  if (norm.includes('kimia analisis') || /\bka\b/.test(norm)) {
+    return 'Kimia Analisis';
+  }
+  if (norm.includes('analisis pengujian') || norm.includes('pengujian laboratorium') || /\bapl\b/.test(norm)) {
+    return 'APL';
+  }
+  if (norm.includes('pmhp') || norm.includes('pengolahan hasil perikanan') || norm.includes('mutu hasil perikanan')) {
+    return 'PMHP';
+  }
+  if (norm.includes('aphp') || norm.includes('agribisnis pengolahan hasil pertanian') || norm.includes('pengolahan hasil pertanian')) {
+    return 'APHP';
+  }
+  if (norm.includes('perminyakan') || /\btp\b/.test(norm)) {
+    return 'Teknik Perminyakan';
+  }
+  if (norm.includes('pemboran')) {
+    return 'Teknik Pemboran';
+  }
+  return null;
+}
+
+/**
+ * Detect unique official majors from a list of students, ordered consistently with OFFICIAL_JURUSAN_OPTIONS.
+ */
+export function detectOfficialJurusansFromStudents(students: Array<{ jurusan?: string; rombel?: string }>): OfficialJurusan[] {
+  const found = new Set<OfficialJurusan>();
+  students.forEach((s) => {
+    const mapped =
+      mapStudentJurusanToOfficial(s.jurusan) || mapStudentJurusanToOfficial(s.rombel);
+    if (mapped) found.add(mapped);
+  });
+  return OFFICIAL_JURUSAN_OPTIONS.filter((opt) => found.has(opt));
+}
+
+/**
+ * Parse a saved program_keahlian string (e.g., "Teknik Kimia Industri, Kimia Analisis" or "TKI/KA/APL")
+ * into checked OfficialJurusan items.
+ */
+export function parseProgramKeahlianSelections(raw: string | undefined | null): OfficialJurusan[] {
+  if (!raw) return [];
+  const parts = raw
+    .split(/[,;/+&]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const found = new Set<OfficialJurusan>();
+  parts.forEach((part) => {
+    const mapped = mapStudentJurusanToOfficial(part);
+    if (mapped) found.add(mapped);
+  });
+  if (found.size === 0) {
+    const whole = mapStudentJurusanToOfficial(raw);
+    if (whole) found.add(whole);
+  }
+  return OFFICIAL_JURUSAN_OPTIONS.filter((opt) => found.has(opt));
+}
+
+export function formatProgramKeahlianSelections(selected: OfficialJurusan[]): string {
+  const ordered = OFFICIAL_JURUSAN_OPTIONS.filter((opt) => selected.includes(opt));
+  return ordered.join(', ');
+}
+
 export function normalizeText(val: string | undefined | null): string {
   return (val || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }

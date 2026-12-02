@@ -61,9 +61,9 @@ const PDF_TABLE_AND_LAYOUT_CSS = `
   .official-data-table th,
   .official-data-table td {
     vertical-align: middle !important;
-    line-height: 1.28 !important;
-    padding-top: 5.5px !important;
-    padding-bottom: 6.5px !important;
+    line-height: 1.2 !important;
+    padding-top: 2.5px !important;
+    padding-bottom: 9.5px !important;
     overflow-wrap: break-word !important;
     word-wrap: break-word !important;
   }
@@ -617,9 +617,9 @@ export async function exportOfficialDocumentToPdf({
     .pdf-measure-stage .official-data-table th,
     .pdf-measure-stage .official-data-table td {
       vertical-align: middle !important;
-      line-height: 1.28 !important;
-      padding-top: 5.5px !important;
-      padding-bottom: 6.5px !important;
+      line-height: 1.2 !important;
+      padding-top: 2.5px !important;
+      padding-bottom: 9.5px !important;
       overflow-wrap: break-word !important;
       word-wrap: break-word !important;
     }

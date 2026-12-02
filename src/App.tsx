@@ -710,23 +710,185 @@ export default function App() {
     mutateDb(['changeLogs'], (prev) => ({ ...prev, changeLogs: [] }));
   };
 
-  // Master Database handlers
+  // Master Database handlers with cross-module cascading sync
   const handleSaveSiswaList = (list: Siswa[]) => {
     const editor = getActiveEditorEmail();
     const nowTs = Date.now();
-    mutateDb(['siswa'], (prev) => ({
-      ...prev,
-      siswa: list.map((s) => ({ ...s, updatedBy: s.updatedBy || editor, updatedAt: s.updatedAt || nowTs })),
+    const stampedList = list.map((s) => ({
+      ...s,
+      updatedBy: s.updatedBy || editor,
+      updatedAt: s.updatedAt || nowTs,
     }));
+
+    const prevMap = new Map(dbRef.current.siswa.map((s) => [s.id, s]));
+    const changedSiswa: Array<{ oldItem: Siswa; newItem: Siswa }> = [];
+    stampedList.forEach((newItem) => {
+      const oldItem = prevMap.get(newItem.id);
+      if (
+        oldItem &&
+        (oldItem.nama_siswa !== newItem.nama_siswa ||
+          oldItem.nipd !== newItem.nipd ||
+          oldItem.ttl !== newItem.ttl ||
+          oldItem.alamat !== newItem.alamat ||
+          oldItem.jk !== newItem.jk ||
+          oldItem.jurusan !== newItem.jurusan ||
+          oldItem.rombel !== newItem.rombel)
+      ) {
+        changedSiswa.push({ oldItem, newItem });
+      }
+    });
+
+    const touchedSlices: SyncSliceKey[] =
+      changedSiswa.length > 0 ? ['siswa', 'ploting', 'lampiran'] : ['siswa'];
+
+    mutateDb(touchedSlices, (prev) => {
+      if (changedSiswa.length === 0) {
+        return { ...prev, siswa: stampedList };
+      }
+
+      const nextPloting = prev.ploting.map((p) => {
+        const hit = changedSiswa.find(
+          ({ oldItem }) =>
+            (p.siswa_id && p.siswa_id === oldItem.id) ||
+            (oldItem.nipd &&
+              p.nipd &&
+              normalizeText(p.nipd) === normalizeText(oldItem.nipd)) ||
+            normalizeText(p.nama_siswa) === normalizeText(oldItem.nama_siswa)
+        );
+        if (!hit) return p;
+        return {
+          ...p,
+          siswa_id: hit.newItem.id,
+          nama_siswa: hit.newItem.nama_siswa,
+          nipd: hit.newItem.nipd,
+          jurusan: hit.newItem.jurusan,
+          rombel: hit.newItem.rombel,
+          updatedBy: editor,
+          updatedAt: nowTs,
+        };
+      });
+
+      const nextLampiran = prev.lampiran.map((l) => {
+        const hit = changedSiswa.find(
+          ({ oldItem }) =>
+            (oldItem.nipd &&
+              l.nipd &&
+              normalizeText(l.nipd) === normalizeText(oldItem.nipd)) ||
+            normalizeText(l.nama_siswa) === normalizeText(oldItem.nama_siswa)
+        );
+        if (!hit) return l;
+        return {
+          ...l,
+          nama_siswa: hit.newItem.nama_siswa,
+          nipd: hit.newItem.nipd,
+          ttl: hit.newItem.ttl,
+          alamat: hit.newItem.alamat,
+          jk: hit.newItem.jk,
+          jurusan: hit.newItem.jurusan,
+          rombel: hit.newItem.rombel,
+          updatedBy: editor,
+          updatedAt: nowTs,
+        };
+      });
+
+      return {
+        ...prev,
+        siswa: stampedList,
+        ploting: nextPloting,
+        lampiran: nextLampiran,
+      };
+    });
   };
 
   const handleSaveDudiList = (list: Dudi[]) => {
     const editor = getActiveEditorEmail();
     const nowTs = Date.now();
-    mutateDb(['dudi'], (prev) => ({
-      ...prev,
-      dudi: list.map((d) => ({ ...d, updatedBy: d.updatedBy || editor, updatedAt: d.updatedAt || nowTs })),
+    const stampedList = list.map((d) => ({
+      ...d,
+      updatedBy: d.updatedBy || editor,
+      updatedAt: d.updatedAt || nowTs,
     }));
+
+    const prevMap = new Map(dbRef.current.dudi.map((d) => [d.id, d]));
+    const changedDudis: Array<{ oldItem: Dudi; newItem: Dudi }> = [];
+    stampedList.forEach((newItem) => {
+      const oldItem = prevMap.get(newItem.id);
+      if (
+        oldItem &&
+        (oldItem.nama_dudi !== newItem.nama_dudi ||
+          oldItem.kota_dudi !== newItem.kota_dudi ||
+          oldItem.cq_jabatan !== newItem.cq_jabatan)
+      ) {
+        changedDudis.push({ oldItem, newItem });
+      }
+    });
+
+    const touchedSlices: SyncSliceKey[] =
+      changedDudis.length > 0 ? ['dudi', 'ploting', 'surat', 'lampiran'] : ['dudi'];
+
+    mutateDb(touchedSlices, (prev) => {
+      if (changedDudis.length === 0) {
+        return { ...prev, dudi: stampedList };
+      }
+
+      const nextPloting = prev.ploting.map((p) => {
+        const hit = changedDudis.find(
+          ({ oldItem }) => normalizeText(p.dudi) === normalizeText(oldItem.nama_dudi)
+        );
+        if (!hit) return p;
+        return {
+          ...p,
+          dudi: hit.newItem.nama_dudi,
+          kota_dudi: hit.newItem.kota_dudi || p.kota_dudi,
+          cq_jabatan:
+            !p.cq_jabatan || normalizeText(p.cq_jabatan) === normalizeText(hit.oldItem.cq_jabatan)
+              ? hit.newItem.cq_jabatan
+              : p.cq_jabatan,
+          updatedBy: editor,
+          updatedAt: nowTs,
+        };
+      });
+
+      const nextSurat = prev.surat.map((s) => {
+        const hit = changedDudis.find(
+          ({ oldItem }) => normalizeText(s.dudi) === normalizeText(oldItem.nama_dudi)
+        );
+        if (!hit) return s;
+        return {
+          ...s,
+          dudi: hit.newItem.nama_dudi,
+          kota_dudi: hit.newItem.kota_dudi || s.kota_dudi,
+          cq_jabatan:
+            !s.cq_jabatan || normalizeText(s.cq_jabatan) === normalizeText(hit.oldItem.cq_jabatan)
+              ? hit.newItem.cq_jabatan
+              : s.cq_jabatan,
+          updatedBy: editor,
+          updatedAt: nowTs,
+        };
+      });
+
+      const nextLampiran = prev.lampiran.map((l) => {
+        const hit = changedDudis.find(
+          ({ oldItem }) => normalizeText(l.dudi) === normalizeText(oldItem.nama_dudi)
+        );
+        if (!hit) return l;
+        return {
+          ...l,
+          dudi: hit.newItem.nama_dudi,
+          kota_dudi: hit.newItem.kota_dudi || l.kota_dudi,
+          updatedBy: editor,
+          updatedAt: nowTs,
+        };
+      });
+
+      return {
+        ...prev,
+        dudi: stampedList,
+        ploting: nextPloting,
+        surat: nextSurat,
+        lampiran: nextLampiran,
+      };
+    });
   };
 
   const handleSaveCqList = (list: CqJabatanItem[]) => {
@@ -920,6 +1082,133 @@ export default function App() {
     });
   };
 
+  const handleAddMasterDudiFromPloting = (payload: {
+    nama_dudi: string;
+    kota_dudi: string;
+    cq_jabatan: string;
+  }) => {
+    const cleanName = payload.nama_dudi.trim();
+    if (!cleanName) return;
+    const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+
+    mutateDb(['dudi', 'ploting', 'changeLogs'], (prev) => {
+      const alreadyExists = prev.dudi.some(
+        (d) => normalizeText(d.nama_dudi) === normalizeText(cleanName)
+      );
+      if (alreadyExists) return prev;
+
+      const nextNo = prev.dudi.length + 1;
+      const newDudi: Dudi = {
+        id: `dudi_${nowTs}_${Math.random().toString(36).slice(2, 7)}`,
+        no: nextNo,
+        id_dudi: `DUDI-${String(nextNo).padStart(3, '0')}`,
+        nama_dudi: cleanName,
+        kota_dudi: payload.kota_dudi.trim().toUpperCase(),
+        cq_jabatan: payload.cq_jabatan.trim() || 'HRD Manager',
+        updatedBy: editor,
+        updatedAt: nowTs,
+      };
+      const nextDudiList = renumberSequential([...prev.dudi, newDudi]);
+      const nextPloting = prev.ploting.map((p) =>
+        normalizeText(p.dudi) === normalizeText(cleanName)
+          ? {
+              ...p,
+              dudi: newDudi.nama_dudi,
+              kota_dudi: p.kota_dudi || newDudi.kota_dudi,
+              cq_jabatan: p.cq_jabatan || newDudi.cq_jabatan,
+              updatedBy: editor,
+              updatedAt: nowTs,
+            }
+          : p
+      );
+      const entry = createChangeLogEntry({
+        entity: 'ploting',
+        action: 'CREATE',
+        source: 'Ploting & Timetable PKL',
+        updatedBy: editor,
+        summary: `Menambahkan DUDI "${newDudi.nama_dudi}" ke Master Database DUDI`,
+        detail: `Kota: ${newDudi.kota_dudi || '-'} · CQ Default: ${newDudi.cq_jabatan}`,
+      });
+      return {
+        ...prev,
+        dudi: nextDudiList,
+        ploting: nextPloting,
+        changeLogs: prependChangeLog(prev.changeLogs, entry),
+      };
+    });
+    notify(`DUDI "${cleanName}" berhasil ditambahkan ke Master Database DUDI.`, 'success');
+  };
+
+  const handleRemapPlotingDudiToMaster = (rawDudiName: string, targetMasterDudi: Dudi) => {
+    const rawKey = normalizeText(rawDudiName);
+    if (!rawKey) return;
+    const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+
+    mutateDb(['ploting', 'surat', 'lampiran', 'changeLogs'], (prev) => {
+      let updatedCount = 0;
+      const nextPloting = prev.ploting.map((p) => {
+        if (normalizeText(p.dudi) !== rawKey) return p;
+        updatedCount += 1;
+        return {
+          ...p,
+          dudi: targetMasterDudi.nama_dudi,
+          kota_dudi: targetMasterDudi.kota_dudi || p.kota_dudi,
+          cq_jabatan: targetMasterDudi.cq_jabatan || p.cq_jabatan || 'HRD Manager',
+          updatedBy: editor,
+          updatedAt: nowTs,
+        };
+      });
+
+      const nextSurat = prev.surat.map((s) =>
+        normalizeText(s.dudi) === rawKey
+          ? {
+              ...s,
+              dudi: targetMasterDudi.nama_dudi,
+              kota_dudi: targetMasterDudi.kota_dudi || s.kota_dudi,
+              updatedBy: editor,
+              updatedAt: nowTs,
+            }
+          : s
+      );
+
+      const nextLampiran = prev.lampiran.map((l) =>
+        normalizeText(l.dudi) === rawKey
+          ? {
+              ...l,
+              dudi: targetMasterDudi.nama_dudi,
+              kota_dudi: targetMasterDudi.kota_dudi || l.kota_dudi,
+              updatedBy: editor,
+              updatedAt: nowTs,
+            }
+          : l
+      );
+
+      const entry = createChangeLogEntry({
+        entity: 'ploting',
+        action: 'UPDATE',
+        source: 'Ploting & Timetable PKL',
+        updatedBy: editor,
+        summary: `Menyamakan DUDI "${rawDudiName}" → "${targetMasterDudi.nama_dudi}" (${updatedCount} jadwal)`,
+        detail: `Disinkronkan dengan Master Database DUDI (${targetMasterDudi.kota_dudi || '-'}).`,
+      });
+
+      return {
+        ...prev,
+        ploting: nextPloting,
+        surat: nextSurat,
+        lampiran: nextLampiran,
+        changeLogs: prependChangeLog(prev.changeLogs, entry),
+      };
+    });
+
+    notify(
+      `Nama DUDI "${rawDudiName}" disamakan menjadi "${targetMasterDudi.nama_dudi}".`,
+      'success'
+    );
+  };
+
   const handleCreateLetterFromPloting = (prefill: Omit<PlotingDraftPrefill, 'nonce'>) => {
     setEditingSurat(null);
     setPlotingPrefill({ ...prefill, nonce: Date.now() });
@@ -992,37 +1281,55 @@ export default function App() {
 
   return (
     <div className="app-shell min-h-screen flex bg-slate-50 text-slate-900">
-      {/* Desktop Collapsible Sidebar */}
+      {/* Desktop Collapsible Sidebar (Full <-> Mini Icon-Only Rail) */}
       <aside
-        aria-hidden={!desktopSidebarOpen}
-        className={`no-print hidden lg:flex lg:flex-col shrink-0 bg-white sticky top-0 h-screen overflow-hidden transition-all duration-300 ease-in-out ${
-          desktopSidebarOpen
-            ? 'w-64 border-r border-slate-200 opacity-100'
-            : 'w-0 border-r-0 opacity-0 pointer-events-none'
+        className={`no-print hidden lg:flex lg:flex-col shrink-0 bg-white border-r border-slate-200 sticky top-0 h-screen overflow-hidden transition-all duration-300 ease-in-out ${
+          desktopSidebarOpen ? 'w-64' : 'w-[72px]'
         }`}
       >
-        <div className="w-64 h-full flex flex-col">
-          <div className="px-4 py-4 border-b border-slate-200 flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-sm font-bold text-slate-900 leading-snug">
-                Administrasi Surat PKL
+        <div className="h-full flex flex-col">
+          {/* Sidebar Header */}
+          <div
+            className={`border-b border-slate-200 flex items-center ${
+              desktopSidebarOpen ? 'px-4 py-4 justify-between gap-2' : 'px-2 py-4 justify-center'
+            }`}
+          >
+            {desktopSidebarOpen && (
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-slate-900 leading-snug">
+                  Administrasi Surat PKL
+                </div>
+                <div className="text-xs text-slate-500 mt-1">
+                  SMK Negeri 3 Kota Madiun
+                </div>
               </div>
-              <div className="text-xs text-slate-500 mt-1">
-                SMK Negeri 3 Kota Madiun
-              </div>
-            </div>
+            )}
             <button
               type="button"
-              onClick={() => setDesktopSidebarOpen(false)}
-              title="Sembunyikan Menu (Ctrl+B)"
-              aria-label="Sembunyikan Menu"
-              className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer shrink-0"
+              onClick={() => setDesktopSidebarOpen((prev) => !prev)}
+              title={
+                desktopSidebarOpen
+                  ? 'Kecilkan Menu ke Mode Ikon (Ctrl+B)'
+                  : 'Tampilkan Menu Lengkap (Ctrl+B)'
+              }
+              aria-label={desktopSidebarOpen ? 'Kecilkan Menu' : 'Tampilkan Menu Lengkap'}
+              className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer shrink-0"
             >
-              <PanelLeftClose className="w-4 h-4" />
+              {desktopSidebarOpen ? (
+                <PanelLeftClose className="w-4 h-4" />
+              ) : (
+                <PanelLeftOpen className="w-4 h-4 text-blue-700" />
+              )}
             </button>
           </div>
 
-          <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label="Navigasi Utama">
+          {/* Navigation Items */}
+          <nav
+            className={`flex-1 space-y-1.5 overflow-y-auto ${
+              desktopSidebarOpen ? 'p-3' : 'p-2 flex flex-col items-center'
+            }`}
+            aria-label="Navigasi Utama"
+          >
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -1031,66 +1338,84 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  tabIndex={desktopSidebarOpen ? 0 : -1}
-                  className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-md text-left transition-colors cursor-pointer ${
+                  title={!desktopSidebarOpen ? `${item.label} — ${item.shortDesc}` : undefined}
+                  aria-label={item.label}
+                  className={`flex items-center rounded-md transition-colors cursor-pointer ${
+                    desktopSidebarOpen
+                      ? 'w-full items-start gap-3 px-3 py-2.5 text-left'
+                      : 'w-11 h-11 justify-center'
+                  } ${
                     isActive
-                      ? 'bg-blue-50 text-blue-800'
+                      ? 'bg-blue-50 text-blue-800 ring-1 ring-blue-200/80'
                       : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
                   }`}
                 >
                   <Icon
-                    className={`w-4 h-4 mt-0.5 shrink-0 ${
+                    className={`shrink-0 ${desktopSidebarOpen ? 'w-4 h-4 mt-0.5' : 'w-5 h-5'} ${
                       isActive ? 'text-blue-700' : 'text-slate-500'
                     }`}
                   />
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold truncate">{item.label}</div>
-                    <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                      {item.shortDesc}
+                  {desktopSidebarOpen && (
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold truncate">{item.label}</div>
+                      <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                        {item.shortDesc}
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </button>
               );
             })}
           </nav>
 
-          {/* Summary & Quick Settings in Sidebar Footer */}
-          <div className="p-4 border-t border-slate-200 space-y-3 bg-slate-50/60">
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="bg-white border border-slate-200 rounded p-2">
-                <div className="text-[11px] text-slate-500">Siswa</div>
-                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
-                  {db.siswa.length}
+          {/* Summary (Full Mode Only) & Quick Settings in Sidebar Footer */}
+          <div
+            className={`border-t border-slate-200 bg-slate-50/60 ${
+              desktopSidebarOpen ? 'p-4 space-y-3' : 'p-2.5 flex justify-center'
+            }`}
+          >
+            {desktopSidebarOpen && (
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="bg-white border border-slate-200 rounded p-2">
+                  <div className="text-[11px] text-slate-500">Siswa</div>
+                  <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                    {db.siswa.length}
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded p-2">
+                  <div className="text-[11px] text-slate-500">DUDI</div>
+                  <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                    {db.dudi.length}
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded p-2">
+                  <div className="text-[11px] text-slate-500">Surat</div>
+                  <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                    {db.surat.length}
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded p-2">
+                  <div className="text-[11px] text-slate-500">Lampiran</div>
+                  <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                    {db.lampiran.length}
+                  </div>
                 </div>
               </div>
-              <div className="bg-white border border-slate-200 rounded p-2">
-                <div className="text-[11px] text-slate-500">DUDI</div>
-                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
-                  {db.dudi.length}
-                </div>
-              </div>
-              <div className="bg-white border border-slate-200 rounded p-2">
-                <div className="text-[11px] text-slate-500">Surat</div>
-                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
-                  {db.surat.length}
-                </div>
-              </div>
-              <div className="bg-white border border-slate-200 rounded p-2">
-                <div className="text-[11px] text-slate-500">Lampiran</div>
-                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
-                  {db.lampiran.length}
-                </div>
-              </div>
-            </div>
+            )}
 
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              tabIndex={desktopSidebarOpen ? 0 : -1}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md transition-colors cursor-pointer"
+              title={!desktopSidebarOpen ? 'Pengaturan Kop & TTD' : undefined}
+              aria-label="Pengaturan Kop & TTD"
+              className={
+                desktopSidebarOpen
+                  ? 'w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md transition-colors cursor-pointer'
+                  : 'w-11 h-11 inline-flex items-center justify-center text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md transition-colors cursor-pointer'
+              }
             >
-              <Settings2 className="w-3.5 h-3.5" />
-              Pengaturan Kop &amp; TTD
+              <Settings2 className={desktopSidebarOpen ? 'w-3.5 h-3.5' : 'w-5 h-5'} />
+              {desktopSidebarOpen && <span>Pengaturan Kop &amp; TTD</span>}
             </button>
           </div>
         </div>
@@ -1216,18 +1541,6 @@ export default function App() {
             >
               <Menu className="w-4 h-4" />
             </button>
-            {!desktopSidebarOpen && (
-              <button
-                type="button"
-                onClick={() => setDesktopSidebarOpen(true)}
-                title="Tampilkan Menu (Ctrl+B)"
-                aria-label="Tampilkan Menu"
-                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors cursor-pointer shrink-0"
-              >
-                <PanelLeftOpen className="w-4 h-4 text-slate-600" />
-                <span>Menu</span>
-              </button>
-            )}
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
                 {currentNav.label}
@@ -1370,10 +1683,13 @@ export default function App() {
             <PlotingTimetableTab
               siswaList={db.siswa}
               dudiList={db.dudi}
+              cqList={db.cqList}
               programKeahlianList={db.programKeahlianList}
               plotingList={db.ploting}
               settings={db.settings}
               onSavePlotingList={handleSavePlotingList}
+              onAddMasterDudiFromPloting={handleAddMasterDudiFromPloting}
+              onRemapPlotingDudiToMaster={handleRemapPlotingDudiToMaster}
               onCreateLetterFromPloting={handleCreateLetterFromPloting}
               onNotify={notify}
             />
@@ -1437,6 +1753,7 @@ export default function App() {
                 <DatabaseSuratTab
                   suratList={db.surat}
                   dudiList={db.dudi}
+                  cqList={db.cqList}
                   lampiranList={db.lampiran}
                   tempatSurat={db.settings.tempatSurat}
                   onAdd={handleAddSurat}
