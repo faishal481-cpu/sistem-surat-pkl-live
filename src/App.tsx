@@ -1173,7 +1173,7 @@ export default function App() {
 
         {/* Main Viewport */}
         <main
-          className={`app-main-content flex-1 p-4 sm:p-6 w-full mx-auto transition-all duration-300 print:p-0 print:max-w-none ${
+          className={`app-main-content flex-1 min-w-0 p-4 sm:p-6 w-full mx-auto transition-all duration-300 print:p-0 print:max-w-none ${
             desktopSidebarOpen ? 'max-w-[1600px]' : 'max-w-none'
           }`}
         >

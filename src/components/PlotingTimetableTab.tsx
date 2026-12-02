@@ -926,7 +926,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 min-w-0 w-full">
       {/* Top Action & Toolbar Header */}
       <section className="bg-white border border-slate-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -1387,30 +1387,21 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       </section>
 
       {/* 12-Month Timetable Matrix Table with Sticky Columns */}
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="overflow-x-auto">
-          <table
-            className="border-collapse text-left"
-            style={{ tableLayout: 'fixed', width: '1464px', minWidth: '1464px' }}
-          >
-            <colgroup>
-              <col style={{ width: '48px' }} />
-              <col style={{ width: '210px' }} />
-              <col style={{ width: '102px' }} />
-              {MONTH_SHORT_LABELS.map((m) => (
-                <col key={m} style={{ width: '92px' }} />
-              ))}
-            </colgroup>
-
+      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden min-w-0 w-full">
+        <div
+          className="w-full max-w-full overflow-x-auto overflow-y-auto max-h-[75vh]"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
+          <table className="w-full min-w-[1483px] sm:min-w-[1533px] table-fixed border-separate border-spacing-0 text-left">
             <thead>
-              <tr className="bg-slate-100 border-b border-slate-300 text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                <th className="sticky left-0 z-30 bg-slate-100 px-2.5 py-3 text-center border-r border-slate-200">
+              <tr className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                <th className="sticky left-0 top-0 z-40 bg-slate-50 w-[48px] min-w-[48px] px-2.5 py-3 text-center border-b border-r border-slate-200">
                   NO
                 </th>
-                <th className="sticky left-[48px] z-30 bg-slate-100 px-3 py-3 border-r border-slate-200">
+                <th className="sticky left-[48px] top-0 z-40 bg-slate-50 w-[140px] min-w-[140px] sm:w-[190px] sm:min-w-[190px] px-3 py-3 border-b border-r border-slate-200">
                   NAMA SISWA
                 </th>
-                <th className="sticky left-[258px] z-30 bg-slate-100 px-2.5 py-3 border-r border-slate-300 shadow-[2px_0_5px_-2px_rgba(15,23,42,0.08)]">
+                <th className="sticky left-[188px] sm:left-[238px] top-0 z-40 bg-slate-50 w-[95px] min-w-[95px] px-2.5 py-3 border-b border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">
                   KELAS
                 </th>
                 {MONTH_SHORT_LABELS.map((m, mIdx) => {
@@ -1418,8 +1409,8 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   return (
                     <th
                       key={m}
-                      className={`px-2 py-3 text-center border-l border-slate-200 ${
-                        isHighlighted ? 'bg-blue-100 text-blue-900' : ''
+                      className={`sticky top-0 z-30 min-w-[100px] px-2 py-3 text-center border-b border-l border-slate-200 ${
+                        isHighlighted ? 'bg-blue-100 text-blue-900' : 'bg-slate-50'
                       }`}
                     >
                       {m}
@@ -1429,10 +1420,13 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               </tr>
             </thead>
 
-            <tbody className="divide-y divide-slate-200 text-xs">
+            <tbody className="text-xs">
               {filteredStudentRows.length === 0 ? (
                 <tr>
-                  <td colSpan={15} className="px-6 py-12 text-center text-sm text-slate-500">
+                  <td
+                    colSpan={15}
+                    className="px-6 py-12 text-left sm:text-center text-sm text-slate-500 border-b border-slate-200"
+                  >
                     Tidak ada siswa atau jadwal ploting yang sesuai dengan kriteria filter.
                   </td>
                 </tr>
@@ -1469,24 +1463,23 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                     );
 
                   const lanedItems = assignPlotingLanesForYear(yearSpans);
-                  const stickyRowBg = row.hasConflict
-                    ? 'bg-red-50'
-                    : row.activePlacements.length === 0
-                      ? 'bg-white'
-                      : 'bg-white';
+                  const stickyRowBg = row.hasConflict ? 'bg-red-50' : 'bg-white';
+                  const stickyHoverBg = row.hasConflict
+                    ? 'group-hover:bg-red-100'
+                    : 'group-hover:bg-slate-50';
 
                   return (
-                    <tr key={row.rowKey} className="group hover:bg-slate-50/60">
+                    <tr key={row.rowKey} className="group bg-white hover:bg-slate-50">
                       {/* Sticky Col 1: NO */}
                       <td
-                        className={`sticky left-0 z-10 ${stickyRowBg} group-hover:bg-slate-50 px-2.5 py-2.5 text-center font-mono-tabular text-slate-600 border-r border-slate-200 align-top`}
+                        className={`sticky left-0 z-20 ${stickyRowBg} ${stickyHoverBg} w-[48px] min-w-[48px] px-2.5 py-2.5 text-center font-mono-tabular text-slate-600 border-b border-r border-slate-200 align-top`}
                       >
                         {idx + 1}
                       </td>
 
                       {/* Sticky Col 2: NAMA SISWA */}
                       <td
-                        className={`sticky left-[48px] z-10 ${stickyRowBg} group-hover:bg-slate-50 px-3 py-2 border-r border-slate-200 align-top`}
+                        className={`sticky left-[48px] z-20 ${stickyRowBg} ${stickyHoverBg} w-[140px] min-w-[140px] sm:w-[190px] sm:min-w-[190px] px-3 py-2 border-b border-r border-slate-200 align-top`}
                       >
                         <div className="flex items-start justify-between gap-1.5">
                           <div className="min-w-0">
@@ -1519,7 +1512,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
                       {/* Sticky Col 3: KELAS */}
                       <td
-                        className={`sticky left-[258px] z-10 ${stickyRowBg} group-hover:bg-slate-50 px-2.5 py-2.5 border-r border-slate-300 shadow-[2px_0_5px_-2px_rgba(15,23,42,0.08)] align-top`}
+                        className={`sticky left-[188px] sm:left-[238px] z-20 ${stickyRowBg} ${stickyHoverBg} w-[95px] min-w-[95px] px-2.5 py-2.5 border-b border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)] align-top`}
                       >
                         <div className="font-medium text-slate-800 truncate">
                           {row.siswa.rombel || '-'}
@@ -1530,18 +1523,18 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                       </td>
 
                       {/* 12 Month Timeline Grid Track */}
-                      <td colSpan={12} className="p-0 align-middle relative">
+                      <td colSpan={12} className="p-0 align-middle relative border-b border-slate-200">
                         <div
-                          className="relative w-full min-h-[54px]"
+                          className="relative w-full min-w-[1200px] min-h-[54px]"
                           style={{
                             display: 'grid',
-                            gridTemplateColumns: 'repeat(12, 92px)',
+                            gridTemplateColumns: 'repeat(12, minmax(100px, 1fr))',
                           }}
                         >
                           {/* Background Month Grid Cells (clickable to quick-add starting at that month) */}
                           <div
                             className="absolute inset-0 grid pointer-events-auto"
-                            style={{ gridTemplateColumns: 'repeat(12, 92px)' }}
+                            style={{ gridTemplateColumns: 'repeat(12, minmax(100px, 1fr))' }}
                           >
                             {MONTH_SHORT_LABELS.map((m, mIdx) => {
                               const isMonthFiltered =
@@ -1569,7 +1562,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                               style={{
                                 gridColumn: '1 / span 12',
                                 display: 'grid',
-                                gridTemplateColumns: 'repeat(12, 92px)',
+                                gridTemplateColumns: 'repeat(12, minmax(100px, 1fr))',
                                 rowGap: '4px',
                               }}
                             >
