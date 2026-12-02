@@ -53,46 +53,51 @@ const PDF_TABLE_AND_LAYOUT_CSS = `
     line-height: 1.28 !important;
     padding-top: 5.5px !important;
     padding-bottom: 6.5px !important;
+    overflow-wrap: break-word !important;
+    word-wrap: break-word !important;
   }
   .kop-header {
-    padding-bottom: 8px !important;
+    padding-bottom: 10px !important;
     overflow: visible !important;
   }
   .kop-header-text {
-    padding-bottom: 2px !important;
+    padding-bottom: 4px !important;
     overflow: visible !important;
   }
   .kop-kontak-line {
-    line-height: 1.35 !important;
-    padding-bottom: 2px !important;
+    line-height: 1.4 !important;
+    padding-bottom: 4px !important;
   }
   .kop-divider {
-    margin-top: 6px !important;
+    margin-top: 8px !important;
   }
   .page-surat-portrait,
   .page-lampiran-section {
+    width: 100% !important;
     height: auto !important;
     max-height: none !important;
     min-height: auto !important;
+    padding: 0 0 28px 0 !important;
+    margin: 0 !important;
     overflow: visible !important;
   }
   .surat-signature-block {
-    padding-bottom: 18px !important;
+    padding-bottom: 20px !important;
     overflow: visible !important;
   }
   .surat-nip-line {
     line-height: 1.5 !important;
-    padding-bottom: 6px !important;
+    padding-bottom: 8px !important;
     overflow: visible !important;
   }
 `;
 
 /**
- * Neutralize Tailwind v4 oklch/oklab/color-mix styles in the cloned document, isolate the
- * off-screen PDF stage at (0,0) inside html2canvas's iframe so nothing clips vertically or
- * shifts horizontally, and enforce crisp official Times New Roman layout metrics.
+ * Neutralize Tailwind v4 oklch/oklab/color-mix styles in the cloned document, lock the
+ * isolated PDF stage to the exact F4/A4 inner pixel width at (0,0) so content never
+ * expands past the canvas or clips horizontally/vertically, and enforce Times New Roman.
  */
-function sanitizeClonedDocumentForPdf(clonedDoc: Document) {
+function sanitizeClonedDocumentForPdf(clonedDoc: Document, stageWidthPx: number) {
   const styleTags = Array.from(clonedDoc.querySelectorAll('style'));
   styleTags.forEach((styleEl) => {
     const css = styleEl.textContent || '';
@@ -124,11 +129,13 @@ function sanitizeClonedDocumentForPdf(clonedDoc: Document) {
       color: #000000 !important;
       margin: 0 !important;
       padding: 0 !important;
-      width: auto !important;
+      width: ${stageWidthPx}px !important;
       height: auto !important;
       min-height: 0 !important;
       max-height: none !important;
       overflow: visible !important;
+      zoom: 1 !important;
+      transform: none !important;
     }
     body > *:not([${PDF_STAGE_ATTR}="true"]) {
       display: none !important;
@@ -137,13 +144,19 @@ function sanitizeClonedDocumentForPdf(clonedDoc: Document) {
       position: absolute !important;
       left: 0 !important;
       top: 0 !important;
+      width: ${stageWidthPx}px !important;
+      min-width: ${stageWidthPx}px !important;
+      max-width: ${stageWidthPx}px !important;
       height: auto !important;
       max-height: none !important;
       margin: 0 !important;
       padding: 0 !important;
       overflow: visible !important;
       background: #ffffff !important;
+      box-sizing: border-box !important;
       z-index: 1 !important;
+      zoom: 1 !important;
+      transform: none !important;
     }
     .no-print {
       display: none !important;
@@ -154,6 +167,7 @@ function sanitizeClonedDocumentForPdf(clonedDoc: Document) {
     }
     .official-document {
       width: 100% !important;
+      max-width: 100% !important;
       height: auto !important;
       max-height: none !important;
       min-height: auto !important;
@@ -163,9 +177,13 @@ function sanitizeClonedDocumentForPdf(clonedDoc: Document) {
       background: #ffffff !important;
       color: #000000 !important;
       overflow: visible !important;
+      box-sizing: border-box !important;
+      zoom: 1 !important;
+      transform: none !important;
     }
     .official-document, .official-document * {
       font-family: "Times New Roman", Times, serif !important;
+      box-sizing: border-box !important;
     }
     ${PDF_TABLE_AND_LAYOUT_CSS}
   `;
@@ -176,6 +194,9 @@ function sanitizeClonedDocumentForPdf(clonedDoc: Document) {
     stageEl.style.position = 'absolute';
     stageEl.style.left = '0';
     stageEl.style.top = '0';
+    stageEl.style.width = `${stageWidthPx}px`;
+    stageEl.style.minWidth = `${stageWidthPx}px`;
+    stageEl.style.maxWidth = `${stageWidthPx}px`;
     stageEl.style.height = 'auto';
     stageEl.style.maxHeight = 'none';
     stageEl.style.overflow = 'visible';
@@ -230,15 +251,17 @@ async function waitForImagesAndLayout(rootEl: HTMLElement): Promise<void> {
   });
 }
 
-async function captureElementToCanvas(targetEl: HTMLElement): Promise<HTMLCanvasElement> {
+async function captureElementToCanvas(
+  targetEl: HTMLElement,
+  stageEl: HTMLElement
+): Promise<HTMLCanvasElement> {
   await waitForImagesAndLayout(targetEl);
 
+  const stageRect = stageEl.getBoundingClientRect();
+  const stageWidthPx = Math.max(1, Math.round(stageRect.width));
   const rect = targetEl.getBoundingClientRect();
-  const captureWidth = Math.ceil(
-    Math.max(targetEl.scrollWidth, targetEl.offsetWidth, rect.width, 1)
-  );
   const captureHeight =
-    Math.ceil(Math.max(targetEl.scrollHeight, targetEl.offsetHeight, rect.height, 1)) + 12;
+    Math.ceil(Math.max(targetEl.scrollHeight, targetEl.offsetHeight, rect.height, 1)) + 16;
 
   return html2canvas(targetEl, {
     scale: 2,
@@ -250,11 +273,11 @@ async function captureElementToCanvas(targetEl: HTMLElement): Promise<HTMLCanvas
     scrollY: 0,
     x: 0,
     y: 0,
-    width: captureWidth,
+    width: stageWidthPx,
     height: captureHeight,
-    windowWidth: Math.max(window.innerWidth || 1200, captureWidth + 120),
-    windowHeight: Math.max(window.innerHeight || 900, captureHeight + 200),
-    onclone: (clonedDoc: Document) => sanitizeClonedDocumentForPdf(clonedDoc),
+    windowWidth: stageWidthPx,
+    windowHeight: Math.max(window.innerHeight || 900, captureHeight + 120),
+    onclone: (clonedDoc: Document) => sanitizeClonedDocumentForPdf(clonedDoc, stageWidthPx),
   });
 }
 
@@ -375,6 +398,14 @@ function buildPaginatedLampiranPages(params: {
   fullClone.style.backgroundColor = '#ffffff';
   fullClone.style.color = '#000000';
   fullClone.style.overflow = 'visible';
+
+  // Enforce fixed table layout before measuring column widths so sum never exceeds stageWidthPx
+  Array.from(fullClone.querySelectorAll<HTMLTableElement>('table')).forEach((tbl) => {
+    tbl.style.width = '100%';
+    tbl.style.tableLayout = 'fixed';
+    tbl.style.borderCollapse = 'collapse';
+  });
+
   stage.appendChild(fullClone);
 
   const stageWidthPx = stage.getBoundingClientRect().width;
@@ -567,18 +598,44 @@ export async function exportOfficialDocumentToPdf({
   measureStyleEl.textContent = `
     .pdf-measure-stage, .pdf-measure-stage * {
       font-family: "Times New Roman", Times, serif !important;
+      box-sizing: border-box !important;
     }
-    ${PDF_TABLE_AND_LAYOUT_CSS}
+    .pdf-measure-stage .official-data-table {
+      border-collapse: collapse !important;
+    }
+    .pdf-measure-stage .official-data-table th,
+    .pdf-measure-stage .official-data-table td {
+      vertical-align: middle !important;
+      line-height: 1.28 !important;
+      padding-top: 5.5px !important;
+      padding-bottom: 6.5px !important;
+      overflow-wrap: break-word !important;
+      word-wrap: break-word !important;
+    }
+    .pdf-measure-stage .page-surat-portrait,
+    .pdf-measure-stage .page-lampiran-section {
+      width: 100% !important;
+      height: auto !important;
+      max-height: none !important;
+      min-height: auto !important;
+      padding: 0 0 28px 0 !important;
+      margin: 0 !important;
+      overflow: visible !important;
+    }
   `;
   document.head.appendChild(measureStyleEl);
 
+  // IMPORTANT: Do NOT give `stage` the `official-document` class so `.official-document { width: 100% }`
+  // never overrides `stage`'s explicit F4/A4 inner mm width inside the cloned document.
   const stage = document.createElement('div');
   stage.setAttribute(PDF_STAGE_ATTR, 'true');
-  stage.className = 'pdf-measure-stage official-document';
+  stage.className = 'pdf-measure-stage';
   stage.style.position = 'absolute';
   stage.style.left = '-12000px';
   stage.style.top = '0';
   stage.style.width = `${suratInnerWMm}mm`;
+  stage.style.minWidth = `${suratInnerWMm}mm`;
+  stage.style.maxWidth = `${suratInnerWMm}mm`;
   stage.style.height = 'auto';
   stage.style.maxHeight = 'none';
   stage.style.backgroundColor = '#ffffff';
@@ -586,12 +643,14 @@ export async function exportOfficialDocumentToPdf({
   stage.style.zIndex = '-1';
   stage.style.pointerEvents = 'none';
   stage.style.overflow = 'visible';
+  stage.style.boxSizing = 'border-box';
   document.body.appendChild(stage);
 
   try {
-    // Render Surat Page 1 from an un-zoomed stage with ~15mm bottom safe clearance for NIP
+    // Render Surat Page 1 from an un-zoomed stage with safe bottom clearance for NIP
     const suratClone = suratEl.cloneNode(true) as HTMLElement;
     suratClone.style.width = '100%';
+    suratClone.style.maxWidth = '100%';
     suratClone.style.height = 'auto';
     suratClone.style.maxHeight = 'none';
     suratClone.style.minHeight = 'auto';
@@ -606,7 +665,7 @@ export async function exportOfficialDocumentToPdf({
     stage.innerHTML = '';
     stage.appendChild(suratClone);
 
-    const suratCanvas = await captureElementToCanvas(suratClone);
+    const suratCanvas = await captureElementToCanvas(suratClone, stage);
 
     const pdf = new jsPDF({
       unit: 'mm',
@@ -634,6 +693,8 @@ export async function exportOfficialDocumentToPdf({
       const lampInnerHMm = lampPageHMm - lampiranMargin[0] - lampiranMargin[2];
 
       stage.style.width = `${lampInnerWMm}mm`;
+      stage.style.minWidth = `${lampInnerWMm}mm`;
+      stage.style.maxWidth = `${lampInnerWMm}mm`;
 
       const paginatedPages = buildPaginatedLampiranPages({
         lampiranEl,
@@ -646,7 +707,7 @@ export async function exportOfficialDocumentToPdf({
         stage.innerHTML = '';
         stage.appendChild(pageEl);
 
-        const lampiranCanvas = await captureElementToCanvas(pageEl);
+        const lampiranCanvas = await captureElementToCanvas(pageEl, stage);
 
         renderCanvasIntoPdfPages({
           pdf,

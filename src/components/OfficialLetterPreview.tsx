@@ -164,7 +164,7 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
               className="kop-header flex items-center gap-3 relative overflow-visible"
               style={{
                 minHeight: `${Math.max(86, logoH)}px`,
-                paddingBottom: '8px',
+                paddingBottom: '10px',
               }}
             >
               <div
@@ -218,8 +218,8 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
               </div>
 
               <div
-                className="kop-header-text flex-1 text-center overflow-visible"
-                style={{ lineHeight: 1.28, paddingBottom: '2px' }}
+                className="kop-header-text flex-1 min-w-0 text-center overflow-visible"
+                style={{ lineHeight: 1.3, paddingBottom: '4px' }}
               >
                 <div className="text-[12pt] tracking-wide">{settings.provinsi}</div>
                 <div className="text-[12pt] tracking-wide">{settings.dinas}</div>
@@ -229,7 +229,7 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
                 <div className="text-[9.5pt] mt-0.5">{settings.alamat}</div>
                 <div
                   className="kop-kontak-line text-[9.5pt]"
-                  style={{ lineHeight: 1.35, paddingBottom: '2px' }}
+                  style={{ lineHeight: 1.4, paddingBottom: '4px' }}
                 >
                   {settings.kontak}
                 </div>
@@ -240,7 +240,7 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
             <div
               className="kop-divider mb-4"
               style={{
-                marginTop: '6px',
+                marginTop: '8px',
                 paddingTop: '2px',
                 borderTop: '3px solid #000000',
                 borderBottom: '1px solid #000000',
@@ -427,7 +427,7 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
                   <div>{settings.pangkat}</div>
                   <div
                     className="surat-nip-line overflow-visible"
-                    style={{ lineHeight: 1.5, paddingBottom: '6px' }}
+                    style={{ lineHeight: 1.5, paddingBottom: '8px' }}
                   >
                     NIP. {settings.nip}
                   </div>
@@ -474,7 +474,10 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
                       </span>
                     </div>
 
-                    <table className="official-data-table lampiran-table w-full border border-black text-[10pt]">
+                    <table
+                      className="official-data-table lampiran-table w-full border border-black text-[10pt]"
+                      style={{ tableLayout: 'fixed' }}
+                    >
                       <thead>
                         <tr className="font-bold text-center">
                           <th className="border border-black py-1.5 px-1.5 w-[34px] align-middle">
