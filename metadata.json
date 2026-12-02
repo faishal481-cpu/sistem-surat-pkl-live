@@ -1,0 +1,6 @@
+{
+  "name": "Sistem Administrasi Surat Permohonan & Pengantar PKL - SMKN 3 Kota Madiun",
+  "description": "Aplikasi administrasi database surat permohonan, pengantar, dan lampiran peserta Praktik Kerja Lapangan (PKL) SMKN 3 Kota Madiun dengan fitur import/export Excel (.xlsx) dan cetak presisi F4/A4.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

@@ -1,0 +1,398 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Global Security Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasValidParentWorkspace(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll(['ownerId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.ownerId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.ownerId.size() <= 128 &&
+        data.email is string &&
+        data.email.size() <= 254 &&
+        data.displayName is string &&
+        data.displayName.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isAllowedDatasetKey(key) {
+      return key in [
+        'siswa',
+        'dudi',
+        'cqList',
+        'programKeahlianList',
+        'surat',
+        'lampiran',
+        'changeLogs'
+      ];
+    }
+
+    function isValidDatasetListDoc(data, userId, datasetId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'datasetKey',
+          'items',
+          'last_updated',
+          'updatedByEmail',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'datasetKey',
+          'items',
+          'last_updated',
+          'updatedByEmail',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.ownerId.size() <= 128 &&
+        data.datasetKey is string &&
+        data.datasetKey.size() <= 64 &&
+        data.datasetKey == datasetId &&
+        isAllowedDatasetKey(data.datasetKey) &&
+        data.items is list &&
+        data.items.size() <= 5000 &&
+        (data.items.size() == 0 || data.items[0] is map) &&
+        (data.last_updated is int || data.last_updated is float) &&
+        data.last_updated >= 0 &&
+        data.updatedByEmail is string &&
+        data.updatedByEmail.size() <= 254 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSettingsDoc(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'provinsi',
+          'dinas',
+          'namaSekolah',
+          'alamat',
+          'kontak',
+          'tempatSurat',
+          'tahunPkl',
+          'lampiranText',
+          'kepalaSekolah',
+          'pangkat',
+          'nip',
+          'logoWidthPx',
+          'logoHeightPx',
+          'logoOffsetX',
+          'logoOffsetY',
+          'logoLockAspect',
+          'showBuiltInStamp',
+          'last_updated',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'provinsi',
+          'dinas',
+          'namaSekolah',
+          'alamat',
+          'kontak',
+          'tempatSurat',
+          'tahunPkl',
+          'lampiranText',
+          'kepalaSekolah',
+          'pangkat',
+          'nip',
+          'logoWidthPx',
+          'logoHeightPx',
+          'logoOffsetX',
+          'logoOffsetY',
+          'logoLockAspect',
+          'showBuiltInStamp',
+          'last_updated',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.ownerId.size() <= 128 &&
+        data.provinsi is string && data.provinsi.size() <= 200 &&
+        data.dinas is string && data.dinas.size() <= 200 &&
+        data.namaSekolah is string && data.namaSekolah.size() <= 200 &&
+        data.alamat is string && data.alamat.size() <= 300 &&
+        data.kontak is string && data.kontak.size() <= 300 &&
+        data.tempatSurat is string && data.tempatSurat.size() <= 120 &&
+        data.tahunPkl is string && data.tahunPkl.size() <= 32 &&
+        data.lampiranText is string && data.lampiranText.size() <= 120 &&
+        data.kepalaSekolah is string && data.kepalaSekolah.size() <= 160 &&
+        data.pangkat is string && data.pangkat.size() <= 160 &&
+        data.nip is string && data.nip.size() <= 64 &&
+        (data.logoWidthPx is int || data.logoWidthPx is float) && data.logoWidthPx >= 24 && data.logoWidthPx <= 300 &&
+        (data.logoHeightPx is int || data.logoHeightPx is float) && data.logoHeightPx >= 24 && data.logoHeightPx <= 300 &&
+        (data.logoOffsetX is int || data.logoOffsetX is float) && data.logoOffsetX >= -200 && data.logoOffsetX <= 300 &&
+        (data.logoOffsetY is int || data.logoOffsetY is float) && data.logoOffsetY >= -200 && data.logoOffsetY <= 200 &&
+        data.logoLockAspect is bool &&
+        data.showBuiltInStamp is bool &&
+        (data.last_updated is int || data.last_updated is float) &&
+        data.last_updated >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAssetsDoc(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'logoDataUrl',
+          'ttdDataUrl',
+          'stempelDataUrl',
+          'last_updated',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'logoDataUrl',
+          'ttdDataUrl',
+          'stempelDataUrl',
+          'last_updated',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.ownerId.size() <= 128 &&
+        data.logoDataUrl is string && data.logoDataUrl.size() <= 450000 &&
+        data.ttdDataUrl is string && data.ttdDataUrl.size() <= 450000 &&
+        data.stempelDataUrl is string && data.stempelDataUrl.size() <= 450000 &&
+        (data.last_updated is int || data.last_updated is float) &&
+        data.last_updated >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId) && existing().ownerId == request.auth.uid;
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserWorkspace(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserWorkspace(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']);
+      allow delete: if false;
+
+      match /profile/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'info' &&
+          isOwner(userId) && existing().ownerId == request.auth.uid &&
+          hasValidParentWorkspace(userId);
+        allow list: if isValidId(userId) && isOwner(userId) &&
+          existing().ownerId == request.auth.uid;
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'info' &&
+          isOwner(userId) &&
+          isValidUserProfile(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentWorkspace(userId);
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'info' &&
+          isOwner(userId) &&
+          isValidUserProfile(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'updatedAt']) &&
+          hasValidParentWorkspace(userId);
+        allow delete: if false;
+      }
+
+      match /datasets/{datasetId} {
+        allow get: if isValidId(userId) && isValidId(datasetId) &&
+          isAllowedDatasetKey(datasetId) &&
+          isOwner(userId) && existing().ownerId == request.auth.uid &&
+          hasValidParentWorkspace(userId);
+        allow list: if isValidId(userId) && isOwner(userId) &&
+          existing().ownerId == request.auth.uid;
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(datasetId) &&
+          isOwner(userId) &&
+          isValidDatasetListDoc(incoming(), userId, datasetId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentWorkspace(userId);
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(datasetId) &&
+          isOwner(userId) &&
+          isValidDatasetListDoc(incoming(), userId, datasetId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().datasetKey == existing().datasetKey &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'items',
+            'last_updated',
+            'updatedByEmail',
+            'updatedAt'
+          ]) &&
+          hasValidParentWorkspace(userId);
+        allow delete: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(datasetId) &&
+          isAllowedDatasetKey(datasetId) &&
+          isOwner(userId) &&
+          existing().ownerId == request.auth.uid &&
+          hasValidParentWorkspace(userId);
+      }
+
+      match /settings/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'school' &&
+          isOwner(userId) && existing().ownerId == request.auth.uid &&
+          hasValidParentWorkspace(userId);
+        allow list: if isValidId(userId) && isOwner(userId) &&
+          existing().ownerId == request.auth.uid;
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'school' &&
+          isOwner(userId) &&
+          isValidSettingsDoc(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentWorkspace(userId);
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'school' &&
+          isOwner(userId) &&
+          isValidSettingsDoc(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'provinsi',
+            'dinas',
+            'namaSekolah',
+            'alamat',
+            'kontak',
+            'tempatSurat',
+            'tahunPkl',
+            'lampiranText',
+            'kepalaSekolah',
+            'pangkat',
+            'nip',
+            'logoWidthPx',
+            'logoHeightPx',
+            'logoOffsetX',
+            'logoOffsetY',
+            'logoLockAspect',
+            'showBuiltInStamp',
+            'last_updated',
+            'updatedAt'
+          ]) &&
+          hasValidParentWorkspace(userId);
+        allow delete: if false;
+      }
+
+      match /assets/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'media' &&
+          isOwner(userId) && existing().ownerId == request.auth.uid &&
+          hasValidParentWorkspace(userId);
+        allow list: if isValidId(userId) && isOwner(userId) &&
+          existing().ownerId == request.auth.uid;
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'media' &&
+          isOwner(userId) &&
+          isValidAssetsDoc(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentWorkspace(userId);
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'media' &&
+          isOwner(userId) &&
+          isValidAssetsDoc(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'logoDataUrl',
+            'ttdDataUrl',
+            'stempelDataUrl',
+            'last_updated',
+            'updatedAt'
+          ]) &&
+          hasValidParentWorkspace(userId);
+        allow delete: if false;
+      }
+    }
+  }
+}

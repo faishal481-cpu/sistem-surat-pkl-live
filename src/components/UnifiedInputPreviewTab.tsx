@@ -1,0 +1,1253 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckSquare,
+  Columns2,
+  Edit3,
+  FileDown,
+  Loader2,
+  Maximize2,
+  Printer,
+  Save,
+  Search,
+  Settings2,
+  Square,
+  Stamp,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  CqJabatanItem,
+  Dudi,
+  JenisSurat,
+  LampiranOrientation,
+  LampiranRecord,
+  PaperSize,
+  ProgramKeahlianItem,
+  SchoolSettings,
+  Siswa,
+  SuratRecord,
+} from '../types';
+import {
+  countMatchingLampiran,
+  estimatePeriodeFromDates,
+  generateUid,
+  getNextNumber,
+  isoDateToIndo,
+  normalizeIndoDateKey,
+  normalizeText,
+} from '../utils/formatters';
+import {
+  buildStudentConflictMap,
+  findScheduleConflicts,
+  ScheduleConflictItem,
+} from '../utils/overlapValidation';
+import { buildPdfFilename, exportOfficialDocumentToPdf } from '../utils/pdfExport';
+import { IndoDateInput } from './IndoDateInput';
+import {
+  OfficialLetterPreview,
+  PreviewLampiranGroup,
+  PreviewSuratRow,
+} from './OfficialLetterPreview';
+import { ScheduleConflictModal } from './ScheduleConflictModal';
+
+interface UnifiedInputPreviewTabProps {
+  siswaList: Siswa[];
+  dudiList: Dudi[];
+  cqList: CqJabatanItem[];
+  programKeahlianList: ProgramKeahlianItem[];
+  suratList: SuratRecord[];
+  lampiranList: LampiranRecord[];
+  settings: SchoolSettings;
+  editingSurat: SuratRecord | null;
+  onSaveBatch: (suratRecord: SuratRecord, lampiranRecords: LampiranRecord[]) => void;
+  onUpdateBatch: (
+    oldSurat: SuratRecord,
+    updatedSurat: SuratRecord,
+    newLampiranRecords: LampiranRecord[]
+  ) => void;
+  onCancelEdit: () => void;
+  onOpenSettings: () => void;
+  onUpdateLogoOffset?: (offsetX: number, offsetY: number) => void;
+  onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+const GELOMBANG_OPTIONS = ['Gel 1', 'Gel 2', 'Gel 3', 'Gel 4'];
+const PERIODE_OPTIONS = [
+  'Periode 3 (tiga) bulan',
+  'Periode 4 (empat) bulan',
+  'Periode 6 (enam) bulan',
+];
+
+function getTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
+  siswaList,
+  dudiList,
+  cqList,
+  programKeahlianList,
+  suratList,
+  lampiranList,
+  settings,
+  editingSurat,
+  onSaveBatch,
+  onUpdateBatch,
+  onCancelEdit,
+  onOpenSettings,
+  onUpdateLogoOffset,
+  onNotify,
+}) => {
+  const previewContainerRef = useRef<HTMLDivElement | null>(null);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+
+  // Unified Form State
+  const [jenisSurat, setJenisSurat] = useState<JenisSurat>('pengantar');
+  const [tempatSurat, setTempatSurat] = useState<string>(settings.tempatSurat || 'Madiun');
+  const [tanggalSuratIndo, setTanggalSuratIndo] = useState<string>(() =>
+    isoDateToIndo(getTodayIso())
+  );
+  const [nomorSurat, setNomorSurat] = useState<string>('400.14.5/2410/101.6.16.9/2026');
+
+  const [dudiInput, setDudiInput] = useState<string>(
+    dudiList[0]?.nama_dudi || 'PT. KENINDO GRAND SEJAHTERA'
+  );
+  const [showDudiDropdown, setShowDudiDropdown] = useState(false);
+  const [kotaDudi, setKotaDudi] = useState<string>(dudiList[0]?.kota_dudi || 'KARANGANYAR');
+  const [cqJabatan, setCqJabatan] = useState<string>(
+    dudiList[0]?.cq_jabatan || cqList[0]?.cq_jabatan || 'HRD Manager'
+  );
+  const [programKeahlian, setProgramKeahlian] = useState<string>(
+    programKeahlianList[0]?.program_keahlian || 'Teknik Kimia Industri'
+  );
+
+  const [gelPkl, setGelPkl] = useState<string>('Gel 1');
+  const [tanggalAwal, setTanggalAwal] = useState<string>('4 Januari 2027');
+  const [tanggalAkhir, setTanggalAkhir] = useState<string>('30 Maret 2027');
+  const [periodePkl, setPeriodePkl] = useState<string>('Periode 3 (tiga) bulan');
+
+  // Multi-Student Selection State
+  const [selectedSiswaIds, setSelectedSiswaIds] = useState<string[]>(() =>
+    siswaList.slice(0, 4).map((s) => s.id)
+  );
+  const [filterJurusan, setFilterJurusan] = useState<string>('SEMUA');
+  const [filterRombel, setFilterRombel] = useState<string>('SEMUA');
+  const [siswaSearch, setSiswaSearch] = useState<string>('');
+
+  // Live Preview Options
+  const [previewMode, setPreviewMode] = useState<'draft' | 'merged'>('draft');
+  const [layoutView, setLayoutView] = useState<'split' | 'full_preview'>('split');
+  const [paperSize, setPaperSize] = useState<PaperSize>('F4');
+  const [lampiranOrientation, setLampiranOrientation] =
+    useState<LampiranOrientation>('landscape');
+  const [zoom, setZoom] = useState<number>(62);
+  const [showStamp, setShowStamp] = useState<boolean>(
+    settings.showBuiltInStamp || Boolean(settings.stempelDataUrl)
+  );
+  const [conflictModalItems, setConflictModalItems] = useState<ScheduleConflictItem[]>([]);
+  const [showConflictModal, setShowConflictModal] = useState<boolean>(false);
+
+  // Sync form fields when user opens a saved SuratRecord for Unified Editing
+  useEffect(() => {
+    if (!editingSurat) return;
+
+    const hasRealPengantar =
+      Boolean(editingSurat.nomor_surat_pengantar) &&
+      !editingSurat.nomor_surat_pengantar.includes('...');
+    const hasRealPermohonan =
+      Boolean(editingSurat.nomor_surat_permohonan) &&
+      !editingSurat.nomor_surat_permohonan.includes('...');
+
+    const inferredJenis: JenisSurat =
+      !hasRealPengantar && hasRealPermohonan ? 'permohonan' : 'pengantar';
+
+    setJenisSurat(inferredJenis);
+
+    const rawDate =
+      inferredJenis === 'permohonan'
+        ? editingSurat.tanggal_surat_permohonan || editingSurat.tanggal_surat_pengantar
+        : editingSurat.tanggal_surat_pengantar || editingSurat.tanggal_surat_permohonan;
+
+    if (rawDate && rawDate.includes(',')) {
+      const commaIdx = rawDate.indexOf(',');
+      const city = rawDate.slice(0, commaIdx).trim();
+      const dateStr = rawDate.slice(commaIdx + 1).trim();
+      if (city) setTempatSurat(city);
+      if (dateStr) setTanggalSuratIndo(dateStr);
+    } else if (rawDate) {
+      setTempatSurat(settings.tempatSurat || 'Madiun');
+      setTanggalSuratIndo(rawDate.trim());
+    }
+
+    const rawNomor =
+      inferredJenis === 'permohonan'
+        ? editingSurat.nomor_surat_permohonan
+        : editingSurat.nomor_surat_pengantar;
+    setNomorSurat(rawNomor || '400.14.5/.../101.6.16.9/2026');
+
+    setDudiInput(editingSurat.dudi || '');
+    setKotaDudi(editingSurat.kota_dudi || '');
+    setCqJabatan(editingSurat.cq_jabatan || '');
+    setProgramKeahlian(editingSurat.program_keahlian || '');
+    setGelPkl(editingSurat.gel_pkl || 'Gel 1');
+    setTanggalAwal(editingSurat.tanggal_awal_pkl || '');
+    setTanggalAkhir(editingSurat.tanggal_akhir_pkl || '');
+    setPeriodePkl(editingSurat.periode_pkl || 'Periode 3 (tiga) bulan');
+
+    // Match linked students in lampiranList for this DUDI + Gelombang + Dates
+    const targetDudi = normalizeText(editingSurat.dudi);
+    const targetGel = normalizeText(editingSurat.gel_pkl);
+    const targetStart = normalizeIndoDateKey(editingSurat.tanggal_awal_pkl);
+    const targetEnd = normalizeIndoDateKey(editingSurat.tanggal_akhir_pkl);
+
+    const linkedParticipants = lampiranList.filter((l) => {
+      const sameDudi = normalizeText(l.dudi) === targetDudi;
+      const sameGel = !targetGel || normalizeText(l.gel_pkl) === targetGel;
+      const sameStart = !targetStart || normalizeIndoDateKey(l.tanggal_awal_pkl) === targetStart;
+      const sameEnd = !targetEnd || normalizeIndoDateKey(l.tanggal_akhir_pkl) === targetEnd;
+      return sameDudi && sameGel && sameStart && sameEnd;
+    });
+
+    const matchedSiswaIds: string[] = [];
+    linkedParticipants.forEach((p) => {
+      const found = siswaList.find(
+        (s) =>
+          (p.nipd && s.nipd && normalizeText(s.nipd) === normalizeText(p.nipd)) ||
+          normalizeText(s.nama_siswa) === normalizeText(p.nama_siswa)
+      );
+      if (found && !matchedSiswaIds.includes(found.id)) {
+        matchedSiswaIds.push(found.id);
+      }
+    });
+
+    setSelectedSiswaIds(matchedSiswaIds);
+    setPreviewMode('draft');
+    setLayoutView('split');
+  }, [editingSurat, lampiranList, siswaList, settings.tempatSurat]);
+
+  const tanggalSuratFull = useMemo(() => {
+    const city = tempatSurat.trim();
+    const datePart = tanggalSuratIndo.trim();
+    if (!city) return datePart;
+    if (!datePart) return city;
+    return `${city}, ${datePart}`;
+  }, [tempatSurat, tanggalSuratIndo]);
+
+  // Autocomplete DUDI list
+  const filteredDudiOptions = useMemo(() => {
+    const q = normalizeText(dudiInput);
+    if (!q) return dudiList;
+    return dudiList.filter(
+      (d) =>
+        normalizeText(d.nama_dudi).includes(q) || normalizeText(d.kota_dudi).includes(q)
+    );
+  }, [dudiList, dudiInput]);
+
+  const handlePickDudi = (d: Dudi) => {
+    setDudiInput(d.nama_dudi);
+    setKotaDudi(d.kota_dudi);
+    if (d.cq_jabatan) setCqJabatan(d.cq_jabatan);
+    setShowDudiDropdown(false);
+  };
+
+  const handleDudiInputChange = (val: string) => {
+    setDudiInput(val);
+    setShowDudiDropdown(true);
+    const exact = dudiList.find((d) => normalizeText(d.nama_dudi) === normalizeText(val));
+    if (exact) {
+      setKotaDudi(exact.kota_dudi);
+      if (exact.cq_jabatan) setCqJabatan(exact.cq_jabatan);
+    }
+  };
+
+  const handlePklDateChange = (field: 'awal' | 'akhir', val: string) => {
+    const nextAwal = field === 'awal' ? val : tanggalAwal;
+    const nextAkhir = field === 'akhir' ? val : tanggalAkhir;
+    if (field === 'awal') setTanggalAwal(val);
+    else setTanggalAkhir(val);
+    const estimated = estimatePeriodeFromDates(nextAwal, nextAkhir);
+    if (estimated) setPeriodePkl(estimated);
+  };
+
+  // Dynamic Filter Options for Students
+  const jurusanOptions = useMemo(() => {
+    const set = new Set<string>();
+    siswaList.forEach((s) => {
+      if (s.jurusan) set.add(s.jurusan);
+    });
+    return Array.from(set).sort();
+  }, [siswaList]);
+
+  const rombelOptions = useMemo(() => {
+    const set = new Set<string>();
+    siswaList.forEach((s) => {
+      if (
+        s.rombel &&
+        (filterJurusan === 'SEMUA' || normalizeText(s.jurusan) === normalizeText(filterJurusan))
+      ) {
+        set.add(s.rombel);
+      }
+    });
+    return Array.from(set).sort();
+  }, [siswaList, filterJurusan]);
+
+  const filteredSiswa = useMemo(() => {
+    const q = normalizeText(siswaSearch);
+    return siswaList.filter((s) => {
+      const matchJurusan =
+        filterJurusan === 'SEMUA' || normalizeText(s.jurusan) === normalizeText(filterJurusan);
+      const matchRombel =
+        filterRombel === 'SEMUA' || normalizeText(s.rombel) === normalizeText(filterRombel);
+      const matchQuery =
+        !q ||
+        normalizeText(s.nama_siswa).includes(q) ||
+        normalizeText(s.nipd).includes(q) ||
+        normalizeText(s.rombel).includes(q);
+      return matchJurusan && matchRombel && matchQuery;
+    });
+  }, [siswaList, filterJurusan, filterRombel, siswaSearch]);
+
+  const selectedSiswaObjects = useMemo(() => {
+    const selectedSet = new Set(selectedSiswaIds);
+    return siswaList.filter((s) => selectedSet.has(s.id));
+  }, [siswaList, selectedSiswaIds]);
+
+  const editingLinkedLampiranIds = useMemo(() => {
+    if (!editingSurat) return undefined;
+    const oldDudi = normalizeText(editingSurat.dudi);
+    const oldGel = normalizeText(editingSurat.gel_pkl);
+    const oldStart = normalizeIndoDateKey(editingSurat.tanggal_awal_pkl);
+    const oldEnd = normalizeIndoDateKey(editingSurat.tanggal_akhir_pkl);
+
+    const ids = new Set<string>();
+    lampiranList.forEach((l) => {
+      const sameDudi = normalizeText(l.dudi) === oldDudi;
+      const sameGel = !oldGel || normalizeText(l.gel_pkl) === oldGel;
+      const sameStart = !oldStart || normalizeIndoDateKey(l.tanggal_awal_pkl) === oldStart;
+      const sameEnd = !oldEnd || normalizeIndoDateKey(l.tanggal_akhir_pkl) === oldEnd;
+      if (sameDudi && sameGel && sameStart && sameEnd) {
+        ids.add(l.id);
+      }
+    });
+    return ids;
+  }, [editingSurat, lampiranList]);
+
+  const studentConflictMap = useMemo(
+    () =>
+      buildStudentConflictMap({
+        siswaList,
+        startDate: tanggalAwal,
+        endDate: tanggalAkhir,
+        existingLampiran: lampiranList,
+        excludeLampiranIds: editingLinkedLampiranIds,
+      }),
+    [siswaList, tanggalAwal, tanggalAkhir, lampiranList, editingLinkedLampiranIds]
+  );
+
+  const selectedConflicts = useMemo(
+    () =>
+      findScheduleConflicts({
+        candidates: selectedSiswaObjects,
+        startDate: tanggalAwal,
+        endDate: tanggalAkhir,
+        existingLampiran: lampiranList,
+        excludeLampiranIds: editingLinkedLampiranIds,
+      }),
+    [
+      selectedSiswaObjects,
+      tanggalAwal,
+      tanggalAkhir,
+      lampiranList,
+      editingLinkedLampiranIds,
+    ]
+  );
+
+  const toggleSiswa = (id: string) => {
+    setSelectedSiswaIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const selectAllFiltered = () => {
+    const filteredIds = filteredSiswa.map((s) => s.id);
+    setSelectedSiswaIds((prev) => Array.from(new Set([...prev, ...filteredIds])));
+  };
+
+  const clearFilteredSelection = () => {
+    const filteredSet = new Set(filteredSiswa.map((s) => s.id));
+    setSelectedSiswaIds((prev) => prev.filter((id) => !filteredSet.has(id)));
+  };
+
+  // Build Live Preview Data (either Draft Aktif or Merged with Saved Waves for DUDI)
+  const { previewSuratRows, previewLampiranGroups, previewTotalPeserta } = useMemo(() => {
+    const draftParticipants: LampiranRecord[] = selectedSiswaObjects.map((s, idx) => ({
+      id: `draft_lamp_${s.id}`,
+      no: idx + 1,
+      gel_pkl: gelPkl,
+      nama_siswa: s.nama_siswa,
+      nipd: s.nipd,
+      ttl: s.ttl,
+      alamat: s.alamat,
+      jk: s.jk,
+      jurusan: s.jurusan,
+      rombel: s.rombel,
+      dudi: dudiInput,
+      kota_dudi: kotaDudi,
+      tanggal_awal_pkl: tanggalAwal,
+      tanggal_akhir_pkl: tanggalAkhir,
+      periode_pkl: periodePkl,
+    }));
+
+    if (previewMode === 'draft') {
+      const sRows: PreviewSuratRow[] = [
+        {
+          id: 'draft_surat_row',
+          jumlah: draftParticipants.length,
+          tanggal_awal_pkl: tanggalAwal,
+          tanggal_akhir_pkl: tanggalAkhir,
+          program_keahlian: programKeahlian,
+          gel_pkl: gelPkl,
+        },
+      ];
+      const lGroups: PreviewLampiranGroup[] =
+        draftParticipants.length > 0
+          ? [
+              {
+                key: 'draft_group',
+                gel_pkl: gelPkl,
+                periode_pkl: periodePkl,
+                tanggal_awal_pkl: tanggalAwal,
+                tanggal_akhir_pkl: tanggalAkhir,
+                participants: draftParticipants,
+              },
+            ]
+          : [];
+      return {
+        previewSuratRows: sRows,
+        previewLampiranGroups: lGroups,
+        previewTotalPeserta: draftParticipants.length,
+      };
+    }
+
+    // Merged Mode: pull saved rows for same DUDI + overlay active draft
+    const targetDudiKey = normalizeText(dudiInput);
+    const savedSurat = suratList
+      .filter((s) => normalizeText(s.dudi) === targetDudiKey)
+      .sort((a, b) => a.no - b.no);
+    const savedLampiran = lampiranList
+      .filter((l) => normalizeText(l.dudi) === targetDudiKey)
+      .sort((a, b) => a.no - b.no);
+
+    const sRows: PreviewSuratRow[] = savedSurat.map((s) => {
+      const count = countMatchingLampiran(s, savedLampiran);
+      return {
+        id: s.id,
+        jumlah: count > 0 ? count : s.jumlah_siswa_perkelompok,
+        tanggal_awal_pkl: s.tanggal_awal_pkl,
+        tanggal_akhir_pkl: s.tanggal_akhir_pkl,
+        program_keahlian: s.program_keahlian,
+        gel_pkl: s.gel_pkl,
+      };
+    });
+
+    const groups: PreviewLampiranGroup[] = [];
+    const groupMap = new Map<string, PreviewLampiranGroup>();
+
+    savedSurat.forEach((s) => {
+      const key = `${normalizeText(s.gel_pkl)}|${normalizeIndoDateKey(
+        s.tanggal_awal_pkl
+      )}|${normalizeIndoDateKey(s.tanggal_akhir_pkl)}`;
+      if (!groupMap.has(key)) {
+        const g: PreviewLampiranGroup = {
+          key,
+          gel_pkl: s.gel_pkl,
+          periode_pkl: s.periode_pkl,
+          tanggal_awal_pkl: s.tanggal_awal_pkl,
+          tanggal_akhir_pkl: s.tanggal_akhir_pkl,
+          participants: [],
+        };
+        groupMap.set(key, g);
+        groups.push(g);
+      }
+    });
+
+    savedLampiran.forEach((p) => {
+      const key = `${normalizeText(p.gel_pkl)}|${normalizeIndoDateKey(
+        p.tanggal_awal_pkl
+      )}|${normalizeIndoDateKey(p.tanggal_akhir_pkl)}`;
+      let g = groupMap.get(key);
+      if (!g) {
+        g = {
+          key,
+          gel_pkl: p.gel_pkl,
+          periode_pkl: p.periode_pkl,
+          tanggal_awal_pkl: p.tanggal_awal_pkl,
+          tanggal_akhir_pkl: p.tanggal_akhir_pkl,
+          participants: [],
+        };
+        groupMap.set(key, g);
+        groups.push(g);
+      }
+      g.participants.push(p);
+    });
+
+    const total =
+      savedLampiran.length > 0
+        ? savedLampiran.length
+        : sRows.reduce((acc, r) => acc + (Number(r.jumlah) || 0), 0);
+
+    return {
+      previewSuratRows: sRows,
+      previewLampiranGroups: groups.filter((g) => g.participants.length > 0),
+      previewTotalPeserta: total,
+    };
+  }, [
+    selectedSiswaObjects,
+    gelPkl,
+    dudiInput,
+    kotaDudi,
+    tanggalAwal,
+    tanggalAkhir,
+    periodePkl,
+    programKeahlian,
+    previewMode,
+    suratList,
+    lampiranList,
+  ]);
+
+  const executeSaveToDatabase = () => {
+    if (!dudiInput.trim() || selectedSiswaObjects.length === 0) return;
+
+    const startLampNo = getNextNumber(lampiranList);
+    const newLampiran: LampiranRecord[] = selectedSiswaObjects.map((s, idx) => ({
+      id: generateUid('lamp'),
+      no: startLampNo + idx,
+      gel_pkl: gelPkl,
+      nama_siswa: s.nama_siswa,
+      nipd: s.nipd,
+      ttl: s.ttl,
+      alamat: s.alamat,
+      jk: s.jk,
+      jurusan: s.jurusan,
+      rombel: s.rombel,
+      dudi: dudiInput,
+      kota_dudi: kotaDudi,
+      tanggal_awal_pkl: tanggalAwal,
+      tanggal_akhir_pkl: tanggalAkhir,
+      periode_pkl: periodePkl,
+    }));
+
+    if (editingSurat) {
+      const updatedSurat: SuratRecord = {
+        ...editingSurat,
+        gel_pkl: gelPkl,
+        tanggal_surat_permohonan:
+          jenisSurat === 'permohonan'
+            ? tanggalSuratFull
+            : editingSurat.tanggal_surat_permohonan || `${tempatSurat}, 2 Juli 2026`,
+        nomor_surat_permohonan:
+          jenisSurat === 'permohonan'
+            ? nomorSurat
+            : editingSurat.nomor_surat_permohonan || '400.14.5/.../101.6.16.9/2026',
+        tanggal_surat_pengantar:
+          jenisSurat === 'pengantar'
+            ? tanggalSuratFull
+            : editingSurat.tanggal_surat_pengantar || `${tempatSurat}, 30 November 2026`,
+        nomor_surat_pengantar:
+          jenisSurat === 'pengantar'
+            ? nomorSurat
+            : editingSurat.nomor_surat_pengantar || '400.14.5/.../101.6.16.9/2026',
+        cq_jabatan: cqJabatan,
+        dudi: dudiInput,
+        kota_dudi: kotaDudi,
+        jumlah_siswa_perkelompok: selectedSiswaObjects.length,
+        tanggal_awal_pkl: tanggalAwal,
+        tanggal_akhir_pkl: tanggalAkhir,
+        program_keahlian: programKeahlian,
+        periode_pkl: periodePkl,
+      };
+
+      onUpdateBatch(editingSurat, updatedSurat, newLampiran);
+      onNotify(
+        `Perubahan surat #${editingSurat.no} (${gelPkl}) & ${newLampiran.length} peserta untuk ${dudiInput} berhasil diperbarui.`,
+        'success'
+      );
+      return;
+    }
+
+    const nextSuratNo = getNextNumber(suratList);
+    const newSurat: SuratRecord = {
+      id: generateUid('surat'),
+      no: nextSuratNo,
+      gel_pkl: gelPkl,
+      tanggal_surat_permohonan:
+        jenisSurat === 'permohonan' ? tanggalSuratFull : `${tempatSurat}, 2 Juli 2026`,
+      nomor_surat_permohonan:
+        jenisSurat === 'permohonan' ? nomorSurat : '400.14.5/.../101.6.16.9/2026',
+      tanggal_surat_pengantar:
+        jenisSurat === 'pengantar' ? tanggalSuratFull : `${tempatSurat}, 30 November 2026`,
+      nomor_surat_pengantar:
+        jenisSurat === 'pengantar' ? nomorSurat : '400.14.5/.../101.6.16.9/2026',
+      cq_jabatan: cqJabatan,
+      dudi: dudiInput,
+      kota_dudi: kotaDudi,
+      jumlah_siswa_perkelompok: selectedSiswaObjects.length,
+      tanggal_awal_pkl: tanggalAwal,
+      tanggal_akhir_pkl: tanggalAkhir,
+      program_keahlian: programKeahlian,
+      periode_pkl: periodePkl,
+    };
+
+    onSaveBatch(newSurat, newLampiran);
+    onNotify(
+      `Surat (${gelPkl}) & ${newLampiran.length} peserta untuk ${dudiInput} disimpan permanen ke database.`,
+      'success'
+    );
+  };
+
+  const handleSaveToDatabase = () => {
+    if (!dudiInput.trim()) {
+      onNotify('Nama DUDI wajib diisi sebelum menyimpan.', 'error');
+      return;
+    }
+    if (selectedSiswaObjects.length === 0) {
+      onNotify('Pilih minimal 1 siswa untuk disimpan ke lampiran PKL.', 'error');
+      return;
+    }
+    if (selectedConflicts.length > 0) {
+      setConflictModalItems(selectedConflicts);
+      setShowConflictModal(true);
+      return;
+    }
+    executeSaveToDatabase();
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!previewContainerRef.current) return;
+    setIsExportingPdf(true);
+    try {
+      const prefix = jenisSurat === 'permohonan' ? 'Surat_Permohonan_PKL' : 'Surat_Pengantar_PKL';
+      const filename = buildPdfFilename(prefix, dudiInput, tanggalSuratFull);
+      await exportOfficialDocumentToPdf({
+        containerEl: previewContainerRef.current,
+        filename,
+        paperSize,
+        lampiranOrientation,
+      });
+      onNotify(`File PDF "${filename}" berhasil diunduh.`, 'success');
+    } catch (err) {
+      onNotify(
+        err instanceof Error
+          ? `Gagal membuat PDF: ${err.message}`
+          : 'Gagal mengekspor dokumen ke PDF.',
+        'error'
+      );
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Edit Mode Banner */}
+      {editingSurat && (
+        <div className="no-print bg-amber-50 border border-amber-300 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-amber-900">
+            <Edit3 className="w-4 h-4 text-amber-700 shrink-0" />
+            <div>
+              <span className="font-semibold">
+                Mode Edit Riwayat Surat #{editingSurat.no}
+              </span>
+              <span className="mx-1.5 text-amber-400">·</span>
+              <span>
+                {editingSurat.dudi} ({editingSurat.gel_pkl})
+              </span>
+              <span className="hidden sm:inline text-amber-700 ml-2">
+                — Ubah data atau daftar siswa lalu klik &ldquo;Simpan Perubahan&rdquo;.
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onCancelEdit}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-900 bg-white hover:bg-amber-100 border border-amber-300 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <X className="w-3.5 h-3.5" />
+            Batal Edit
+          </button>
+        </div>
+      )}
+
+      {/* Top Action Strip */}
+      <section className="no-print bg-white border border-slate-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setPreviewMode('draft')}
+              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                previewMode === 'draft'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Pratinjau Input Saat Ini ({selectedSiswaIds.length} Siswa)
+            </button>
+            <button
+              type="button"
+              onClick={() => setPreviewMode('merged')}
+              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                previewMode === 'merged'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Semua Gelombang Tersimpan ({dudiInput || 'DUDI'})
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md border border-slate-200">
+            <button
+              type="button"
+              onClick={() => {
+                setLayoutView('split');
+                setZoom(62);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                layoutView === 'split'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Columns2 className="w-3.5 h-3.5" />
+              Split Form + Preview
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLayoutView('full_preview');
+                setZoom(85);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                layoutView === 'full_preview'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              Fokus Pratinjau
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleSaveToDatabase}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {editingSurat ? 'Simpan Perubahan' : 'Simpan ke Database'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            Cetak (Print)
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            disabled={isExportingPdf}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 disabled:opacity-60 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+          >
+            {isExportingPdf ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <FileDown className="w-3.5 h-3.5" />
+            )}
+            {isExportingPdf ? 'Membuat PDF...' : 'Download PDF'}
+          </button>
+        </div>
+      </section>
+
+      {/* Main Split Grid */}
+      <div
+        className={`grid grid-cols-1 gap-5 ${
+          layoutView === 'split' ? 'xl:grid-cols-12 items-start' : ''
+        }`}
+      >
+        {/* LEFT COLUMN: FORMULIR INPUT TERPADU */}
+        {layoutView === 'split' && (
+          <div className="no-print xl:col-span-5 space-y-4">
+            {/* Section A: Informasi Surat & Tempat/Tanggal */}
+            <section className="bg-white border border-slate-200 rounded-lg p-4 space-y-4">
+              <div className="pb-2.5 border-b border-slate-200 flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    1. Detail Surat &amp; Tanggal Otomatis
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Otomatis tersinkronisasi ke Surat Pengantar dan Halaman Lampiran
+                  </p>
+                </div>
+                <select
+                  value={jenisSurat}
+                  onChange={(e) => setJenisSurat(e.target.value as JenisSurat)}
+                  className="px-2.5 py-1.5 text-xs font-medium bg-slate-50 border border-slate-300 rounded-md"
+                >
+                  <option value="pengantar">Surat Pengantar PKL</option>
+                  <option value="permohonan">Surat Permohonan Izin</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-4">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Tempat Surat
+                  </label>
+                  <input
+                    type="text"
+                    value={tempatSurat}
+                    onChange={(e) => setTempatSurat(e.target.value)}
+                    placeholder="Madiun"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  />
+                </div>
+
+                <div className="sm:col-span-8">
+                  <IndoDateInput
+                    label="Tanggal Surat (Kalender / Edit Manual)"
+                    value={tanggalSuratIndo}
+                    onChange={setTanggalSuratIndo}
+                    placeholder="30 November 2026"
+                  />
+                </div>
+
+                <div className="sm:col-span-12">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Nomor Surat
+                  </label>
+                  <input
+                    type="text"
+                    value={nomorSurat}
+                    onChange={(e) => setNomorSurat(e.target.value)}
+                    placeholder="400.14.5/.../101.6.16.9/2026"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md font-mono-tabular focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* Section B: DUDI, Tujuan & Pelaksanaan */}
+            <section className="bg-white border border-slate-200 rounded-lg p-4 space-y-3.5">
+              <div className="pb-2.5 border-b border-slate-200">
+                <h2 className="text-sm font-semibold text-slate-900">
+                  2. Tujuan DUDI, Program Keahlian &amp; Gelombang
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                {/* DUDI Autocomplete */}
+                <div className="sm:col-span-8 relative">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Nama DUDI (du_di)
+                  </label>
+                  <input
+                    type="text"
+                    value={dudiInput}
+                    onFocus={() => setShowDudiDropdown(true)}
+                    onBlur={() => setTimeout(() => setShowDudiDropdown(false), 180)}
+                    onChange={(e) => handleDudiInputChange(e.target.value)}
+                    placeholder="Cari atau ketik nama DUDI..."
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  />
+                  {showDudiDropdown && filteredDudiOptions.length > 0 && (
+                    <div className="absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto bg-white border border-slate-300 rounded-md shadow-lg divide-y divide-slate-100">
+                      {filteredDudiOptions.map((d) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            handlePickDudi(d);
+                          }}
+                          className="w-full text-left px-3 py-2 hover:bg-blue-50 transition-colors cursor-pointer"
+                        >
+                          <div className="text-xs font-semibold text-slate-900">
+                            {d.nama_dudi}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {d.kota_dudi} · {d.cq_jabatan}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="sm:col-span-4">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    KOTA DUDI
+                  </label>
+                  <input
+                    type="text"
+                    value={kotaDudi}
+                    onChange={(e) => setKotaDudi(e.target.value.toUpperCase())}
+                    placeholder="KARANGANYAR"
+                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-md uppercase"
+                  />
+                </div>
+
+                {/* CQ Jabatan Dropdown + Editable */}
+                <div className="sm:col-span-6">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    CQ / Jabatan Pimpinan
+                  </label>
+                  <input
+                    list="terpadu-cq-list"
+                    type="text"
+                    value={cqJabatan}
+                    onChange={(e) => setCqJabatan(e.target.value)}
+                    placeholder="Pilih / ketik jabatan..."
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                  />
+                  <datalist id="terpadu-cq-list">
+                    {cqList.map((c) => (
+                      <option key={c.id} value={c.cq_jabatan} />
+                    ))}
+                  </datalist>
+                </div>
+
+                {/* Program Keahlian Dropdown + Editable */}
+                <div className="sm:col-span-6">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Program Keahlian
+                  </label>
+                  <input
+                    list="terpadu-pk-list"
+                    type="text"
+                    value={programKeahlian}
+                    onChange={(e) => setProgramKeahlian(e.target.value)}
+                    placeholder="Pilih / ketik jurusan..."
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                  />
+                  <datalist id="terpadu-pk-list">
+                    {programKeahlianList.map((p) => (
+                      <option key={p.id} value={p.program_keahlian} />
+                    ))}
+                  </datalist>
+                </div>
+
+                <div className="sm:col-span-4">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Gelombang PKL
+                  </label>
+                  <select
+                    value={gelPkl}
+                    onChange={(e) => setGelPkl(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                  >
+                    {GELOMBANG_OPTIONS.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-8">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Periode PKL
+                  </label>
+                  <input
+                    list="terpadu-periode-list"
+                    type="text"
+                    value={periodePkl}
+                    onChange={(e) => setPeriodePkl(e.target.value)}
+                    placeholder="Periode 3 (tiga) bulan"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                  />
+                  <datalist id="terpadu-periode-list">
+                    {PERIODE_OPTIONS.map((p) => (
+                      <option key={p} value={p} />
+                    ))}
+                  </datalist>
+                </div>
+
+                <div className="sm:col-span-6">
+                  <IndoDateInput
+                    label="Tanggal Awal PKL"
+                    value={tanggalAwal}
+                    onChange={(val) => handlePklDateChange('awal', val)}
+                  />
+                </div>
+
+                <div className="sm:col-span-6">
+                  <IndoDateInput
+                    label="Tanggal Akhir PKL"
+                    value={tanggalAkhir}
+                    onChange={(val) => handlePklDateChange('akhir', val)}
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* Section C: Multi-Select Siswa */}
+            <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+              <div className="p-4 border-b border-slate-200 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-900">
+                      3. Pilih Multi-Siswa Lampiran ({selectedSiswaIds.length} Terpilih)
+                    </h2>
+                    <p className="text-[11px] text-slate-500">
+                      Filter menurut Jurusan, Rombel, atau cari Nama/NIPD
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={selectAllFiltered}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200 cursor-pointer whitespace-nowrap"
+                    >
+                      <CheckSquare className="w-3.5 h-3.5" />
+                      Pilih Semua
+                    </button>
+                    <button
+                      type="button"
+                      onClick={clearFilteredSelection}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded border border-slate-300 cursor-pointer whitespace-nowrap"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Kosongkan
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <select
+                    value={filterJurusan}
+                    onChange={(e) => {
+                      setFilterJurusan(e.target.value);
+                      setFilterRombel('SEMUA');
+                    }}
+                    className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                  >
+                    <option value="SEMUA">Semua Jurusan</option>
+                    {jurusanOptions.map((j) => (
+                      <option key={j} value={j}>
+                        {j}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={filterRombel}
+                    onChange={(e) => setFilterRombel(e.target.value)}
+                    className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                  >
+                    <option value="SEMUA">Semua Rombel</option>
+                    {rombelOptions.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={siswaSearch}
+                      onChange={(e) => setSiswaSearch(e.target.value)}
+                      placeholder="Cari Nama / NIPD..."
+                      className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                    />
+                  </div>
+                </div>
+                {selectedConflicts.length > 0 && (
+                  <div className="bg-amber-50 border border-amber-300 rounded-md px-3 py-2 text-[11px] text-amber-950 flex items-start gap-2">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <strong>{selectedConflicts.length} jadwal bentrok terdeteksi</strong> pada
+                      siswa terpilih untuk periode {tanggalAwal} s/d {tanggalAkhir}.
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                {filteredSiswa.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-slate-500">
+                    Tidak ada siswa yang sesuai filter.
+                  </div>
+                ) : (
+                  filteredSiswa.map((s) => {
+                    const checked = selectedSiswaIds.includes(s.id);
+                    const conflicts = studentConflictMap.get(s.id);
+                    return (
+                      <label
+                        key={s.id}
+                        className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${
+                          checked
+                            ? conflicts
+                              ? 'bg-amber-50/80'
+                              : 'bg-blue-50/70'
+                            : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleSiswa(s.id)}
+                          className="sr-only"
+                        />
+                        {checked ? (
+                          <CheckSquare className="w-4 h-4 text-blue-700 shrink-0" />
+                        ) : (
+                          <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold text-slate-900 truncate flex items-center gap-1.5">
+                            <span className="truncate">{s.nama_siswa}</span>
+                            {conflicts && conflicts.length > 0 && (
+                              <span
+                                title={`Bentrok dengan ${conflicts[0].dudi} (${conflicts[0].tanggal_awal_pkl} s/d ${conflicts[0].tanggal_akhir_pkl})`}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-900 border border-amber-300 rounded shrink-0"
+                              >
+                                <AlertTriangle className="w-2.5 h-2.5" />
+                                Bentrok: {conflicts[0].dudi}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-500 font-mono-tabular truncate">
+                            {s.nipd} · {s.jurusan} · {s.rombel}
+                            {conflicts && conflicts.length > 0
+                              ? ` · Terjadwal ${conflicts[0].tanggal_awal_pkl} s/d ${conflicts[0].tanggal_akhir_pkl}`
+                              : ''}
+                          </div>
+                        </div>
+                        <span className="text-[11px] font-mono-tabular text-slate-500 shrink-0">
+                          {s.jk}
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* RIGHT COLUMN: LIVE PREVIEW */}
+        <div
+          className={
+            layoutView === 'split'
+              ? 'xl:col-span-7 print:col-span-12 space-y-3'
+              : 'col-span-12 space-y-3'
+          }
+        >
+          {/* Preview Controls */}
+          <div className="no-print bg-white border border-slate-200 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-slate-800">
+              Live Preview Dokumen (Halaman 1 Surat + Halaman 2 Lampiran)
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={paperSize}
+                onChange={(e) => setPaperSize(e.target.value as PaperSize)}
+                className="px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+              >
+                <option value="F4">F4 (215×330 mm)</option>
+                <option value="A4">A4 (210×297 mm)</option>
+              </select>
+              <select
+                value={lampiranOrientation}
+                onChange={(e) =>
+                  setLampiranOrientation(e.target.value as LampiranOrientation)
+                }
+                className="px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+              >
+                <option value="landscape">Lampiran Landscape</option>
+                <option value="portrait">Lampiran Portrait</option>
+              </select>
+              <select
+                value={zoom}
+                onChange={(e) => setZoom(Number(e.target.value))}
+                className="px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md font-mono-tabular"
+              >
+                <option value={55}>55%</option>
+                <option value={62}>62%</option>
+                <option value={75}>75%</option>
+                <option value={85}>85%</option>
+                <option value={100}>100%</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => setShowStamp((v) => !v)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border cursor-pointer ${
+                  showStamp
+                    ? 'bg-blue-50 text-blue-800 border-blue-200'
+                    : 'bg-white text-slate-600 border-slate-300'
+                }`}
+              >
+                <Stamp className="w-3.5 h-3.5" />
+                Stempel
+              </button>
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer"
+              >
+                <Settings2 className="w-3.5 h-3.5" />
+                Kop &amp; TTD
+              </button>
+            </div>
+          </div>
+
+          <OfficialLetterPreview
+            containerRef={previewContainerRef}
+            onUpdateLogoOffset={onUpdateLogoOffset}
+            jenisSurat={jenisSurat}
+            paperSize={paperSize}
+            lampiranOrientation={lampiranOrientation}
+            zoom={zoom}
+            showStamp={showStamp}
+            settings={settings}
+            tanggalSuratFull={tanggalSuratFull}
+            nomorSurat={nomorSurat}
+            cqJabatan={cqJabatan}
+            namaDudi={dudiInput}
+            kotaDudi={kotaDudi}
+            totalPeserta={previewTotalPeserta}
+            suratRows={previewSuratRows}
+            lampiranGroups={previewLampiranGroups}
+          />
+        </div>
+      </div>
+
+      <ScheduleConflictModal
+        isOpen={showConflictModal}
+        targetDudi={dudiInput}
+        targetStart={tanggalAwal}
+        targetEnd={tanggalAkhir}
+        conflicts={conflictModalItems}
+        onCancel={() => setShowConflictModal(false)}
+        onProceed={() => {
+          setShowConflictModal(false);
+          executeSaveToDatabase();
+        }}
+      />
+    </div>
+  );
+};

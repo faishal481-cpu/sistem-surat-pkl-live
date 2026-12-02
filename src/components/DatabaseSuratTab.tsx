@@ -1,0 +1,767 @@
+import React, { useMemo, useState } from 'react';
+import { Calculator, Edit3, Eraser, Plus, Save, Search, Trash2 } from 'lucide-react';
+import { Dudi, LampiranRecord, SuratRecord } from '../types';
+import {
+  countMatchingLampiran,
+  estimatePeriodeFromDates,
+  generateUid,
+  getNextNumber,
+  normalizeIndoDateKey,
+  normalizeText,
+  parseIndoDate,
+  renumberSequential,
+} from '../utils/formatters';
+import { ConfirmDialog } from './ConfirmDialog';
+import { IndoDateInput } from './IndoDateInput';
+
+interface DatabaseSuratTabProps {
+  suratList: SuratRecord[];
+  dudiList: Dudi[];
+  lampiranList: LampiranRecord[];
+  tempatSurat: string;
+  onAdd: (record: SuratRecord) => void;
+  onUpdate: (record: SuratRecord) => void;
+  onSaveAll: (nextList: SuratRecord[]) => void;
+  onOpenInUnifiedForm: (surat: SuratRecord) => void;
+  onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+const GELOMBANG_OPTIONS = ['Gel 1', 'Gel 2', 'Gel 3', 'Gel 4'];
+const CQ_OPTIONS = ['HRD Manager', 'Pimpinan HRD', 'Kepala Bagian Umum', 'Direktur', 'KEPALA', 'PIMPINAN'];
+const JURUSAN_OPTIONS = [
+  'Teknik Kimia Industri',
+  'Kimia Analisis',
+  'APL',
+  'TKI/APL',
+  'KA/APL',
+  'TKI/KA/APL',
+  'Teknik Perminyakan',
+  'APHP',
+];
+const PERIODE_OPTIONS = [
+  'Periode 3 (tiga) bulan',
+  'Periode 4 (empat) bulan',
+  'Periode 6 (enam) bulan',
+];
+
+function createEmptySuratForm(nextNo: number, tempatSurat: string): Omit<SuratRecord, 'id'> {
+  return {
+    no: nextNo,
+    gel_pkl: 'Gel 1',
+    tanggal_surat_permohonan: `${tempatSurat}, 2 Juli 2026`,
+    nomor_surat_permohonan: '400.14.5/.../101.6.16.9/2026',
+    tanggal_surat_pengantar: `${tempatSurat}, 30 November 2026`,
+    nomor_surat_pengantar: '400.14.5/.../101.6.16.9/2026',
+    cq_jabatan: 'HRD Manager',
+    dudi: '',
+    kota_dudi: '',
+    jumlah_siswa_perkelompok: 0,
+    tanggal_awal_pkl: '',
+    tanggal_akhir_pkl: '',
+    program_keahlian: '',
+    periode_pkl: 'Periode 3 (tiga) bulan',
+  };
+}
+
+export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
+  suratList,
+  dudiList,
+  lampiranList,
+  tempatSurat,
+  onAdd,
+  onUpdate,
+  onSaveAll,
+  onOpenInUnifiedForm,
+  onNotify,
+}) => {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+
+  const [form, setForm] = useState<Omit<SuratRecord, 'id'>>(() =>
+    createEmptySuratForm(getNextNumber(suratList), tempatSurat)
+  );
+  const [manualCountOverride, setManualCountOverride] = useState(false);
+
+  const [searchCriteria, setSearchCriteria] = useState<
+    'semua' | 'dudi' | 'kota_dudi' | 'gel_pkl' | 'program_keahlian' | 'nomor'
+  >('semua');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [appliedQuery, setAppliedQuery] = useState('');
+  const [filterDate, setFilterDate] = useState('');
+
+  const autoMatchedCount = useMemo(
+    () =>
+      countMatchingLampiran(
+        {
+          dudi: form.dudi,
+          gel_pkl: form.gel_pkl,
+          tanggal_awal_pkl: form.tanggal_awal_pkl,
+          tanggal_akhir_pkl: form.tanggal_akhir_pkl,
+        },
+        lampiranList
+      ),
+    [form.dudi, form.gel_pkl, form.tanggal_awal_pkl, form.tanggal_akhir_pkl, lampiranList]
+  );
+
+  const displayedCount = manualCountOverride
+    ? form.jumlah_siswa_perkelompok
+    : autoMatchedCount > 0
+      ? autoMatchedCount
+      : form.jumlah_siswa_perkelompok;
+
+  const handleDudiChange = (namaDudi: string) => {
+    const matched = dudiList.find((d) => normalizeText(d.nama_dudi) === normalizeText(namaDudi));
+    setForm((prev) => ({
+      ...prev,
+      dudi: namaDudi,
+      kota_dudi: matched ? matched.kota_dudi : prev.kota_dudi,
+      cq_jabatan: matched ? matched.cq_jabatan : prev.cq_jabatan,
+    }));
+  };
+
+  const handleDateChange = (field: 'tanggal_awal_pkl' | 'tanggal_akhir_pkl', val: string) => {
+    setForm((prev) => {
+      const next = { ...prev, [field]: val };
+      const estimated = estimatePeriodeFromDates(next.tanggal_awal_pkl, next.tanggal_akhir_pkl);
+      if (estimated) {
+        next.periode_pkl = estimated;
+      }
+      return next;
+    });
+  };
+
+  const handleSelectRow = (row: SuratRecord) => {
+    setSelectedId(row.id);
+    setManualCountOverride(true);
+    setForm({
+      no: row.no,
+      gel_pkl: row.gel_pkl,
+      tanggal_surat_permohonan: row.tanggal_surat_permohonan,
+      nomor_surat_permohonan: row.nomor_surat_permohonan,
+      tanggal_surat_pengantar: row.tanggal_surat_pengantar,
+      nomor_surat_pengantar: row.nomor_surat_pengantar,
+      cq_jabatan: row.cq_jabatan,
+      dudi: row.dudi,
+      kota_dudi: row.kota_dudi,
+      jumlah_siswa_perkelompok: row.jumlah_siswa_perkelompok,
+      tanggal_awal_pkl: row.tanggal_awal_pkl,
+      tanggal_akhir_pkl: row.tanggal_akhir_pkl,
+      program_keahlian: row.program_keahlian,
+      periode_pkl: row.periode_pkl,
+    });
+  };
+
+  const handleClear = () => {
+    setSelectedId(null);
+    setManualCountOverride(false);
+    setForm(createEmptySuratForm(getNextNumber(suratList), tempatSurat));
+  };
+
+  const handleAdd = () => {
+    if (!form.dudi.trim()) {
+      onNotify('Nama DUDI wajib diisi sebelum menambah data surat.', 'error');
+      return;
+    }
+    const nextNo = getNextNumber(suratList);
+    const newRecord: SuratRecord = {
+      id: generateUid('surat'),
+      ...form,
+      no: nextNo,
+      jumlah_siswa_perkelompok: displayedCount,
+    };
+    onAdd(newRecord);
+    onNotify(`Data surat No. ${nextNo} (${newRecord.dudi}) berhasil ditambahkan.`, 'success');
+    setSelectedId(null);
+    setManualCountOverride(false);
+    setForm(createEmptySuratForm(nextNo + 1, tempatSurat));
+  };
+
+  const handleSave = () => {
+    if (!selectedId) {
+      onNotify('Pilih baris pada tabel terlebih dahulu untuk menyimpan perubahan.', 'info');
+      return;
+    }
+    if (!form.dudi.trim()) {
+      onNotify('Nama DUDI tidak boleh kosong.', 'error');
+      return;
+    }
+    const updated: SuratRecord = {
+      id: selectedId,
+      ...form,
+      no: Number(form.no) || 1,
+      jumlah_siswa_perkelompok: displayedCount,
+    };
+    onUpdate(updated);
+    onNotify(`Perubahan data surat No. ${updated.no} (${updated.dudi}) disimpan.`, 'success');
+  };
+
+  const handleDeleteSingle = () => {
+    if (!selectedId) return;
+    const remaining = renumberSequential(suratList.filter((s) => s.id !== selectedId));
+    onSaveAll(remaining);
+    setCheckedIds((prev) => prev.filter((id) => id !== selectedId));
+    onNotify(`Data surat berhasil dihapus.`, 'success');
+    setSelectedId(null);
+    setManualCountOverride(false);
+    setForm(createEmptySuratForm(remaining.length + 1, tempatSurat));
+  };
+
+  const handleBulkDelete = () => {
+    if (checkedIds.length === 0) return;
+    const delSet = new Set(checkedIds);
+    const remaining = renumberSequential(suratList.filter((s) => !delSet.has(s.id)));
+    onSaveAll(remaining);
+    if (selectedId && delSet.has(selectedId)) handleClear();
+    onNotify(`${checkedIds.length} riwayat surat berhasil dihapus.`, 'success');
+    setCheckedIds([]);
+  };
+
+  const filteredSurat = useMemo(() => {
+    const q = normalizeText(appliedQuery || searchQuery);
+    const targetDateObj = filterDate ? parseIndoDate(filterDate) : null;
+    const targetDateKey = filterDate ? normalizeIndoDateKey(filterDate) : '';
+
+    return suratList.filter((item) => {
+      if (filterDate) {
+        const matchExactDate =
+          normalizeIndoDateKey(item.tanggal_awal_pkl) === targetDateKey ||
+          normalizeIndoDateKey(item.tanggal_akhir_pkl) === targetDateKey ||
+          normalizeIndoDateKey(item.tanggal_surat_pengantar) === targetDateKey ||
+          normalizeIndoDateKey(item.tanggal_surat_permohonan) === targetDateKey;
+
+        let inPklRange = false;
+        if (targetDateObj) {
+          const s = parseIndoDate(item.tanggal_awal_pkl);
+          const e = parseIndoDate(item.tanggal_akhir_pkl);
+          if (s && e) {
+            const t = new Date(
+              targetDateObj.getFullYear(),
+              targetDateObj.getMonth(),
+              targetDateObj.getDate()
+            ).getTime();
+            const ts = new Date(s.getFullYear(), s.getMonth(), s.getDate()).getTime();
+            const te = new Date(e.getFullYear(), e.getMonth(), e.getDate()).getTime();
+            inPklRange = t >= Math.min(ts, te) && t <= Math.max(ts, te);
+          }
+        }
+        if (!matchExactDate && !inPklRange) return false;
+      }
+
+      if (!q) return true;
+      if (searchCriteria === 'dudi') return normalizeText(item.dudi).includes(q);
+      if (searchCriteria === 'kota_dudi') return normalizeText(item.kota_dudi).includes(q);
+      if (searchCriteria === 'gel_pkl') return normalizeText(item.gel_pkl).includes(q);
+      if (searchCriteria === 'program_keahlian') return normalizeText(item.program_keahlian).includes(q);
+      if (searchCriteria === 'nomor') {
+        return (
+          normalizeText(item.nomor_surat_permohonan).includes(q) ||
+          normalizeText(item.nomor_surat_pengantar).includes(q)
+        );
+      }
+      return (
+        normalizeText(item.dudi).includes(q) ||
+        normalizeText(item.kota_dudi).includes(q) ||
+        normalizeText(item.gel_pkl).includes(q) ||
+        normalizeText(item.program_keahlian).includes(q) ||
+        normalizeText(item.nomor_surat_permohonan).includes(q) ||
+        normalizeText(item.nomor_surat_pengantar).includes(q)
+      );
+    });
+  }, [suratList, searchCriteria, searchQuery, appliedQuery, filterDate]);
+
+  const dudiOptions = useMemo(() => {
+    const set = new Set<string>(dudiList.map((d) => d.nama_dudi));
+    suratList.forEach((s) => {
+      if (s.dudi) set.add(s.dudi);
+    });
+    return Array.from(set).sort();
+  }, [dudiList, suratList]);
+
+  const toggleCheck = (id: string) => {
+    setCheckedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleAllVisible = () => {
+    const visIds = filteredSurat.map((s) => s.id);
+    const allChecked = visIds.length > 0 && visIds.every((id) => checkedIds.includes(id));
+    if (allChecked) {
+      const visSet = new Set(visIds);
+      setCheckedIds((prev) => prev.filter((id) => !visSet.has(id)));
+    } else {
+      setCheckedIds((prev) => Array.from(new Set([...prev, ...visIds])));
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Form Section */}
+      <section className="bg-white border border-slate-200 rounded-lg p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 mb-5 border-b border-slate-200">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Riwayat &amp; Edit Manual Database Surat
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {selectedId
+                ? `Mode Edit Baris No. ${form.no} — ubah kolom di bawah lalu klik SAVE, atau klik "Edit di Form Terpadu"`
+                : 'Klik salah satu baris tabel di bawah untuk mengedit, atau tambah data baru'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleAdd}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              ADD
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!selectedId}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
+            >
+              <Save className="w-3.5 h-3.5" />
+              SAVE
+            </button>
+            <button
+              type="button"
+              onClick={handleDeleteSingle}
+              disabled={!selectedId}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:bg-slate-200 disabled:text-slate-400 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              DELETE
+            </button>
+            <button
+              type="button"
+              onClick={handleClear}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Eraser className="w-3.5 h-3.5" />
+              CLEAR
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div className="md:col-span-1">
+            <label className="block text-xs font-medium text-slate-700 mb-1">No</label>
+            <input
+              type="number"
+              min={1}
+              value={selectedId ? form.no : getNextNumber(suratList)}
+              readOnly={!selectedId}
+              onChange={(e) => setForm((p) => ({ ...p, no: parseInt(e.target.value, 10) || 1 }))}
+              className={`w-full px-3 py-2 text-sm border border-slate-300 rounded-md font-mono-tabular ${
+                selectedId ? 'bg-white' : 'bg-slate-100 text-slate-700'
+              }`}
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="block text-xs font-medium text-slate-700 mb-1">Gel PKL</label>
+            <select
+              value={form.gel_pkl}
+              onChange={(e) => setForm((p) => ({ ...p, gel_pkl: e.target.value }))}
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            >
+              {GELOMBANG_OPTIONS.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <IndoDateInput
+              label="Tanggal Surat Permohonan"
+              value={form.tanggal_surat_permohonan}
+              onChange={(val) => setForm((p) => ({ ...p, tanggal_surat_permohonan: val }))}
+              placeholder="Madiun, 2 Juli 2026"
+              prefixCity={tempatSurat}
+            />
+          </div>
+
+          <div className="md:col-span-3">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Nomor Surat Permohonan
+            </label>
+            <input
+              type="text"
+              value={form.nomor_surat_permohonan}
+              onChange={(e) => setForm((p) => ({ ...p, nomor_surat_permohonan: e.target.value }))}
+              placeholder="400.14.5/.../101.6.16.9/2026"
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md font-mono-tabular"
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <IndoDateInput
+              label="Tanggal Surat Pengantar"
+              value={form.tanggal_surat_pengantar}
+              onChange={(val) => setForm((p) => ({ ...p, tanggal_surat_pengantar: val }))}
+              placeholder="Madiun, 30 November 2026"
+              prefixCity={tempatSurat}
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Nomor Surat Pengantar
+            </label>
+            <input
+              type="text"
+              value={form.nomor_surat_pengantar}
+              onChange={(e) => setForm((p) => ({ ...p, nomor_surat_pengantar: e.target.value }))}
+              placeholder="400.14.5/.../101.6.16.9/2026"
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md font-mono-tabular"
+            />
+          </div>
+
+          <div className="md:col-span-3">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              CQ / Jabatan Pimpinan
+            </label>
+            <input
+              list="cq-options-list"
+              type="text"
+              value={form.cq_jabatan}
+              onChange={(e) => setForm((p) => ({ ...p, cq_jabatan: e.target.value }))}
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            />
+            <datalist id="cq-options-list">
+              {CQ_OPTIONS.map((opt) => (
+                <option key={opt} value={opt} />
+              ))}
+            </datalist>
+          </div>
+
+          <div className="md:col-span-5">
+            <label className="block text-xs font-medium text-slate-700 mb-1">DUDI (Industri)</label>
+            <input
+              list="dudi-options-list"
+              type="text"
+              value={form.dudi}
+              onChange={(e) => handleDudiChange(e.target.value)}
+              placeholder="Pilih atau ketik nama DUDI..."
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            />
+            <datalist id="dudi-options-list">
+              {dudiOptions.map((opt) => (
+                <option key={opt} value={opt} />
+              ))}
+            </datalist>
+          </div>
+
+          <div className="md:col-span-4">
+            <label className="block text-xs font-medium text-slate-700 mb-1">KOTA DUDI</label>
+            <input
+              type="text"
+              value={form.kota_dudi}
+              onChange={(e) => setForm((p) => ({ ...p, kota_dudi: e.target.value.toUpperCase() }))}
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md uppercase"
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-medium text-slate-700">Jumlah Siswa</label>
+              <button
+                type="button"
+                onClick={() => {
+                  setManualCountOverride(false);
+                  setForm((p) => ({ ...p, jumlah_siswa_perkelompok: autoMatchedCount }));
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
+              >
+                <Calculator className="w-3 h-3" />
+                Auto ({autoMatchedCount})
+              </button>
+            </div>
+            <input
+              type="number"
+              min={0}
+              value={displayedCount}
+              onChange={(e) => {
+                setManualCountOverride(true);
+                setForm((p) => ({
+                  ...p,
+                  jumlah_siswa_perkelompok: parseInt(e.target.value, 10) || 0,
+                }));
+              }}
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md font-mono-tabular"
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <IndoDateInput
+              label="Tanggal Awal PKL"
+              value={form.tanggal_awal_pkl}
+              onChange={(val) => handleDateChange('tanggal_awal_pkl', val)}
+            />
+          </div>
+
+          <div className="md:col-span-2">
+            <IndoDateInput
+              label="Tanggal Akhir PKL"
+              value={form.tanggal_akhir_pkl}
+              onChange={(val) => handleDateChange('tanggal_akhir_pkl', val)}
+            />
+          </div>
+
+          <div className="md:col-span-3">
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Program Keahlian
+            </label>
+            <input
+              list="jurusan-surat-list"
+              type="text"
+              value={form.program_keahlian}
+              onChange={(e) => setForm((p) => ({ ...p, program_keahlian: e.target.value }))}
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            />
+            <datalist id="jurusan-surat-list">
+              {JURUSAN_OPTIONS.map((j) => (
+                <option key={j} value={j} />
+              ))}
+            </datalist>
+          </div>
+
+          <div className="md:col-span-3">
+            <label className="block text-xs font-medium text-slate-700 mb-1">Periode PKL</label>
+            <input
+              list="periode-options-list"
+              type="text"
+              value={form.periode_pkl}
+              onChange={(e) => setForm((p) => ({ ...p, periode_pkl: e.target.value }))}
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            />
+            <datalist id="periode-options-list">
+              {PERIODE_OPTIONS.map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+          </div>
+        </div>
+      </section>
+
+      {/* Search, Bulk Actions & Table Section */}
+      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-end justify-between gap-3">
+          <div className="flex flex-wrap items-end gap-2.5 flex-1">
+            <div className="w-full sm:w-44">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Kriteria Pencarian
+              </label>
+              <select
+                value={searchCriteria}
+                onChange={(e) =>
+                  setSearchCriteria(
+                    e.target.value as
+                      | 'semua'
+                      | 'dudi'
+                      | 'kota_dudi'
+                      | 'gel_pkl'
+                      | 'program_keahlian'
+                      | 'nomor'
+                  )
+                }
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+              >
+                <option value="semua">Semua Kriteria</option>
+                <option value="dudi">Nama DUDI</option>
+                <option value="kota_dudi">Kota DUDI</option>
+                <option value="gel_pkl">Gelombang PKL</option>
+                <option value="program_keahlian">Program Keahlian</option>
+                <option value="nomor">Nomor Surat</option>
+              </select>
+            </div>
+
+            <div className="flex-1 min-w-[200px]">
+              <label className="block text-xs font-medium text-slate-700 mb-1">Pencarian</label>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setAppliedQuery(e.target.value);
+                }}
+                placeholder="Cari DUDI, kota, gelombang, atau nomor..."
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+              />
+            </div>
+
+            <div className="w-full sm:w-56">
+              <IndoDateInput
+                label="Filter Tanggal Surat / PKL"
+                value={filterDate}
+                onChange={setFilterDate}
+                placeholder="Pilih tanggal kalender..."
+                allowClear
+                compact
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setAppliedQuery(searchQuery)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-slate-800 hover:bg-slate-900 rounded-md cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+              CARI
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {checkedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={handleBulkDelete}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md cursor-pointer whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Hapus Terpilih ({checkedIds.length})
+              </button>
+            )}
+            {suratList.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setConfirmClearAll(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md cursor-pointer whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Hapus Semua
+              </button>
+            )}
+            <span className="text-xs text-slate-500 font-mono-tabular py-2">
+              {filteredSurat.length} / {suratList.length}
+            </span>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold">
+                <th className="py-2.5 px-3 w-10 text-center">
+                  <input
+                    type="checkbox"
+                    aria-label="Pilih semua surat tampil"
+                    checked={
+                      filteredSurat.length > 0 &&
+                      filteredSurat.every((s) => checkedIds.includes(s.id))
+                    }
+                    onChange={toggleAllVisible}
+                    className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                  />
+                </th>
+                <th className="py-2.5 px-3 w-12 text-right">NO</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Gel</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Tgl Pengantar</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Nomor Surat</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">CQ / Jabatan</th>
+                <th className="py-2.5 px-3 min-w-[190px]">DUDI &amp; Kota</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Jml</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Pelaksanaan PKL</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Program Keahlian</th>
+                <th className="py-2.5 px-3 whitespace-nowrap text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {filteredSurat.length === 0 ? (
+                <tr>
+                  <td colSpan={11} className="py-10 text-center text-slate-500">
+                    Riwayat Database Surat kosong.
+                  </td>
+                </tr>
+              ) : (
+                filteredSurat.map((row) => {
+                  const isSelected = row.id === selectedId;
+                  const liveCount = countMatchingLampiran(row, lampiranList);
+                  const displayCount = liveCount > 0 ? liveCount : row.jumlah_siswa_perkelompok;
+                  return (
+                    <tr
+                      key={row.id}
+                      onClick={() => handleSelectRow(row)}
+                      className={`cursor-pointer transition-colors ${
+                        isSelected ? 'bg-blue-50 text-slate-900' : 'hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <td
+                        className="py-2.5 px-3 text-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checkedIds.includes(row.id)}
+                          onChange={() => toggleCheck(row.id)}
+                          className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                        />
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono-tabular font-medium">
+                        {row.no}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap font-medium">{row.gel_pkl}</td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        {row.tanggal_surat_pengantar || row.tanggal_surat_permohonan}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap font-mono-tabular text-slate-800">
+                        {row.nomor_surat_pengantar || row.nomor_surat_permohonan}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">{row.cq_jabatan}</td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-medium text-slate-900">{row.dudi}</div>
+                        <div className="text-[11px] text-slate-500">{row.kota_dudi}</div>
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono-tabular whitespace-nowrap">
+                        <span className="font-semibold text-slate-900">{displayCount}</span> Siswa
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        {row.tanggal_awal_pkl} s/d {row.tanggal_akhir_pkl}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">{row.program_keahlian}</td>
+                      <td
+                        className="py-2.5 px-3 text-right whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onOpenInUnifiedForm(row)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          Edit Terpadu
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <ConfirmDialog
+        isOpen={confirmClearAll}
+        title="Hapus Semua Riwayat Database Surat"
+        message={`Apakah Anda yakin ingin menghapus seluruh ${suratList.length} data surat dari riwayat?`}
+        confirmLabel="Ya, Hapus Semua"
+        onConfirm={() => {
+          onSaveAll([]);
+          setCheckedIds([]);
+          handleClear();
+          setConfirmClearAll(false);
+          onNotify('Seluruh riwayat Database Surat telah dikosongkan.', 'info');
+        }}
+        onCancel={() => setConfirmClearAll(false)}
+      />
+    </div>
+  );
+};

@@ -1,0 +1,130 @@
+import { DEFAULT_SETTINGS, getSeedDatabase } from '../data/seedData';
+import { AppDatabase } from '../types';
+
+const DB_NAME = 'smkn3_pkl_admin_db';
+const DB_VERSION = 1;
+const STORE_NAME = 'app_state';
+const RECORD_KEY = 'master_database';
+const LS_BACKUP_KEY = 'smkn3_pkl_admin_backup_v1';
+
+function openDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || !window.indexedDB) {
+      reject(new Error('IndexedDB tidak tersedia'));
+      return;
+    }
+    const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('Gagal membuka IndexedDB'));
+  });
+}
+
+function normalizeLoadedDb(raw: Partial<AppDatabase> | null | undefined): AppDatabase {
+  const seed = getSeedDatabase();
+  if (!raw || typeof raw !== 'object') return seed;
+  const rawDudi = Array.isArray(raw.dudi) ? raw.dudi : seed.dudi;
+  const mergedSettings = {
+    ...DEFAULT_SETTINGS,
+    ...(raw.settings || {}),
+  };
+  return {
+    siswa: Array.isArray(raw.siswa) ? raw.siswa : seed.siswa,
+    dudi: rawDudi.map((d, idx) => ({ ...d, no: Number(d.no) || idx + 1 })),
+    cqList: Array.isArray(raw.cqList) ? raw.cqList : seed.cqList,
+    programKeahlianList: Array.isArray(raw.programKeahlianList)
+      ? raw.programKeahlianList
+      : seed.programKeahlianList,
+    surat: Array.isArray(raw.surat) ? raw.surat : seed.surat,
+    lampiran: Array.isArray(raw.lampiran) ? raw.lampiran : seed.lampiran,
+    changeLogs: Array.isArray(raw.changeLogs) ? raw.changeLogs : [],
+    lastUpdatedMap:
+      raw.lastUpdatedMap && typeof raw.lastUpdatedMap === 'object'
+        ? { ...raw.lastUpdatedMap }
+        : {},
+    settings: {
+      ...mergedSettings,
+      logoWidthPx:
+        typeof mergedSettings.logoWidthPx === 'number' && mergedSettings.logoWidthPx > 0
+          ? mergedSettings.logoWidthPx
+          : DEFAULT_SETTINGS.logoWidthPx,
+      logoHeightPx:
+        typeof mergedSettings.logoHeightPx === 'number' && mergedSettings.logoHeightPx > 0
+          ? mergedSettings.logoHeightPx
+          : DEFAULT_SETTINGS.logoHeightPx,
+      logoOffsetX:
+        typeof mergedSettings.logoOffsetX === 'number'
+          ? mergedSettings.logoOffsetX
+          : DEFAULT_SETTINGS.logoOffsetX,
+      logoOffsetY:
+        typeof mergedSettings.logoOffsetY === 'number'
+          ? mergedSettings.logoOffsetY
+          : DEFAULT_SETTINGS.logoOffsetY,
+      logoLockAspect:
+        typeof mergedSettings.logoLockAspect === 'boolean'
+          ? mergedSettings.logoLockAspect
+          : DEFAULT_SETTINGS.logoLockAspect,
+    },
+  };
+}
+
+export async function loadDatabase(): Promise<AppDatabase> {
+  try {
+    const db = await openDatabase();
+    const result = await new Promise<AppDatabase | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(RECORD_KEY);
+      req.onsuccess = () => resolve(req.result ? normalizeLoadedDb(req.result) : null);
+      req.onerror = () => reject(req.error);
+    });
+    if (result) return result;
+  } catch {
+    // Fallback to localStorage below
+  }
+
+  try {
+    const rawLs = window.localStorage.getItem(LS_BACKUP_KEY);
+    if (rawLs) {
+      return normalizeLoadedDb(JSON.parse(rawLs));
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+
+  const seed = getSeedDatabase();
+  await saveDatabase(seed);
+  return seed;
+}
+
+export async function saveDatabase(data: AppDatabase): Promise<void> {
+  try {
+    window.localStorage.setItem(LS_BACKUP_KEY, JSON.stringify(data));
+  } catch {
+    // LocalStorage quota exceeded (e.g., large uploaded images); IndexedDB handles larger blobs
+  }
+
+  try {
+    const db = await openDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.put(data, RECORD_KEY);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    // Ignore IndexedDB failure if LocalStorage succeeded
+  }
+}
+
+export async function resetDatabaseToSeed(): Promise<AppDatabase> {
+  const seed = getSeedDatabase();
+  await saveDatabase(seed);
+  return seed;
+}

@@ -1,0 +1,1838 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Briefcase,
+  Building2,
+  Download,
+  Eraser,
+  FileSpreadsheet,
+  GraduationCap,
+  Plus,
+  RotateCcw,
+  Save,
+  Search,
+  Trash2,
+  Upload,
+  Users,
+} from 'lucide-react';
+import {
+  AppDatabase,
+  CqJabatanItem,
+  Dudi,
+  Gender,
+  ProgramKeahlianItem,
+  Siswa,
+} from '../types';
+import {
+  downloadCqTemplateExcel,
+  downloadDudiTemplateExcel,
+  downloadMasterTemplateExcel,
+  downloadProgramKeahlianTemplateExcel,
+  downloadSiswaTemplateExcel,
+  exportDatabaseToExcel,
+  ImportedExcelResult,
+  parseCqExcelFile,
+  parseDudiExcelFile,
+  parseMasterExcelFile,
+  parseProgramKeahlianExcelFile,
+  parseSiswaExcelFile,
+} from '../utils/excel';
+import {
+  generateUid,
+  getNextNumber,
+  normalizeText,
+  renumberSequential,
+} from '../utils/formatters';
+import { ConfirmDialog } from './ConfirmDialog';
+
+interface MasterDataExcelTabProps {
+  db: AppDatabase;
+  onSaveSiswaList: (list: Siswa[]) => void;
+  onSaveDudiList: (list: Dudi[]) => void;
+  onSaveCqList: (list: CqJabatanItem[]) => void;
+  onSaveProgramKeahlianList: (list: ProgramKeahlianItem[]) => void;
+  onImportExcelResult: (result: ImportedExcelResult, mode: 'replace' | 'merge') => void;
+  onResetToSeed: () => void;
+  onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+type MasterSubView = 'siswa' | 'dudi' | 'cq' | 'program_keahlian';
+
+export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
+  db,
+  onSaveSiswaList,
+  onSaveDudiList,
+  onSaveCqList,
+  onSaveProgramKeahlianList,
+  onImportExcelResult,
+  onResetToSeed,
+  onNotify,
+}) => {
+  const [subView, setSubView] = useState<MasterSubView>('siswa');
+  const [importMode, setImportMode] = useState<'replace' | 'merge'>('merge');
+  const [confirmDialog, setConfirmDialog] = useState<{
+    open: boolean;
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  }>({
+    open: false,
+    title: '',
+    message: '',
+    confirmLabel: 'Ya, Hapus',
+    onConfirm: () => {},
+  });
+
+  const masterFileInputRef = useRef<HTMLInputElement>(null);
+  const siswaFileInputRef = useRef<HTMLInputElement>(null);
+  const dudiFileInputRef = useRef<HTMLInputElement>(null);
+  const cqFileInputRef = useRef<HTMLInputElement>(null);
+  const pkFileInputRef = useRef<HTMLInputElement>(null);
+
+  // Bulk Selection States
+  const [selectedSiswaIds, setSelectedSiswaIds] = useState<string[]>([]);
+  const [selectedDudiIds, setSelectedDudiIds] = useState<string[]>([]);
+  const [selectedCqIds, setSelectedCqIds] = useState<string[]>([]);
+  const [selectedPkIds, setSelectedPkIds] = useState<string[]>([]);
+
+  // Siswa Form State
+  const [editingSiswaId, setEditingSiswaId] = useState<string | null>(null);
+  const [siswaSearch, setSiswaSearch] = useState('');
+  const [siswaForm, setSiswaForm] = useState<Omit<Siswa, 'id' | 'no'>>({
+    nama_siswa: '',
+    nipd: '',
+    ttl: '',
+    alamat: '',
+    jk: 'L',
+    jurusan: 'TEKNIK KIMIA INDUSTRI',
+    rombel: '',
+  });
+
+  // DUDI Form State
+  const [editingDudiId, setEditingDudiId] = useState<string | null>(null);
+  const [dudiSearch, setDudiSearch] = useState('');
+  const [dudiForm, setDudiForm] = useState<Omit<Dudi, 'id' | 'no'>>({
+    id_dudi: '',
+    nama_dudi: '',
+    kota_dudi: '',
+    cq_jabatan: 'HRD Manager',
+  });
+
+  // CQ Form State
+  const [editingCqId, setEditingCqId] = useState<string | null>(null);
+  const [cqSearch, setCqSearch] = useState('');
+  const [cqJabatanInput, setCqJabatanInput] = useState('');
+
+  // Program Keahlian Form State
+  const [editingPkId, setEditingPkId] = useState<string | null>(null);
+  const [pkSearch, setPkSearch] = useState('');
+  const [pkInput, setPkInput] = useState('');
+
+  // Filtered Lists
+  const filteredSiswa = useMemo(() => {
+    const q = normalizeText(siswaSearch);
+    if (!q) return db.siswa;
+    return db.siswa.filter(
+      (s) =>
+        normalizeText(s.nama_siswa).includes(q) ||
+        normalizeText(s.nipd).includes(q) ||
+        normalizeText(s.jurusan).includes(q) ||
+        normalizeText(s.rombel).includes(q)
+    );
+  }, [db.siswa, siswaSearch]);
+
+  const filteredDudi = useMemo(() => {
+    const q = normalizeText(dudiSearch);
+    if (!q) return db.dudi;
+    return db.dudi.filter(
+      (d) =>
+        normalizeText(d.nama_dudi).includes(q) ||
+        normalizeText(d.kota_dudi).includes(q) ||
+        normalizeText(d.cq_jabatan).includes(q)
+    );
+  }, [db.dudi, dudiSearch]);
+
+  const filteredCq = useMemo(() => {
+    const q = normalizeText(cqSearch);
+    if (!q) return db.cqList;
+    return db.cqList.filter((c) => normalizeText(c.cq_jabatan).includes(q));
+  }, [db.cqList, cqSearch]);
+
+  const filteredPk = useMemo(() => {
+    const q = normalizeText(pkSearch);
+    if (!q) return db.programKeahlianList;
+    return db.programKeahlianList.filter((p) =>
+      normalizeText(p.program_keahlian).includes(q)
+    );
+  }, [db.programKeahlianList, pkSearch]);
+
+  // Master Full Workbook Import
+  const handleMasterFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const result = await parseMasterExcelFile(file);
+      if (result.sheetsFound.length === 0) {
+        onNotify(
+          'Sheet tidak dikenali. Gunakan sheet Data_Siswa, Data_DUDI, Data_CQ, Data_Program_Keahlian, Database_Surat, atau Database_Lampiran.',
+          'error'
+        );
+        return;
+      }
+      onImportExcelResult(result, importMode);
+      onNotify(
+        `Berhasil mengimpor (${importMode === 'replace' ? 'Timpa' : 'Gabung'}): ${result.sheetsFound.join(', ')}`,
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        `Gagal membaca file Excel: ${err instanceof Error ? err.message : 'Format tidak valid'}`,
+        'error'
+      );
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  // Individual Uploads with Automatic Continuing Numbering
+  const handleUploadSiswa = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const startNo = importMode === 'replace' ? 1 : getNextNumber(db.siswa);
+      const parsed = await parseSiswaExcelFile(file, startNo);
+      if (parsed.length === 0) {
+        onNotify('Tidak ada data siswa yang valid ditemukan di file tersebut.', 'error');
+        return;
+      }
+      if (importMode === 'replace') {
+        onSaveSiswaList(renumberSequential(parsed));
+      } else {
+        const existing = new Set(db.siswa.map((s) => normalizeText(s.nipd || s.nama_siswa)));
+        const newItems = parsed.filter(
+          (s) => !existing.has(normalizeText(s.nipd || s.nama_siswa))
+        );
+        onSaveSiswaList(renumberSequential([...db.siswa, ...newItems]));
+      }
+      setSelectedSiswaIds([]);
+      onNotify(`Berhasil mengimpor ${parsed.length} data siswa (penomoran otomatis).`, 'success');
+    } catch (err) {
+      onNotify(
+        `Gagal membaca file Database Siswa: ${err instanceof Error ? err.message : 'Format error'}`,
+        'error'
+      );
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleUploadDudi = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const startNo = importMode === 'replace' ? 1 : getNextNumber(db.dudi);
+      const parsed = await parseDudiExcelFile(file, startNo);
+      if (parsed.length === 0) {
+        onNotify('Tidak ada data DUDI (kolom du_di / KOTA DUDI) yang valid ditemukan.', 'error');
+        return;
+      }
+      if (importMode === 'replace') {
+        onSaveDudiList(renumberSequential(parsed));
+      } else {
+        const existing = new Set(db.dudi.map((d) => normalizeText(d.nama_dudi)));
+        const newItems = parsed.filter((d) => !existing.has(normalizeText(d.nama_dudi)));
+        onSaveDudiList(renumberSequential([...db.dudi, ...newItems]));
+      }
+      setSelectedDudiIds([]);
+      onNotify(`Berhasil mengimpor ${parsed.length} data DUDI (penomoran otomatis).`, 'success');
+    } catch (err) {
+      onNotify(
+        `Gagal membaca file Database DUDI: ${err instanceof Error ? err.message : 'Format error'}`,
+        'error'
+      );
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleUploadCq = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const startNo = importMode === 'replace' ? 1 : getNextNumber(db.cqList);
+      const parsed = await parseCqExcelFile(file, startNo);
+      if (parsed.length === 0) {
+        onNotify('Tidak ada data jabatan (kolom jabatan / cq_jabatan) yang valid ditemukan.', 'error');
+        return;
+      }
+      if (importMode === 'replace') {
+        onSaveCqList(renumberSequential(parsed));
+      } else {
+        const existing = new Set(db.cqList.map((c) => normalizeText(c.cq_jabatan)));
+        const newItems = parsed.filter((c) => !existing.has(normalizeText(c.cq_jabatan)));
+        onSaveCqList(renumberSequential([...db.cqList, ...newItems]));
+      }
+      setSelectedCqIds([]);
+      onNotify(`Berhasil mengimpor ${parsed.length} daftar CQ / Jabatan (penomoran otomatis).`, 'success');
+    } catch (err) {
+      onNotify(
+        `Gagal membaca file Database CQ: ${err instanceof Error ? err.message : 'Format error'}`,
+        'error'
+      );
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleUploadPk = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const startNo = importMode === 'replace' ? 1 : getNextNumber(db.programKeahlianList);
+      const parsed = await parseProgramKeahlianExcelFile(file, startNo);
+      if (parsed.length === 0) {
+        onNotify('Tidak ada data Program Keahlian yang valid ditemukan.', 'error');
+        return;
+      }
+      if (importMode === 'replace') {
+        onSaveProgramKeahlianList(renumberSequential(parsed));
+      } else {
+        const existing = new Set(
+          db.programKeahlianList.map((p) => normalizeText(p.program_keahlian))
+        );
+        const newItems = parsed.filter(
+          (p) => !existing.has(normalizeText(p.program_keahlian))
+        );
+        onSaveProgramKeahlianList(renumberSequential([...db.programKeahlianList, ...newItems]));
+      }
+      setSelectedPkIds([]);
+      onNotify(`Berhasil mengimpor ${parsed.length} Program Keahlian (penomoran otomatis).`, 'success');
+    } catch (err) {
+      onNotify(
+        `Gagal membaca file Program Keahlian: ${err instanceof Error ? err.message : 'Format error'}`,
+        'error'
+      );
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  // =========================================================================
+  // CRUD & BULK DELETE HANDLERS
+  // =========================================================================
+
+  // 1. Siswa
+  const nextSiswaNo = useMemo(() => {
+    if (editingSiswaId) {
+      return db.siswa.find((s) => s.id === editingSiswaId)?.no || getNextNumber(db.siswa);
+    }
+    return getNextNumber(db.siswa);
+  }, [db.siswa, editingSiswaId]);
+
+  const clearSiswaForm = () => {
+    setEditingSiswaId(null);
+    setSiswaForm({
+      nama_siswa: '',
+      nipd: '',
+      ttl: '',
+      alamat: '',
+      jk: 'L',
+      jurusan: 'TEKNIK KIMIA INDUSTRI',
+      rombel: '',
+    });
+  };
+
+  const handleAddSiswa = () => {
+    if (!siswaForm.nama_siswa.trim()) {
+      onNotify('Nama siswa wajib diisi.', 'error');
+      return;
+    }
+    const nextList = renumberSequential([
+      ...db.siswa,
+      { id: generateUid('siswa'), no: getNextNumber(db.siswa), ...siswaForm },
+    ]);
+    onSaveSiswaList(nextList);
+    onNotify(`Siswa ${siswaForm.nama_siswa} ditambahkan (No. ${nextList.length}).`, 'success');
+    clearSiswaForm();
+  };
+
+  const handleUpdateSiswa = () => {
+    if (!editingSiswaId) return;
+    onSaveSiswaList(
+      db.siswa.map((s) =>
+        s.id === editingSiswaId ? { id: editingSiswaId, no: s.no, ...siswaForm } : s
+      )
+    );
+    onNotify(`Data siswa ${siswaForm.nama_siswa} diperbarui.`, 'success');
+  };
+
+  const handleDeleteSingleSiswa = () => {
+    if (!editingSiswaId) return;
+    onSaveSiswaList(renumberSequential(db.siswa.filter((s) => s.id !== editingSiswaId)));
+    setSelectedSiswaIds((prev) => prev.filter((id) => id !== editingSiswaId));
+    onNotify(`Data siswa ${siswaForm.nama_siswa} dihapus.`, 'success');
+    clearSiswaForm();
+  };
+
+  const handleBulkDeleteSiswa = () => {
+    if (selectedSiswaIds.length === 0) return;
+    const delSet = new Set(selectedSiswaIds);
+    const remaining = renumberSequential(db.siswa.filter((s) => !delSet.has(s.id)));
+    onSaveSiswaList(remaining);
+    if (editingSiswaId && delSet.has(editingSiswaId)) clearSiswaForm();
+    onNotify(`${selectedSiswaIds.length} data siswa berhasil dihapus.`, 'success');
+    setSelectedSiswaIds([]);
+  };
+
+  // 2. DUDI
+  const nextDudiNo = useMemo(() => {
+    if (editingDudiId) {
+      return db.dudi.find((d) => d.id === editingDudiId)?.no || getNextNumber(db.dudi);
+    }
+    return getNextNumber(db.dudi);
+  }, [db.dudi, editingDudiId]);
+
+  const clearDudiForm = () => {
+    setEditingDudiId(null);
+    setDudiForm({
+      id_dudi: '',
+      nama_dudi: '',
+      kota_dudi: '',
+      cq_jabatan: 'HRD Manager',
+    });
+  };
+
+  const handleAddDudi = () => {
+    if (!dudiForm.nama_dudi.trim()) {
+      onNotify('Nama DUDI (du_di) wajib diisi.', 'error');
+      return;
+    }
+    const nextNo = getNextNumber(db.dudi);
+    const nextList = renumberSequential([
+      ...db.dudi,
+      {
+        id: generateUid('dudi'),
+        no: nextNo,
+        id_dudi: dudiForm.id_dudi.trim() || `DUDI-${String(nextNo).padStart(3, '0')}`,
+        nama_dudi: dudiForm.nama_dudi,
+        kota_dudi: dudiForm.kota_dudi,
+        cq_jabatan: dudiForm.cq_jabatan,
+      },
+    ]);
+    onSaveDudiList(nextList);
+    onNotify(`DUDI ${dudiForm.nama_dudi} ditambahkan (No. ${nextList.length}).`, 'success');
+    clearDudiForm();
+  };
+
+  const handleUpdateDudi = () => {
+    if (!editingDudiId) return;
+    onSaveDudiList(
+      db.dudi.map((d) =>
+        d.id === editingDudiId
+          ? {
+              id: editingDudiId,
+              no: d.no,
+              id_dudi: dudiForm.id_dudi || d.id_dudi,
+              nama_dudi: dudiForm.nama_dudi,
+              kota_dudi: dudiForm.kota_dudi,
+              cq_jabatan: dudiForm.cq_jabatan,
+            }
+          : d
+      )
+    );
+    onNotify(`Data DUDI ${dudiForm.nama_dudi} diperbarui.`, 'success');
+  };
+
+  const handleDeleteSingleDudi = () => {
+    if (!editingDudiId) return;
+    onSaveDudiList(renumberSequential(db.dudi.filter((d) => d.id !== editingDudiId)));
+    setSelectedDudiIds((prev) => prev.filter((id) => id !== editingDudiId));
+    onNotify(`Data DUDI ${dudiForm.nama_dudi} dihapus.`, 'success');
+    clearDudiForm();
+  };
+
+  const handleBulkDeleteDudi = () => {
+    if (selectedDudiIds.length === 0) return;
+    const delSet = new Set(selectedDudiIds);
+    onSaveDudiList(renumberSequential(db.dudi.filter((d) => !delSet.has(d.id))));
+    if (editingDudiId && delSet.has(editingDudiId)) clearDudiForm();
+    onNotify(`${selectedDudiIds.length} data DUDI berhasil dihapus.`, 'success');
+    setSelectedDudiIds([]);
+  };
+
+  // 3. CQ / Jabatan
+  const nextCqNo = useMemo(() => {
+    if (editingCqId) {
+      return db.cqList.find((c) => c.id === editingCqId)?.no || getNextNumber(db.cqList);
+    }
+    return getNextNumber(db.cqList);
+  }, [db.cqList, editingCqId]);
+
+  const clearCqForm = () => {
+    setEditingCqId(null);
+    setCqJabatanInput('');
+  };
+
+  const handleAddCq = () => {
+    if (!cqJabatanInput.trim()) {
+      onNotify('Nama jabatan wajib diisi.', 'error');
+      return;
+    }
+    const nextList = renumberSequential([
+      ...db.cqList,
+      { id: generateUid('cq'), no: getNextNumber(db.cqList), cq_jabatan: cqJabatanInput.trim() },
+    ]);
+    onSaveCqList(nextList);
+    onNotify(`Jabatan "${cqJabatanInput}" ditambahkan (No. ${nextList.length}).`, 'success');
+    clearCqForm();
+  };
+
+  const handleUpdateCq = () => {
+    if (!editingCqId) return;
+    onSaveCqList(
+      db.cqList.map((c) =>
+        c.id === editingCqId ? { id: editingCqId, no: c.no, cq_jabatan: cqJabatanInput.trim() } : c
+      )
+    );
+    onNotify(`Jabatan "${cqJabatanInput}" diperbarui.`, 'success');
+  };
+
+  const handleDeleteSingleCq = () => {
+    if (!editingCqId) return;
+    onSaveCqList(renumberSequential(db.cqList.filter((c) => c.id !== editingCqId)));
+    setSelectedCqIds((prev) => prev.filter((id) => id !== editingCqId));
+    onNotify(`Jabatan "${cqJabatanInput}" dihapus.`, 'success');
+    clearCqForm();
+  };
+
+  const handleBulkDeleteCq = () => {
+    if (selectedCqIds.length === 0) return;
+    const delSet = new Set(selectedCqIds);
+    onSaveCqList(renumberSequential(db.cqList.filter((c) => !delSet.has(c.id))));
+    if (editingCqId && delSet.has(editingCqId)) clearCqForm();
+    onNotify(`${selectedCqIds.length} daftar jabatan berhasil dihapus.`, 'success');
+    setSelectedCqIds([]);
+  };
+
+  // 4. Program Keahlian
+  const nextPkNo = useMemo(() => {
+    if (editingPkId) {
+      return (
+        db.programKeahlianList.find((p) => p.id === editingPkId)?.no ||
+        getNextNumber(db.programKeahlianList)
+      );
+    }
+    return getNextNumber(db.programKeahlianList);
+  }, [db.programKeahlianList, editingPkId]);
+
+  const clearPkForm = () => {
+    setEditingPkId(null);
+    setPkInput('');
+  };
+
+  const handleAddPk = () => {
+    if (!pkInput.trim()) {
+      onNotify('Nama Program Keahlian wajib diisi.', 'error');
+      return;
+    }
+    const nextList = renumberSequential([
+      ...db.programKeahlianList,
+      {
+        id: generateUid('pk'),
+        no: getNextNumber(db.programKeahlianList),
+        program_keahlian: pkInput.trim(),
+      },
+    ]);
+    onSaveProgramKeahlianList(nextList);
+    onNotify(`Program Keahlian "${pkInput}" ditambahkan (No. ${nextList.length}).`, 'success');
+    clearPkForm();
+  };
+
+  const handleUpdatePk = () => {
+    if (!editingPkId) return;
+    onSaveProgramKeahlianList(
+      db.programKeahlianList.map((p) =>
+        p.id === editingPkId ? { id: editingPkId, no: p.no, program_keahlian: pkInput.trim() } : p
+      )
+    );
+    onNotify(`Program Keahlian "${pkInput}" diperbarui.`, 'success');
+  };
+
+  const handleDeleteSinglePk = () => {
+    if (!editingPkId) return;
+    onSaveProgramKeahlianList(
+      renumberSequential(db.programKeahlianList.filter((p) => p.id !== editingPkId))
+    );
+    setSelectedPkIds((prev) => prev.filter((id) => id !== editingPkId));
+    onNotify(`Program Keahlian "${pkInput}" dihapus.`, 'success');
+    clearPkForm();
+  };
+
+  const handleBulkDeletePk = () => {
+    if (selectedPkIds.length === 0) return;
+    const delSet = new Set(selectedPkIds);
+    onSaveProgramKeahlianList(
+      renumberSequential(db.programKeahlianList.filter((p) => !delSet.has(p.id)))
+    );
+    if (editingPkId && delSet.has(editingPkId)) clearPkForm();
+    onNotify(`${selectedPkIds.length} Program Keahlian berhasil dihapus.`, 'success');
+    setSelectedPkIds([]);
+  };
+
+  // Toggle selection helpers
+  const toggleSelection = (
+    id: string,
+    selected: string[],
+    setSelected: React.Dispatch<React.SetStateAction<string[]>>
+  ) => {
+    setSelected(
+      selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]
+    );
+  };
+
+  const toggleAllVisible = (
+    visibleIds: string[],
+    selected: string[],
+    setSelected: React.Dispatch<React.SetStateAction<string[]>>
+  ) => {
+    const allSelected =
+      visibleIds.length > 0 && visibleIds.every((id) => selected.includes(id));
+    if (allSelected) {
+      const visSet = new Set(visibleIds);
+      setSelected(selected.filter((id) => !visSet.has(id)));
+    } else {
+      setSelected(Array.from(new Set([...selected, ...visibleIds])));
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Global Workbook Backup / Restore Bar */}
+      <section className="bg-white border border-slate-200 rounded-lg p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4 pb-4 mb-4 border-b border-slate-200">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Master Database &amp; Manajemen Excel (.xlsx / .csv)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Nomor urut (No) berjalan otomatis saat input manual maupun impor Excel. Mendukung centang hapus massal dan hapus semua data.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-600 font-mono-tabular">
+            <span>{db.siswa.length} Siswa</span>
+            <span aria-hidden="true">·</span>
+            <span>{db.dudi.length} DUDI</span>
+            <span aria-hidden="true">·</span>
+            <span>{db.cqList.length} CQ</span>
+            <span aria-hidden="true">·</span>
+            <span>{db.programKeahlianList.length} Jurusan</span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <input
+              ref={masterFileInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={handleMasterFileChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => masterFileInputRef.current?.click()}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Upload className="w-4 h-4" />
+              Import Master Lengkap (.xlsx)
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                exportDatabaseToExcel(db);
+                onNotify('Seluruh Master Database (.xlsx) berhasil diekspor.', 'success');
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              Export Semua ke Excel (.xlsx)
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                downloadMasterTemplateExcel();
+                onNotify('Template Master Lengkap (.xlsx) berhasil diunduh.', 'info');
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              Template Lengkap
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setImportMode('merge')}
+                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                  importMode === 'merge'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Import: Lanjutkan No (Gabung)
+              </button>
+              <button
+                type="button"
+                onClick={() => setImportMode('replace')}
+                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                  importMode === 'replace'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Import: Timpa Sheet (Mulai No 1)
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                setConfirmDialog({
+                  open: true,
+                  title: 'Reset Data Contoh Awal',
+                  message:
+                    'Seluruh database akan dikembalikan ke data awal SMKN 3 Kota Madiun (20 siswa, 4 DUDI, 7 CQ, 8 Program Keahlian, dan contoh PT. KENINDO). Lanjutkan?',
+                  confirmLabel: 'Ya, Reset Data Contoh',
+                  onConfirm: () => {
+                    onResetToSeed();
+                    setSelectedSiswaIds([]);
+                    setSelectedDudiIds([]);
+                    setSelectedCqIds([]);
+                    setSelectedPkIds([]);
+                    setConfirmDialog((p) => ({ ...p, open: false }));
+                    onNotify('Database dikembalikan ke data awal SMKN 3 Kota Madiun.', 'info');
+                  },
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 hover:text-red-700 bg-white hover:bg-red-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset Data Contoh
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 4 Database Sub-Tabs */}
+      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200">
+        <button
+          type="button"
+          onClick={() => setSubView('siswa')}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            subView === 'siswa'
+              ? 'border-blue-700 text-blue-700'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Users className="w-4 h-4" />
+          Database Siswa ({db.siswa.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubView('dudi')}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            subView === 'dudi'
+              ? 'border-blue-700 text-blue-700'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Building2 className="w-4 h-4" />
+          Database DUDI ({db.dudi.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubView('cq')}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            subView === 'cq'
+              ? 'border-blue-700 text-blue-700'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Briefcase className="w-4 h-4" />
+          Database CQ / Jabatan ({db.cqList.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubView('program_keahlian')}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+            subView === 'program_keahlian'
+              ? 'border-blue-700 text-blue-700'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <GraduationCap className="w-4 h-4" />
+          Database Program Keahlian ({db.programKeahlianList.length})
+        </button>
+      </div>
+
+      {/* TAB 1: DATABASE SISWA */}
+      {subView === 'siswa' && (
+        <div className="space-y-5">
+          <section className="bg-white border border-slate-200 rounded-lg p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-200">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  {editingSiswaId
+                    ? `Edit Data Siswa No. ${nextSiswaNo}: ${siswaForm.nama_siswa}`
+                    : 'Tambah / Upload Database Siswa'}
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Kolom Excel: No (otomatis), nama_siswa, NIPD, Tempat Lahir, Alamat, JK, JURUSAN, Rombel Saat Ini
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={siswaFileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={handleUploadSiswa}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => siswaFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Upload Excel/CSV Siswa
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadSiswaTemplateExcel();
+                    onNotify('Template Database Siswa diunduh.', 'info');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  Download Template Siswa
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+              <div className="md:col-span-1">
+                <label className="block text-xs font-medium text-slate-700 mb-1">No (Auto)</label>
+                <input
+                  type="text"
+                  readOnly
+                  value={nextSiswaNo}
+                  className="w-full px-3 py-2 text-sm bg-slate-100 text-slate-700 border border-slate-300 rounded-md font-mono-tabular"
+                />
+              </div>
+              <div className="md:col-span-4">
+                <label className="block text-xs font-medium text-slate-700 mb-1">nama_siswa</label>
+                <input
+                  type="text"
+                  value={siswaForm.nama_siswa}
+                  onChange={(e) => setSiswaForm((p) => ({ ...p, nama_siswa: e.target.value }))}
+                  placeholder="Nama lengkap siswa"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+              <div className="md:col-span-3">
+                <label className="block text-xs font-medium text-slate-700 mb-1">NIPD</label>
+                <input
+                  type="text"
+                  value={siswaForm.nipd}
+                  onChange={(e) => setSiswaForm((p) => ({ ...p, nipd: e.target.value }))}
+                  placeholder="13791/11749.2.9.1"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md font-mono-tabular"
+                />
+              </div>
+              <div className="md:col-span-4">
+                <label className="block text-xs font-medium text-slate-700 mb-1">Tempat Lahir</label>
+                <input
+                  type="text"
+                  value={siswaForm.ttl}
+                  onChange={(e) => setSiswaForm((p) => ({ ...p, ttl: e.target.value }))}
+                  placeholder="Madiun, 10 Agustus 2009"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="md:col-span-5">
+                <label className="block text-xs font-medium text-slate-700 mb-1">Alamat</label>
+                <input
+                  type="text"
+                  value={siswaForm.alamat}
+                  onChange={(e) => setSiswaForm((p) => ({ ...p, alamat: e.target.value }))}
+                  placeholder="Alamat lengkap siswa"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+              <div className="md:col-span-1">
+                <label className="block text-xs font-medium text-slate-700 mb-1">JK</label>
+                <select
+                  value={siswaForm.jk}
+                  onChange={(e) => setSiswaForm((p) => ({ ...p, jk: e.target.value as Gender }))}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                >
+                  <option value="L">L</option>
+                  <option value="P">P</option>
+                </select>
+              </div>
+              <div className="md:col-span-4">
+                <label className="block text-xs font-medium text-slate-700 mb-1">JURUSAN</label>
+                <input
+                  type="text"
+                  value={siswaForm.jurusan}
+                  onChange={(e) => setSiswaForm((p) => ({ ...p, jurusan: e.target.value }))}
+                  placeholder="TEKNIK KIMIA INDUSTRI"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">Rombel Saat Ini</label>
+                <input
+                  type="text"
+                  value={siswaForm.rombel}
+                  onChange={(e) => setSiswaForm((p) => ({ ...p, rombel: e.target.value }))}
+                  placeholder="XI TKI 2"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={handleAddSiswa}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                ADD
+              </button>
+              <button
+                type="button"
+                onClick={handleUpdateSiswa}
+                disabled={!editingSiswaId}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 rounded-md cursor-pointer disabled:cursor-not-allowed"
+              >
+                <Save className="w-3.5 h-3.5" />
+                SAVE
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteSingleSiswa}
+                disabled={!editingSiswaId}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:bg-slate-200 disabled:text-slate-400 rounded-md cursor-pointer disabled:cursor-not-allowed"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                DELETE
+              </button>
+              <button
+                type="button"
+                onClick={clearSiswaForm}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer"
+              >
+                <Eraser className="w-3.5 h-3.5" />
+                CLEAR
+              </button>
+            </div>
+          </section>
+
+          <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+              <div className="relative flex-1 min-w-[220px] max-w-md">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={siswaSearch}
+                  onChange={(e) => setSiswaSearch(e.target.value)}
+                  placeholder="Cari nama siswa, NIPD, jurusan, atau rombel..."
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedSiswaIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleBulkDeleteSiswa}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus Terpilih ({selectedSiswaIds.length})
+                  </button>
+                )}
+                {db.siswa.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setConfirmDialog({
+                        open: true,
+                        title: 'Hapus Semua Data Siswa',
+                        message: `Apakah Anda yakin ingin mengosongkan seluruh ${db.siswa.length} data di Database Siswa? Tindakan ini tidak dapat dibatalkan.`,
+                        confirmLabel: 'Ya, Hapus Semua Data',
+                        onConfirm: () => {
+                          onSaveSiswaList([]);
+                          setSelectedSiswaIds([]);
+                          clearSiswaForm();
+                          setConfirmDialog((p) => ({ ...p, open: false }));
+                          onNotify('Seluruh Database Siswa telah dikosongkan.', 'info');
+                        },
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus Semua Data
+                  </button>
+                )}
+                <span className="text-xs text-slate-500 font-mono-tabular ml-1">
+                  {filteredSiswa.length} / {db.siswa.length}
+                </span>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold">
+                    <th className="py-2.5 px-3 w-10 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label="Pilih semua siswa tampil"
+                        checked={
+                          filteredSiswa.length > 0 &&
+                          filteredSiswa.every((s) => selectedSiswaIds.includes(s.id))
+                        }
+                        onChange={() =>
+                          toggleAllVisible(
+                            filteredSiswa.map((s) => s.id),
+                            selectedSiswaIds,
+                            setSelectedSiswaIds
+                          )
+                        }
+                        className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                      />
+                    </th>
+                    <th className="py-2.5 px-3 w-12 text-right">No</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">nama_siswa</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">NIPD</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Tempat Lahir</th>
+                    <th className="py-2.5 px-3 min-w-[220px]">Alamat</th>
+                    <th className="py-2.5 px-3">JK</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">JURUSAN</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">Rombel Saat Ini</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {filteredSiswa.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className="py-10 text-center text-slate-500">
+                        Database Siswa kosong. Tambahkan manual atau unggah Excel/CSV.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredSiswa.map((row) => (
+                      <tr
+                        key={row.id}
+                        onClick={() => {
+                          setEditingSiswaId(row.id);
+                          setSiswaForm({
+                            nama_siswa: row.nama_siswa,
+                            nipd: row.nipd,
+                            ttl: row.ttl,
+                            alamat: row.alamat,
+                            jk: row.jk,
+                            jurusan: row.jurusan,
+                            rombel: row.rombel,
+                          });
+                        }}
+                        className={`cursor-pointer transition-colors ${
+                          row.id === editingSiswaId ? 'bg-blue-50' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <td
+                          className="py-2.5 px-3 text-center"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedSiswaIds.includes(row.id)}
+                            onChange={() =>
+                              toggleSelection(row.id, selectedSiswaIds, setSelectedSiswaIds)
+                            }
+                            className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                          />
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono-tabular">{row.no}</td>
+                        <td className="py-2.5 px-3 font-medium text-slate-900 whitespace-nowrap">
+                          {row.nama_siswa}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono-tabular whitespace-nowrap">
+                          {row.nipd}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">{row.ttl}</td>
+                        <td className="py-2.5 px-3 text-slate-600">{row.alamat}</td>
+                        <td className="py-2.5 px-3 font-mono-tabular">{row.jk}</td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">{row.jurusan}</td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">{row.rombel}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 2: DATABASE DUDI */}
+      {subView === 'dudi' && (
+        <div className="space-y-5">
+          <section className="bg-white border border-slate-200 rounded-lg p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-200">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  {editingDudiId
+                    ? `Edit Database DUDI No. ${nextDudiNo}: ${dudiForm.nama_dudi}`
+                    : 'Tambah / Upload Database DUDI'}
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Kolom Excel: No (otomatis), du_di (Nama Perusahaan/Instansi), KOTA DUDI
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={dudiFileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={handleUploadDudi}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => dudiFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Upload Excel/CSV DUDI
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadDudiTemplateExcel();
+                    onNotify('Template Database DUDI diunduh.', 'info');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  Download Template DUDI
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+              <div className="md:col-span-1">
+                <label className="block text-xs font-medium text-slate-700 mb-1">No (Auto)</label>
+                <input
+                  type="text"
+                  readOnly
+                  value={nextDudiNo}
+                  className="w-full px-3 py-2 text-sm bg-slate-100 text-slate-700 border border-slate-300 rounded-md font-mono-tabular"
+                />
+              </div>
+              <div className="md:col-span-6">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  du_di (Nama Perusahaan/Instansi)
+                </label>
+                <input
+                  type="text"
+                  value={dudiForm.nama_dudi}
+                  onChange={(e) => setDudiForm((p) => ({ ...p, nama_dudi: e.target.value }))}
+                  placeholder="PT. KENINDO GRAND SEJAHTERA"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">KOTA DUDI</label>
+                <input
+                  type="text"
+                  value={dudiForm.kota_dudi}
+                  onChange={(e) =>
+                    setDudiForm((p) => ({ ...p, kota_dudi: e.target.value.toUpperCase() }))
+                  }
+                  placeholder="KARANGANYAR"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md uppercase"
+                />
+              </div>
+              <div className="md:col-span-3">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  CQ Default (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={dudiForm.cq_jabatan}
+                  onChange={(e) => setDudiForm((p) => ({ ...p, cq_jabatan: e.target.value }))}
+                  placeholder="HRD Manager"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={handleAddDudi}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                ADD
+              </button>
+              <button
+                type="button"
+                onClick={handleUpdateDudi}
+                disabled={!editingDudiId}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 rounded-md cursor-pointer disabled:cursor-not-allowed"
+              >
+                <Save className="w-3.5 h-3.5" />
+                SAVE
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteSingleDudi}
+                disabled={!editingDudiId}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:bg-slate-200 disabled:text-slate-400 rounded-md cursor-pointer disabled:cursor-not-allowed"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                DELETE
+              </button>
+              <button
+                type="button"
+                onClick={clearDudiForm}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer"
+              >
+                <Eraser className="w-3.5 h-3.5" />
+                CLEAR
+              </button>
+            </div>
+          </section>
+
+          <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+              <div className="relative flex-1 min-w-[220px] max-w-md">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={dudiSearch}
+                  onChange={(e) => setDudiSearch(e.target.value)}
+                  placeholder="Cari nama DUDI atau kota..."
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedDudiIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleBulkDeleteDudi}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus Terpilih ({selectedDudiIds.length})
+                  </button>
+                )}
+                {db.dudi.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setConfirmDialog({
+                        open: true,
+                        title: 'Hapus Semua Data DUDI',
+                        message: `Apakah Anda yakin ingin mengosongkan seluruh ${db.dudi.length} data di Database DUDI?`,
+                        confirmLabel: 'Ya, Hapus Semua Data',
+                        onConfirm: () => {
+                          onSaveDudiList([]);
+                          setSelectedDudiIds([]);
+                          clearDudiForm();
+                          setConfirmDialog((p) => ({ ...p, open: false }));
+                          onNotify('Seluruh Database DUDI telah dikosongkan.', 'info');
+                        },
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus Semua Data
+                  </button>
+                )}
+                <span className="text-xs text-slate-500 font-mono-tabular ml-1">
+                  {filteredDudi.length} / {db.dudi.length}
+                </span>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold">
+                    <th className="py-2.5 px-3 w-10 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label="Pilih semua DUDI tampil"
+                        checked={
+                          filteredDudi.length > 0 &&
+                          filteredDudi.every((d) => selectedDudiIds.includes(d.id))
+                        }
+                        onChange={() =>
+                          toggleAllVisible(
+                            filteredDudi.map((d) => d.id),
+                            selectedDudiIds,
+                            setSelectedDudiIds
+                          )
+                        }
+                        className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                      />
+                    </th>
+                    <th className="py-2.5 px-3 w-12 text-right">No</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">du_di</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">KOTA DUDI</th>
+                    <th className="py-2.5 px-3 whitespace-nowrap">CQ Default</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {filteredDudi.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-10 text-center text-slate-500">
+                        Database DUDI kosong. Tambahkan manual atau unggah Excel/CSV.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredDudi.map((row) => (
+                      <tr
+                        key={row.id}
+                        onClick={() => {
+                          setEditingDudiId(row.id);
+                          setDudiForm({
+                            id_dudi: row.id_dudi,
+                            nama_dudi: row.nama_dudi,
+                            kota_dudi: row.kota_dudi,
+                            cq_jabatan: row.cq_jabatan,
+                          });
+                        }}
+                        className={`cursor-pointer transition-colors ${
+                          row.id === editingDudiId ? 'bg-blue-50' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <td
+                          className="py-2.5 px-3 text-center"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedDudiIds.includes(row.id)}
+                            onChange={() =>
+                              toggleSelection(row.id, selectedDudiIds, setSelectedDudiIds)
+                            }
+                            className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                          />
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono-tabular">{row.no}</td>
+                        <td className="py-2.5 px-3 font-medium text-slate-900">{row.nama_dudi}</td>
+                        <td className="py-2.5 px-3">{row.kota_dudi}</td>
+                        <td className="py-2.5 px-3">{row.cq_jabatan}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 3: DATABASE CQ / JABATAN PIMPINAN */}
+      {subView === 'cq' && (
+        <div className="space-y-5">
+          <section className="bg-white border border-slate-200 rounded-lg p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-200">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  {editingCqId
+                    ? `Edit Jabatan No. ${nextCqNo}: ${cqJabatanInput}`
+                    : 'Tambah / Upload Database CQ / Jabatan Pimpinan'}
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Kolom Excel: No (otomatis), jabatan (contoh: Pimpinan HRD, Kepala Bagian Umum, Direktur)
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={cqFileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={handleUploadCq}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => cqFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Upload Excel/CSV CQ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadCqTemplateExcel();
+                    onNotify('Template Database CQ / Jabatan diunduh.', 'info');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  Download Template CQ
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">No (Auto)</label>
+                <input
+                  type="text"
+                  readOnly
+                  value={nextCqNo}
+                  className="w-full px-3 py-2 text-sm bg-slate-100 text-slate-700 border border-slate-300 rounded-md font-mono-tabular"
+                />
+              </div>
+              <div className="md:col-span-10">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  jabatan (CQ / Jabatan Pimpinan)
+                </label>
+                <input
+                  type="text"
+                  value={cqJabatanInput}
+                  onChange={(e) => setCqJabatanInput(e.target.value)}
+                  placeholder="Contoh: Pimpinan HRD / Kepala Bagian Umum / Direktur"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={handleAddCq}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                ADD
+              </button>
+              <button
+                type="button"
+                onClick={handleUpdateCq}
+                disabled={!editingCqId}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 rounded-md cursor-pointer disabled:cursor-not-allowed"
+              >
+                <Save className="w-3.5 h-3.5" />
+                SAVE
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteSingleCq}
+                disabled={!editingCqId}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:bg-slate-200 disabled:text-slate-400 rounded-md cursor-pointer disabled:cursor-not-allowed"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                DELETE
+              </button>
+              <button
+                type="button"
+                onClick={clearCqForm}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer"
+              >
+                <Eraser className="w-3.5 h-3.5" />
+                CLEAR
+              </button>
+            </div>
+          </section>
+
+          <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+              <div className="relative flex-1 min-w-[220px] max-w-md">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={cqSearch}
+                  onChange={(e) => setCqSearch(e.target.value)}
+                  placeholder="Cari jabatan pimpinan..."
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedCqIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleBulkDeleteCq}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus Terpilih ({selectedCqIds.length})
+                  </button>
+                )}
+                {db.cqList.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setConfirmDialog({
+                        open: true,
+                        title: 'Hapus Semua Data CQ / Jabatan',
+                        message: `Apakah Anda yakin ingin mengosongkan seluruh ${db.cqList.length} data jabatan di Database CQ?`,
+                        confirmLabel: 'Ya, Hapus Semua Data',
+                        onConfirm: () => {
+                          onSaveCqList([]);
+                          setSelectedCqIds([]);
+                          clearCqForm();
+                          setConfirmDialog((p) => ({ ...p, open: false }));
+                          onNotify('Seluruh Database CQ / Jabatan telah dikosongkan.', 'info');
+                        },
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus Semua Data
+                  </button>
+                )}
+                <span className="text-xs text-slate-500 font-mono-tabular ml-1">
+                  {filteredCq.length} / {db.cqList.length}
+                </span>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold">
+                    <th className="py-2.5 px-3 w-10 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label="Pilih semua jabatan tampil"
+                        checked={
+                          filteredCq.length > 0 &&
+                          filteredCq.every((c) => selectedCqIds.includes(c.id))
+                        }
+                        onChange={() =>
+                          toggleAllVisible(
+                            filteredCq.map((c) => c.id),
+                            selectedCqIds,
+                            setSelectedCqIds
+                          )
+                        }
+                        className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                      />
+                    </th>
+                    <th className="py-2.5 px-3 w-16 text-right">No</th>
+                    <th className="py-2.5 px-3">jabatan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {filteredCq.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="py-10 text-center text-slate-500">
+                        Database CQ / Jabatan kosong.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredCq.map((row) => (
+                      <tr
+                        key={row.id}
+                        onClick={() => {
+                          setEditingCqId(row.id);
+                          setCqJabatanInput(row.cq_jabatan);
+                        }}
+                        className={`cursor-pointer transition-colors ${
+                          row.id === editingCqId ? 'bg-blue-50' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <td
+                          className="py-2.5 px-3 text-center"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedCqIds.includes(row.id)}
+                            onChange={() =>
+                              toggleSelection(row.id, selectedCqIds, setSelectedCqIds)
+                            }
+                            className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                          />
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono-tabular">{row.no}</td>
+                        <td className="py-2.5 px-3 font-medium text-slate-900">
+                          {row.cq_jabatan}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* TAB 4: DATABASE PROGRAM KEAHLIAN */}
+      {subView === 'program_keahlian' && (
+        <div className="space-y-5">
+          <section className="bg-white border border-slate-200 rounded-lg p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-200">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  {editingPkId
+                    ? `Edit Program Keahlian No. ${nextPkNo}: ${pkInput}`
+                    : 'Tambah / Upload Database Program Keahlian'}
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Kolom Excel: No (otomatis), program_keahlian (contoh: Teknik Kimia Industri, Kimia Analisis, APL)
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={pkFileInputRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={handleUploadPk}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => pkFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Upload Excel/CSV Jurusan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadProgramKeahlianTemplateExcel();
+                    onNotify('Template Database Program Keahlian diunduh.', 'info');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  Download Template Jurusan
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">No (Auto)</label>
+                <input
+                  type="text"
+                  readOnly
+                  value={nextPkNo}
+                  className="w-full px-3 py-2 text-sm bg-slate-100 text-slate-700 border border-slate-300 rounded-md font-mono-tabular"
+                />
+              </div>
+              <div className="md:col-span-10">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  program_keahlian (Program Keahlian / Jurusan)
+                </label>
+                <input
+                  type="text"
+                  value={pkInput}
+                  onChange={(e) => setPkInput(e.target.value)}
+                  placeholder="Contoh: Teknik Kimia Industri / Kimia Analisis / APL"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={handleAddPk}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                ADD
+              </button>
+              <button
+                type="button"
+                onClick={handleUpdatePk}
+                disabled={!editingPkId}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 rounded-md cursor-pointer disabled:cursor-not-allowed"
+              >
+                <Save className="w-3.5 h-3.5" />
+                SAVE
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteSinglePk}
+                disabled={!editingPkId}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:bg-slate-200 disabled:text-slate-400 rounded-md cursor-pointer disabled:cursor-not-allowed"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                DELETE
+              </button>
+              <button
+                type="button"
+                onClick={clearPkForm}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer"
+              >
+                <Eraser className="w-3.5 h-3.5" />
+                CLEAR
+              </button>
+            </div>
+          </section>
+
+          <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+              <div className="relative flex-1 min-w-[220px] max-w-md">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={pkSearch}
+                  onChange={(e) => setPkSearch(e.target.value)}
+                  placeholder="Cari program keahlian..."
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedPkIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleBulkDeletePk}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus Terpilih ({selectedPkIds.length})
+                  </button>
+                )}
+                {db.programKeahlianList.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setConfirmDialog({
+                        open: true,
+                        title: 'Hapus Semua Data Program Keahlian',
+                        message: `Apakah Anda yakin ingin mengosongkan seluruh ${db.programKeahlianList.length} Program Keahlian?`,
+                        confirmLabel: 'Ya, Hapus Semua Data',
+                        onConfirm: () => {
+                          onSaveProgramKeahlianList([]);
+                          setSelectedPkIds([]);
+                          clearPkForm();
+                          setConfirmDialog((p) => ({ ...p, open: false }));
+                          onNotify('Seluruh Database Program Keahlian telah dikosongkan.', 'info');
+                        },
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus Semua Data
+                  </button>
+                )}
+                <span className="text-xs text-slate-500 font-mono-tabular ml-1">
+                  {filteredPk.length} / {db.programKeahlianList.length}
+                </span>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold">
+                    <th className="py-2.5 px-3 w-10 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label="Pilih semua jurusan tampil"
+                        checked={
+                          filteredPk.length > 0 &&
+                          filteredPk.every((p) => selectedPkIds.includes(p.id))
+                        }
+                        onChange={() =>
+                          toggleAllVisible(
+                            filteredPk.map((p) => p.id),
+                            selectedPkIds,
+                            setSelectedPkIds
+                          )
+                        }
+                        className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                      />
+                    </th>
+                    <th className="py-2.5 px-3 w-16 text-right">No</th>
+                    <th className="py-2.5 px-3">program_keahlian</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {filteredPk.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="py-10 text-center text-slate-500">
+                        Database Program Keahlian kosong.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredPk.map((row) => (
+                      <tr
+                        key={row.id}
+                        onClick={() => {
+                          setEditingPkId(row.id);
+                          setPkInput(row.program_keahlian);
+                        }}
+                        className={`cursor-pointer transition-colors ${
+                          row.id === editingPkId ? 'bg-blue-50' : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <td
+                          className="py-2.5 px-3 text-center"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedPkIds.includes(row.id)}
+                            onChange={() =>
+                              toggleSelection(row.id, selectedPkIds, setSelectedPkIds)
+                            }
+                            className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                          />
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono-tabular">{row.no}</td>
+                        <td className="py-2.5 px-3 font-medium text-slate-900">
+                          {row.program_keahlian}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Confirm Clear All Modal */}
+      <ConfirmDialog
+        isOpen={confirmDialog.open}
+        title={confirmDialog.title}
+        message={confirmDialog.message}
+        confirmLabel={confirmDialog.confirmLabel}
+        onConfirm={confirmDialog.onConfirm}
+        onCancel={() => setConfirmDialog((p) => ({ ...p, open: false }))}
+      />
+    </div>
+  );
+};

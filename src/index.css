@@ -1,0 +1,180 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+    --font-sans: "DM Sans", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-tabular {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Official Letter Print Typography (Strict Times New Roman) */
+.official-document,
+.official-document * {
+  font-family: "Times New Roman", Times, serif !important;
+}
+
+.official-document {
+  color: #000000;
+  background-color: #ffffff;
+  line-height: 1.38;
+}
+
+.official-document table {
+  border-collapse: collapse;
+}
+
+.official-data-table th,
+.official-data-table td {
+  vertical-align: middle !important;
+  line-height: 1.3;
+}
+
+/* Screen preview paper shadow */
+@media screen {
+  .print-sheet-a4 {
+    width: 210mm;
+    min-height: 297mm;
+    padding: 14mm 16mm 16mm 18mm;
+  }
+
+  .print-sheet-f4 {
+    width: 215mm;
+    min-height: 330mm;
+    padding: 14mm 16mm 16mm 18mm;
+  }
+
+  .print-sheet-landscape-a4 {
+    width: 297mm;
+    min-height: 210mm;
+    padding: 12mm 14mm 14mm 14mm;
+  }
+
+  .print-sheet-landscape-f4 {
+    width: 330mm;
+    min-height: 215mm;
+    padding: 12mm 14mm 14mm 14mm;
+  }
+}
+
+/* Exact Print Media Rules */
+@media print {
+  @page {
+    size: 215mm 330mm;
+    margin: 14mm 16mm 16mm 18mm;
+  }
+
+  html,
+  body,
+  #root,
+  .app-shell,
+  .app-main-col,
+  .app-main-content {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .official-document,
+  .official-document * {
+    font-family: "Times New Roman", Times, serif !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-container {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .preview-zoom-wrapper {
+    zoom: 1 !important;
+    transform: none !important;
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+
+  .print-sheet-a4,
+  .print-sheet-f4,
+  .print-sheet-landscape-a4,
+  .print-sheet-landscape-f4 {
+    width: 100% !important;
+    min-height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    transform: none !important;
+  }
+
+  .print-page-break {
+    break-before: page !important;
+    page-break-before: always !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .lampiran-group-header {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+
+  .official-data-table thead {
+    display: table-header-group;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+
+  .official-data-table thead tr,
+  .official-data-table tbody tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .official-data-table tbody tr:first-child {
+    break-before: avoid !important;
+    page-break-before: avoid !important;
+  }
+}

@@ -1,0 +1,307 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Root workspace document owned by an authenticated school administrator for cloud synchronization.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the workspace owner.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the workspace was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest workspace update."
+        }
+      },
+      "required": ["ownerId", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile metadata stored under the owner's workspace.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address.",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name from Google account.",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["ownerId", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "DatasetListDoc": {
+      "title": "DatasetListDoc",
+      "description": "Synchronized list dataset (siswa, dudi, cqList, programKeahlianList, surat, lampiran, or changeLogs) with last_updated epoch timestamp.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "datasetKey": {
+          "type": "string",
+          "enum": [
+            "siswa",
+            "dudi",
+            "cqList",
+            "programKeahlianList",
+            "surat",
+            "lampiran",
+            "changeLogs"
+          ],
+          "description": "Identifier matching the dataset document ID."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded array of structured record maps for the dataset."
+        },
+        "last_updated": {
+          "type": "number",
+          "description": "Client edit timestamp in epoch milliseconds used for cross-device newest-wins resolution."
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "description": "Email of the signed-in user who performed the latest edit.",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the dataset document was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the dataset document was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "datasetKey",
+        "items",
+        "last_updated",
+        "updatedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SettingsDoc": {
+      "title": "SettingsDoc",
+      "description": "School header, principal signature metadata, and manual Kop Surat logo positioning settings.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "provinsi": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "dinas": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "namaSekolah": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "alamat": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "kontak": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "tempatSurat": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "tahunPkl": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "lampiranText": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "kepalaSekolah": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "pangkat": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "nip": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "logoWidthPx": {
+          "type": "number"
+        },
+        "logoHeightPx": {
+          "type": "number"
+        },
+        "logoOffsetX": {
+          "type": "number"
+        },
+        "logoOffsetY": {
+          "type": "number"
+        },
+        "logoLockAspect": {
+          "type": "boolean"
+        },
+        "showBuiltInStamp": {
+          "type": "boolean"
+        },
+        "last_updated": {
+          "type": "number",
+          "description": "Client edit timestamp in epoch milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "provinsi",
+        "dinas",
+        "namaSekolah",
+        "alamat",
+        "kontak",
+        "tempatSurat",
+        "tahunPkl",
+        "lampiranText",
+        "kepalaSekolah",
+        "pangkat",
+        "nip",
+        "logoWidthPx",
+        "logoHeightPx",
+        "logoOffsetX",
+        "logoOffsetY",
+        "logoLockAspect",
+        "showBuiltInStamp",
+        "last_updated",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AssetsDoc": {
+      "title": "AssetsDoc",
+      "description": "Synchronized visual assets (Kop logo, principal signature, school stamp data URLs) stored separately from settings text.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "logoDataUrl": {
+          "type": "string",
+          "maxLength": 450000
+        },
+        "ttdDataUrl": {
+          "type": "string",
+          "maxLength": 450000
+        },
+        "stempelDataUrl": {
+          "type": "string",
+          "maxLength": 450000
+        },
+        "last_updated": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "logoDataUrl",
+        "ttdDataUrl",
+        "stempelDataUrl",
+        "last_updated",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserWorkspace"
+      },
+      "description": "Root workspace document for each verified Google account."
+    },
+    "/users/{userId}/profile/{docId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profile metadata (docId = 'info')."
+    },
+    "/users/{userId}/datasets/{datasetId}": {
+      "schema": {
+        "$ref": "#/entities/DatasetListDoc"
+      },
+      "description": "Synchronized list datasets (siswa, dudi, cqList, programKeahlianList, surat, lampiran, changeLogs)."
+    },
+    "/users/{userId}/settings/{docId}": {
+      "schema": {
+        "$ref": "#/entities/SettingsDoc"
+      },
+      "description": "Synchronized school header & manual logo positioning settings (docId = 'school')."
+    },
+    "/users/{userId}/assets/{docId}": {
+      "schema": {
+        "$ref": "#/entities/AssetsDoc"
+      },
+      "description": "Synchronized school logo, TTD, and stempel image assets (docId = 'media')."
+    }
+  }
+}

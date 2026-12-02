@@ -1,0 +1,206 @@
+/**
+ * Phase 0 Payload-First Security TDD Suite for Firestore Rules
+ * Verifies that all "Dirty Dozen" adversarial payloads return PERMISSION_DENIED.
+ */
+
+export interface DirtyDozenScenario {
+  id: number;
+  name: string;
+  authUid: string | null;
+  emailVerified: boolean;
+  operation: 'get' | 'list' | 'create' | 'update' | 'delete';
+  path: string;
+  payload?: Record<string, unknown>;
+  expected: 'PERMISSION_DENIED';
+}
+
+export const DIRTY_DOZEN_PAYLOADS: DirtyDozenScenario[] = [
+  {
+    id: 1,
+    name: 'Unauthenticated read/write on datasets',
+    authUid: null,
+    emailVerified: false,
+    operation: 'get',
+    path: 'users/alice/datasets/siswa',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 2,
+    name: 'Unverified email write blocked',
+    authUid: 'alice',
+    emailVerified: false,
+    operation: 'create',
+    path: 'users/alice',
+    payload: {
+      ownerId: 'alice',
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 3,
+    name: 'Cross-tenant PII profile read blocked',
+    authUid: 'bob',
+    emailVerified: true,
+    operation: 'get',
+    path: 'users/alice/profile/info',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 4,
+    name: 'Identity spoofing ownerId on create',
+    authUid: 'bob',
+    emailVerified: true,
+    operation: 'create',
+    path: 'users/bob/datasets/siswa',
+    payload: {
+      ownerId: 'alice',
+      datasetKey: 'siswa',
+      items: [],
+      last_updated: 1700000000000,
+      updatedByEmail: 'bob@school.id',
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 5,
+    name: 'Path variable ID poisoning',
+    authUid: 'bob',
+    emailVerified: true,
+    operation: 'create',
+    path: 'users/bob/datasets/bad$id!invalid',
+    payload: {
+      ownerId: 'bob',
+      datasetKey: 'siswa',
+      items: [],
+      last_updated: 1700000000000,
+      updatedByEmail: 'bob@school.id',
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 6,
+    name: 'Shadow / ghost field injection on create',
+    authUid: 'bob',
+    emailVerified: true,
+    operation: 'create',
+    path: 'users/bob/datasets/siswa',
+    payload: {
+      ownerId: 'bob',
+      datasetKey: 'siswa',
+      items: [],
+      last_updated: 1700000000000,
+      updatedByEmail: 'bob@school.id',
+      isAdmin: true,
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 7,
+    name: 'Orphan subcollection write without parent workspace',
+    authUid: 'orphan_user',
+    emailVerified: true,
+    operation: 'create',
+    path: 'users/orphan_user/datasets/siswa',
+    payload: {
+      ownerId: 'orphan_user',
+      datasetKey: 'siswa',
+      items: [],
+      last_updated: 1700000000000,
+      updatedByEmail: 'orphan@school.id',
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 8,
+    name: 'Dataset key mismatch or unauthorized datasetId',
+    authUid: 'bob',
+    emailVerified: true,
+    operation: 'create',
+    path: 'users/bob/datasets/siswa',
+    payload: {
+      ownerId: 'bob',
+      datasetKey: 'surat',
+      items: [],
+      last_updated: 1700000000000,
+      updatedByEmail: 'bob@school.id',
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 9,
+    name: 'Array element type poisoning in items',
+    authUid: 'bob',
+    emailVerified: true,
+    operation: 'create',
+    path: 'users/bob/datasets/siswa',
+    payload: {
+      ownerId: 'bob',
+      datasetKey: 'siswa',
+      items: ['malicious-string-element'],
+      last_updated: 1700000000000,
+      updatedByEmail: 'bob@school.id',
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 10,
+    name: 'Immutable createdAt / ownerId mutation on update',
+    authUid: 'bob',
+    emailVerified: true,
+    operation: 'update',
+    path: 'users/bob/datasets/siswa',
+    payload: {
+      ownerId: 'alice',
+      datasetKey: 'siswa',
+      items: [],
+      last_updated: 1700000001000,
+      updatedByEmail: 'bob@school.id',
+      createdAt: 'SERVER_TIMESTAMP',
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 11,
+    name: 'Forged client timestamp on updatedAt',
+    authUid: 'bob',
+    emailVerified: true,
+    operation: 'update',
+    path: 'users/bob/datasets/siswa',
+    payload: {
+      items: [],
+      last_updated: 1700000002000,
+      updatedByEmail: 'bob@school.id',
+      updatedAt: '2020-01-01T00:00:00Z',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 12,
+    name: 'Oversized string value poisoning on settings/school',
+    authUid: 'bob',
+    emailVerified: true,
+    operation: 'update',
+    path: 'users/bob/settings/school',
+    payload: {
+      namaSekolah: 'X'.repeat(250),
+      last_updated: 1700000003000,
+      updatedAt: 'SERVER_TIMESTAMP',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+];
