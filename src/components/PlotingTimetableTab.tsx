@@ -45,6 +45,7 @@ import {
   normalizeIndoDateKey,
   normalizeText,
   parseIndoDate,
+  PERIODE_PKL_OPTIONS,
   renumberSequential,
 } from '../utils/formatters';
 import {
@@ -1857,14 +1858,25 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
                 <div className="sm:col-span-4">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Estimasi Durasi
+                    Periode PKL
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={modalPeriodePkl}
                     onChange={(e) => setModalPeriodePkl(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
-                  />
+                    className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
+                  >
+                    {!PERIODE_PKL_OPTIONS.includes(
+                      modalPeriodePkl as (typeof PERIODE_PKL_OPTIONS)[number]
+                    ) &&
+                      modalPeriodePkl && (
+                        <option value={modalPeriodePkl}>{modalPeriodePkl}</option>
+                      )}
+                    {PERIODE_PKL_OPTIONS.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div className="sm:col-span-12">

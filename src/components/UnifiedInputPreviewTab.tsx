@@ -41,6 +41,7 @@ import {
   isoDateToIndo,
   normalizeIndoDateKey,
   normalizeText,
+  PERIODE_PKL_OPTIONS,
   resolveArchiveViewForDudi,
 } from '../utils/formatters';
 import {
@@ -81,11 +82,6 @@ interface UnifiedInputPreviewTabProps {
 }
 
 const GELOMBANG_OPTIONS = ['Gel 1', 'Gel 2', 'Gel 3', 'Gel 4'];
-const PERIODE_OPTIONS = [
-  'Periode 3 (tiga) bulan',
-  'Periode 4 (empat) bulan',
-  'Periode 6 (enam) bulan',
-];
 
 function getTodayIso(): string {
   const now = new Date();
@@ -294,8 +290,8 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     setTanggalAwal(plotingPrefill.tanggalAwal || '');
     setTanggalAkhir(plotingPrefill.tanggalAkhir || '');
     setPeriodePkl(
-      plotingPrefill.periodePkl ||
-        estimatePeriodeFromDates(plotingPrefill.tanggalAwal, plotingPrefill.tanggalAkhir) ||
+      estimatePeriodeFromDates(plotingPrefill.tanggalAwal, plotingPrefill.tanggalAkhir) ||
+        plotingPrefill.periodePkl ||
         'Periode 3 (tiga) bulan'
     );
     setSelectedSiswaIds(plotingPrefill.siswaIds || []);
@@ -337,7 +333,12 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         if (src.program_keahlian) setProgramKeahlian(src.program_keahlian);
         if (src.tanggal_awal_pkl) setTanggalAwal(src.tanggal_awal_pkl);
         if (src.tanggal_akhir_pkl) setTanggalAkhir(src.tanggal_akhir_pkl);
-        if (src.periode_pkl) setPeriodePkl(src.periode_pkl);
+        const estimated = estimatePeriodeFromDates(
+          src.tanggal_awal_pkl,
+          src.tanggal_akhir_pkl
+        );
+        if (estimated) setPeriodePkl(estimated);
+        else if (src.periode_pkl) setPeriodePkl(src.periode_pkl);
       }
     }
   }, [jenisSurat, dudiInput, gelPkl, editingSurat, suratList, lampiranList, siswaList]);
@@ -365,7 +366,12 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       if (src.program_keahlian) setProgramKeahlian(src.program_keahlian);
       if (src.tanggal_awal_pkl) setTanggalAwal(src.tanggal_awal_pkl);
       if (src.tanggal_akhir_pkl) setTanggalAkhir(src.tanggal_akhir_pkl);
-      if (src.periode_pkl) setPeriodePkl(src.periode_pkl);
+      const estimated = estimatePeriodeFromDates(
+        src.tanggal_awal_pkl,
+        src.tanggal_akhir_pkl
+      );
+      if (estimated) setPeriodePkl(estimated);
+      else if (src.periode_pkl) setPeriodePkl(src.periode_pkl);
     }
     onNotify(
       `Daftar siswa (${source.matchedSiswaIds.length} peserta) berhasil ditarik ulang dari Surat Permohonan ${dudiInput} (${gelPkl}).`,
@@ -1169,19 +1175,23 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     Periode PKL
                   </label>
-                  <input
-                    list="terpadu-periode-list"
-                    type="text"
+                  <select
                     value={periodePkl}
                     onChange={(e) => setPeriodePkl(e.target.value)}
-                    placeholder="Periode 3 (tiga) bulan"
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
-                  />
-                  <datalist id="terpadu-periode-list">
-                    {PERIODE_OPTIONS.map((p) => (
-                      <option key={p} value={p} />
+                  >
+                    {!PERIODE_PKL_OPTIONS.includes(
+                      periodePkl as (typeof PERIODE_PKL_OPTIONS)[number]
+                    ) &&
+                      periodePkl && (
+                        <option value={periodePkl}>{periodePkl}</option>
+                      )}
+                    {PERIODE_PKL_OPTIONS.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
                     ))}
-                  </datalist>
+                  </select>
                 </div>
 
                 <div className="sm:col-span-6">

@@ -56,15 +56,39 @@ export function normalizeIndoDateKey(dateStr: string): string {
   return `${parsed.getFullYear()}-${parsed.getMonth() + 1}-${parsed.getDate()}`;
 }
 
+export const PERIODE_PKL_OPTIONS = [
+  'Periode 1 (satu) bulan',
+  'Periode 2 (dua) bulan',
+  'Periode 3 (tiga) bulan',
+  'Periode 4 (empat) bulan',
+  'Periode 5 (lima) bulan',
+  'Periode 6 (enam) bulan',
+  'Periode 7 (tujuh) bulan',
+  'Periode 8 (delapan) bulan',
+] as const;
+
 /**
  * Estimate periode PKL text from start and end Indonesian date strings
+ * using inclusive month count across years with adjustment when end day <= start day
+ * (e.g. 4 Jan - 30 Jun -> 6 bulan; 15 Jan - 15 Apr -> 3 bulan).
  */
 export function estimatePeriodeFromDates(startIndo: string, endIndo: string): string {
   const start = parseIndoDate(startIndo);
   const end = parseIndoDate(endIndo);
   if (!start || !end) return '';
-  const diffDays = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
-  const months = Math.max(1, Math.round(diffDays / 30));
+  if (end < start) return '';
+
+  let months =
+    (end.getFullYear() - start.getFullYear()) * 12 +
+    (end.getMonth() - start.getMonth()) +
+    1;
+
+  if (months > 1 && end.getDate() <= start.getDate()) {
+    months -= 1;
+  }
+
+  months = Math.max(1, months);
+
   const terbilang: Record<number, string> = {
     1: 'satu',
     2: 'dua',

@@ -10,6 +10,7 @@ import {
   normalizeIndoDateKey,
   normalizeText,
   parseIndoDate,
+  PERIODE_PKL_OPTIONS,
   renumberSequential,
 } from '../utils/formatters';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -38,11 +39,6 @@ const JURUSAN_OPTIONS = [
   'TKI/KA/APL',
   'Teknik Perminyakan',
   'APHP',
-];
-const PERIODE_OPTIONS = [
-  'Periode 3 (tiga) bulan',
-  'Periode 4 (empat) bulan',
-  'Periode 6 (enam) bulan',
 ];
 
 function createEmptySuratForm(nextNo: number, tempatSurat: string): Omit<SuratRecord, 'id'> {
@@ -547,18 +543,23 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
 
           <div className="md:col-span-3">
             <label className="block text-xs font-medium text-slate-700 mb-1">Periode PKL</label>
-            <input
-              list="periode-options-list"
-              type="text"
+            <select
               value={form.periode_pkl}
               onChange={(e) => setForm((p) => ({ ...p, periode_pkl: e.target.value }))}
               className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
-            />
-            <datalist id="periode-options-list">
-              {PERIODE_OPTIONS.map((p) => (
-                <option key={p} value={p} />
+            >
+              {!PERIODE_PKL_OPTIONS.includes(
+                form.periode_pkl as (typeof PERIODE_PKL_OPTIONS)[number]
+              ) &&
+                form.periode_pkl && (
+                  <option value={form.periode_pkl}>{form.periode_pkl}</option>
+                )}
+              {PERIODE_PKL_OPTIONS.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
               ))}
-            </datalist>
+            </select>
           </div>
         </div>
       </section>
