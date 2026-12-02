@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { DEFAULT_SETTINGS } from '../data/seedData';
 import { firebaseConfig } from '../firebase';
-import { SchoolSettings } from '../types';
+import { LastEditInfo, SchoolSettings } from '../types';
 import { CloudSyncState } from '../utils/cloudSync';
 import { JawaTimurLogoSvg } from './KopLogoSvg';
 
@@ -24,6 +24,7 @@ interface SettingsModalProps {
   cloudUser: User | null;
   cloudSyncState: CloudSyncState;
   lastSyncedAt: number | null;
+  lastEditInfo?: LastEditInfo;
   onSignInGoogle: () => Promise<void>;
   onSignOutGoogle: () => Promise<void>;
   onSyncNow: () => Promise<void>;
@@ -48,6 +49,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   cloudUser,
   cloudSyncState,
   lastSyncedAt,
+  lastEditInfo,
   onSignInGoogle,
   onSignOutGoogle,
   onSyncNow,
@@ -800,7 +802,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 }`}
               >
                 {cloudSyncState === 'synced'
-                  ? 'Tersinkronisasi'
+                  ? 'Real-Time Aktif (onSnapshot)'
                   : cloudSyncState === 'syncing'
                     ? 'Menyinkronkan...'
                     : cloudSyncState === 'error'
@@ -812,7 +814,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="bg-slate-50 border border-slate-200 rounded-md p-3.5 space-y-3">
               {cloudUser ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs">
+                  <div className="text-xs space-y-0.5">
                     <div className="font-semibold text-slate-900">
                       {cloudUser.displayName || 'Akun Google Terhubung'}
                     </div>
@@ -822,6 +824,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         ? ` · Terakhir sinkron: ${new Date(lastSyncedAt).toLocaleTimeString('id-ID')}`
                         : ''}
                     </div>
+                    {lastEditInfo && (
+                      <div className="text-[11px] text-blue-700 font-medium">
+                        Pembaruan terakhir: {lastEditInfo.updatedBy} ·{' '}
+                        {new Date(lastEditInfo.updatedAt).toLocaleString('id-ID', {
+                          day: '2-digit',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })}
+                      </div>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button

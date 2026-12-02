@@ -15,6 +15,7 @@ export function createChangeLogEntry(params: {
   summary: string;
   detail: string;
   source: string;
+  updatedBy?: string;
 }): ChangeLogEntry {
   return {
     id: generateUid('log'),

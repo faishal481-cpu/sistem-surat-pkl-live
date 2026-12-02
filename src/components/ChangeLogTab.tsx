@@ -69,7 +69,8 @@ export const ChangeLogTab: React.FC<ChangeLogTabProps> = ({
         !q ||
         normalizeText(entry.summary).includes(q) ||
         normalizeText(entry.detail).includes(q) ||
-        normalizeText(entry.source).includes(q);
+        normalizeText(entry.source).includes(q) ||
+        normalizeText(entry.updatedBy || '').includes(q);
       return matchQuery;
     });
   }, [logs, filterAction, filterEntity, searchQuery, filterDate]);
@@ -240,6 +241,11 @@ export const ChangeLogTab: React.FC<ChangeLogTabProps> = ({
                         {ENTITY_LABELS[entry.entity]}
                       </div>
                       <div className="text-[11px] text-slate-500">{entry.source}</div>
+                      {entry.updatedBy && (
+                        <div className="text-[10.5px] text-blue-700 font-medium mt-0.5">
+                          Oleh: {entry.updatedBy}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       <div className="font-semibold text-slate-900">{entry.summary}</div>

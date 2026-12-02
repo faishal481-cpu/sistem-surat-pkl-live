@@ -10,6 +10,8 @@ export interface Siswa {
   jk: Gender;
   jurusan: string;
   rombel: string; // Rombel Saat Ini
+  updatedBy?: string;
+  updatedAt?: number;
 }
 
 export interface Dudi {
@@ -19,18 +21,24 @@ export interface Dudi {
   nama_dudi: string; // du_di
   kota_dudi: string; // KOTA DUDI
   cq_jabatan: string;
+  updatedBy?: string;
+  updatedAt?: number;
 }
 
 export interface CqJabatanItem {
   id: string;
   no: number;
   cq_jabatan: string; // jabatan
+  updatedBy?: string;
+  updatedAt?: number;
 }
 
 export interface ProgramKeahlianItem {
   id: string;
   no: number;
   program_keahlian: string;
+  updatedBy?: string;
+  updatedAt?: number;
 }
 
 export interface SuratRecord {
@@ -50,6 +58,8 @@ export interface SuratRecord {
   program_keahlian: string;
   periode_pkl: string;
   jenis_surat?: JenisSurat;
+  updatedBy?: string;
+  updatedAt?: number;
 }
 
 export interface LampiranRecord {
@@ -70,6 +80,8 @@ export interface LampiranRecord {
   periode_pkl: string;
   jenis_surat?: JenisSurat;
   surat_id?: string;
+  updatedBy?: string;
+  updatedAt?: number;
 }
 
 export interface SchoolSettings {
@@ -106,6 +118,7 @@ export interface ChangeLogEntry {
   summary: string;
   detail: string;
   source: string;
+  updatedBy?: string;
 }
 
 export type PlotingStatus =
@@ -135,6 +148,8 @@ export interface PlotingRecord {
   surat_id?: string;
   catatan?: string;
   updated_at?: number;
+  updatedBy?: string;
+  updatedAt?: number;
 }
 
 export interface PlotingDraftPrefill {
@@ -165,6 +180,12 @@ export type SyncSliceKey = DatasetKey | 'settings' | 'assets';
 
 export type LastUpdatedMap = Partial<Record<SyncSliceKey, number>>;
 
+export interface LastEditInfo {
+  updatedBy: string;
+  updatedAt: number;
+  slice?: SyncSliceKey;
+}
+
 export interface AppDatabase {
   siswa: Siswa[];
   dudi: Dudi[];
@@ -176,6 +197,7 @@ export interface AppDatabase {
   changeLogs: ChangeLogEntry[];
   settings: SchoolSettings;
   lastUpdatedMap?: LastUpdatedMap;
+  lastEditInfo?: LastEditInfo;
 }
 
 export type ActiveTab = 'terpadu' | 'ploting' | 'database_arsip' | 'master' | 'cetak';

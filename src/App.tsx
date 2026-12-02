@@ -39,6 +39,7 @@ import {
   CqJabatanItem,
   Dudi,
   LampiranRecord,
+  LastEditInfo,
   LastUpdatedMap,
   PlotingDraftPrefill,
   PlotingRecord,
@@ -55,6 +56,7 @@ import {
   prependChangeLog,
 } from './utils/changeLog';
 import {
+  CloudSyncPatch,
   CloudSyncState,
   pushAllLocalToCloud,
   pushSliceToCloud,
@@ -81,6 +83,19 @@ interface ToastState {
   message: string;
   type: 'success' | 'error' | 'info';
 }
+
+const SYNC_SLICE_LABELS: Record<SyncSliceKey, string> = {
+  siswa: 'Data Siswa',
+  dudi: 'Data DUDI',
+  cqList: 'CQ / Jabatan',
+  programKeahlianList: 'Program Keahlian',
+  surat: 'Data Surat',
+  lampiran: 'Data Lampiran',
+  ploting: 'Ploting & Timetable PKL',
+  changeLogs: 'Log Perubahan',
+  settings: 'Pengaturan Kop/TTD',
+  assets: 'Logo/TTD/Stempel',
+};
 
 const NAV_ITEMS: Array<{
   id: ActiveTab;
@@ -157,6 +172,11 @@ export default function App() {
   const cloudUserRef = useRef<User | null>(null);
   cloudUserRef.current = cloudUser;
   const logoPushTimerRef = useRef<number | null>(null);
+  const lastRemoteToastAtRef = useRef<number>(0);
+
+  const getActiveEditorEmail = useCallback(() => {
+    return cloudUserRef.current?.email || 'Pengguna Lokal';
+  }, []);
 
   const notify = useCallback(
     (message: string, type: 'success' | 'error' | 'info' = 'info') => {
@@ -189,25 +209,59 @@ export default function App() {
   }, [db, isLoaded]);
 
   const applyCloudPatch = useCallback(
-    (patch: Partial<AppDatabase>, timestamps: Partial<Record<SyncSliceKey, number>>) => {
+    (cloudPatch: CloudSyncPatch) => {
       setDb((prev) => {
         const nextMap: LastUpdatedMap = {
           ...(prev.lastUpdatedMap || {}),
-          ...timestamps,
+          ...cloudPatch.timestamps,
         };
+        const nextSettings: SchoolSettings = cloudPatch.settingsPatch
+          ? { ...prev.settings, ...cloudPatch.settingsPatch }
+          : prev.settings;
+
+        let nextEditInfo: LastEditInfo | undefined = prev.lastEditInfo;
+        if (
+          cloudPatch.lastEditInfo &&
+          (!nextEditInfo || cloudPatch.lastEditInfo.updatedAt >= nextEditInfo.updatedAt)
+        ) {
+          nextEditInfo = cloudPatch.lastEditInfo;
+        }
+
         const merged: AppDatabase = {
           ...prev,
-          ...patch,
+          ...(cloudPatch.datasets || {}),
+          settings: nextSettings,
           lastUpdatedMap: nextMap,
+          lastEditInfo: nextEditInfo,
         };
         dbRef.current = merged;
         return merged;
       });
+
+      if (cloudPatch.isRemote && cloudPatch.updatedSlices && cloudPatch.updatedSlices.length > 0) {
+        const now = Date.now();
+        setCloudSyncState('synced');
+        setLastSyncedAt(now);
+        if (now - lastRemoteToastAtRef.current > 1500) {
+          lastRemoteToastAtRef.current = now;
+          const meaningfulSlices = cloudPatch.updatedSlices.filter((s) => s !== 'changeLogs');
+          const displaySlices = meaningfulSlices.length > 0 ? meaningfulSlices : cloudPatch.updatedSlices;
+          const labels = displaySlices
+            .slice(0, 2)
+            .map((s) => SYNC_SLICE_LABELS[s] || s)
+            .join(', ');
+          const extra = displaySlices.length > 2 ? ` (+${displaySlices.length - 2} lainnya)` : '';
+          const editorLabel = cloudPatch.lastEditInfo?.updatedBy
+            ? ` oleh ${cloudPatch.lastEditInfo.updatedBy}`
+            : '';
+          notify(`Pembaruan real-time: ${labels}${extra}${editorLabel}.`, 'info');
+        }
+      }
     },
-    []
+    [notify]
   );
 
-  // Firebase Auth & Real-time Firestore Listener
+  // Firebase Auth & Real-time Firestore Listener (onSnapshot)
   useEffect(() => {
     if (!isLoaded) return;
     let unsubSnapshot: (() => void) | null = null;
@@ -240,7 +294,23 @@ export default function App() {
           user,
           getLocalDb: () => dbRef.current,
           onApplyCloudPatch: applyCloudPatch,
-          onSyncActivity: (ts) => setLastSyncedAt(ts),
+          onSyncActivity: ({ timestamp, editInfo }) => {
+            setCloudSyncState('synced');
+            setLastSyncedAt(timestamp);
+            if (editInfo) {
+              setDb((prev) => {
+                if (prev.lastEditInfo && prev.lastEditInfo.updatedAt > editInfo.updatedAt) {
+                  return prev;
+                }
+                const nextDb = { ...prev, lastEditInfo: editInfo };
+                dbRef.current = nextDb;
+                return nextDb;
+              });
+            }
+          },
+          onSyncError: () => {
+            setCloudSyncState('error');
+          },
         });
         setCloudSyncState('synced');
         setLastSyncedAt(Date.now());
@@ -288,6 +358,7 @@ export default function App() {
   const mutateDb = useCallback(
     (slices: SyncSliceKey[], updater: (prev: AppDatabase) => AppDatabase, debounceLogo = false) => {
       const ts = Date.now();
+      const editor = getActiveEditorEmail();
       setDb((prev) => {
         const updated = updater(prev);
         const nextMap: LastUpdatedMap = { ...(updated.lastUpdatedMap || prev.lastUpdatedMap || {}) };
@@ -297,6 +368,11 @@ export default function App() {
         const nextDb: AppDatabase = {
           ...updated,
           lastUpdatedMap: nextMap,
+          lastEditInfo: {
+            updatedBy: editor,
+            updatedAt: ts,
+            slice: slices[0],
+          },
         };
         dbRef.current = nextDb;
 
@@ -311,7 +387,7 @@ export default function App() {
         return nextDb;
       });
     },
-    [syncSlicesInBackground]
+    [getActiveEditorEmail, syncSlicesInBackground]
   );
 
   const handleSignInGoogle = async () => {
@@ -375,24 +451,33 @@ export default function App() {
 
   // Unified Batch Save (adds SuratRecord + selected LampiranRecord items + syncs to Ploting PKL)
   const handleSaveBatch = (suratRecord: SuratRecord, lampiranRecords: LampiranRecord[]) => {
+    const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+    const stampedSurat: SuratRecord = { ...suratRecord, updatedBy: editor, updatedAt: nowTs };
+    const stampedLampiran: LampiranRecord[] = lampiranRecords.map((l) => ({
+      ...l,
+      updatedBy: editor,
+      updatedAt: nowTs,
+    }));
     mutateDb(['surat', 'lampiran', 'ploting', 'changeLogs'], (prev) => {
-      const nextSurat = renumberSequential([...prev.surat, suratRecord]);
-      const nextLampiran = renumberSequential([...prev.lampiran, ...lampiranRecords]);
+      const nextSurat = renumberSequential([...prev.surat, stampedSurat]);
+      const nextLampiran = renumberSequential([...prev.lampiran, ...stampedLampiran]);
       const nextPloting = syncPlotingFromSuratBatch({
         currentPloting: prev.ploting,
-        suratRecord,
-        lampiranRecords,
+        suratRecord: stampedSurat,
+        lampiranRecords: stampedLampiran,
         siswaList: prev.siswa,
         dudiList: prev.dudi,
-      });
-      const studentNames = lampiranRecords.map((l) => l.nama_siswa).slice(0, 4).join(', ');
-      const extraCount = lampiranRecords.length > 4 ? ` (+${lampiranRecords.length - 4} lainnya)` : '';
+      }).map((p) => (p.surat_id === stampedSurat.id ? { ...p, updatedBy: editor, updatedAt: nowTs } : p));
+      const studentNames = stampedLampiran.map((l) => l.nama_siswa).slice(0, 4).join(', ');
+      const extraCount = stampedLampiran.length > 4 ? ` (+${stampedLampiran.length - 4} lainnya)` : '';
       const entry = createChangeLogEntry({
         entity: 'batch',
         action: 'CREATE',
         source: 'Input Terpadu',
-        summary: `Membuat Surat #${nextSurat.length} & ${lampiranRecords.length} peserta untuk ${suratRecord.dudi} (${suratRecord.gel_pkl})`,
-        detail: `Nomor: ${suratRecord.nomor_surat_pengantar || suratRecord.nomor_surat_permohonan} · Jadwal: ${suratRecord.tanggal_awal_pkl} s/d ${suratRecord.tanggal_akhir_pkl} · Siswa: ${studentNames}${extraCount}`,
+        updatedBy: editor,
+        summary: `Membuat Surat #${nextSurat.length} & ${stampedLampiran.length} peserta untuk ${stampedSurat.dudi} (${stampedSurat.gel_pkl})`,
+        detail: `Nomor: ${stampedSurat.nomor_surat_pengantar || stampedSurat.nomor_surat_permohonan} · Jadwal: ${stampedSurat.tanggal_awal_pkl} s/d ${stampedSurat.tanggal_akhir_pkl} · Siswa: ${studentNames}${extraCount}`,
       });
       return {
         ...prev,
@@ -410,6 +495,14 @@ export default function App() {
     updatedSurat: SuratRecord,
     newLampiranRecords: LampiranRecord[]
   ) => {
+    const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+    const stampedSurat: SuratRecord = { ...updatedSurat, updatedBy: editor, updatedAt: nowTs };
+    const stampedLampiran: LampiranRecord[] = newLampiranRecords.map((l) => ({
+      ...l,
+      updatedBy: editor,
+      updatedAt: nowTs,
+    }));
     mutateDb(['surat', 'lampiran', 'ploting', 'changeLogs'], (prev) => {
       const linkedRows = getLampiranForSuratRow(oldSurat, prev.lampiran);
       const linkedIds = new Set(linkedRows.map((l) => l.id));
@@ -417,28 +510,29 @@ export default function App() {
       const remainingLampiran = prev.lampiran.filter((l) => !linkedIds.has(l.id));
       const nextPloting = syncPlotingFromSuratBatch({
         currentPloting: prev.ploting,
-        suratRecord: updatedSurat,
-        lampiranRecords: newLampiranRecords,
+        suratRecord: stampedSurat,
+        lampiranRecords: stampedLampiran,
         siswaList: prev.siswa,
         dudiList: prev.dudi,
         oldSurat,
-      });
+      }).map((p) => (p.surat_id === stampedSurat.id ? { ...p, updatedBy: editor, updatedAt: nowTs } : p));
 
-      const diffText = describeSuratDiff(oldSurat, updatedSurat);
+      const diffText = describeSuratDiff(oldSurat, stampedSurat);
       const entry = createChangeLogEntry({
         entity: 'batch',
         action: 'UPDATE',
         source: 'Input Terpadu (Edit)',
-        summary: `Memperbarui Surat #${updatedSurat.no} & Lampiran untuk ${updatedSurat.dudi} (${updatedSurat.gel_pkl})`,
-        detail: `${diffText} · Peserta Lampiran: ${removedCount} → ${newLampiranRecords.length} siswa`,
+        updatedBy: editor,
+        summary: `Memperbarui Surat #${stampedSurat.no} & Lampiran untuk ${stampedSurat.dudi} (${stampedSurat.gel_pkl})`,
+        detail: `${diffText} · Peserta Lampiran: ${removedCount} → ${stampedLampiran.length} siswa`,
       });
 
       return {
         ...prev,
         surat: renumberSequential(
-          prev.surat.map((s) => (s.id === updatedSurat.id ? updatedSurat : s))
+          prev.surat.map((s) => (s.id === stampedSurat.id ? stampedSurat : s))
         ),
-        lampiran: renumberSequential([...remainingLampiran, ...newLampiranRecords]),
+        lampiran: renumberSequential([...remainingLampiran, ...stampedLampiran]),
         ploting: nextPloting,
         changeLogs: prependChangeLog(prev.changeLogs, entry),
       };
@@ -448,14 +542,18 @@ export default function App() {
 
   // Database Surat handlers
   const handleAddSurat = (record: SuratRecord) => {
+    const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+    const stamped: SuratRecord = { ...record, updatedBy: editor, updatedAt: nowTs };
     mutateDb(['surat', 'changeLogs'], (prev) => {
-      const nextSurat = renumberSequential([...prev.surat, record]);
+      const nextSurat = renumberSequential([...prev.surat, stamped]);
       const entry = createChangeLogEntry({
         entity: 'surat',
         action: 'CREATE',
         source: 'Database Surat',
-        summary: `Menambahkan Surat #${nextSurat.length} — ${record.dudi} (${record.gel_pkl})`,
-        detail: `No. Pengantar: ${record.nomor_surat_pengantar || '-'} · Program: ${record.program_keahlian || '-'} · Jadwal: ${record.tanggal_awal_pkl || '-'} s/d ${record.tanggal_akhir_pkl || '-'}`,
+        updatedBy: editor,
+        summary: `Menambahkan Surat #${nextSurat.length} — ${stamped.dudi} (${stamped.gel_pkl})`,
+        detail: `No. Pengantar: ${stamped.nomor_surat_pengantar || '-'} · Program: ${stamped.program_keahlian || '-'} · Jadwal: ${stamped.tanggal_awal_pkl || '-'} s/d ${stamped.tanggal_akhir_pkl || '-'}`,
       });
       return {
         ...prev,
@@ -466,27 +564,32 @@ export default function App() {
   };
 
   const handleUpdateSurat = (record: SuratRecord) => {
+    const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+    const stamped: SuratRecord = { ...record, updatedBy: editor, updatedAt: nowTs };
     mutateDb(['surat', 'changeLogs'], (prev) => {
-      const prevRecord = prev.surat.find((s) => s.id === record.id);
+      const prevRecord = prev.surat.find((s) => s.id === stamped.id);
       const diffText = prevRecord
-        ? describeSuratDiff(prevRecord, record)
-        : `Memperbarui data surat ${record.dudi}`;
+        ? describeSuratDiff(prevRecord, stamped)
+        : `Memperbarui data surat ${stamped.dudi}`;
       const entry = createChangeLogEntry({
         entity: 'surat',
         action: 'UPDATE',
         source: 'Database Surat',
-        summary: `Mengedit Surat #${record.no} — ${record.dudi} (${record.gel_pkl})`,
+        updatedBy: editor,
+        summary: `Mengedit Surat #${stamped.no} — ${stamped.dudi} (${stamped.gel_pkl})`,
         detail: diffText,
       });
       return {
         ...prev,
-        surat: prev.surat.map((s) => (s.id === record.id ? record : s)),
+        surat: prev.surat.map((s) => (s.id === stamped.id ? stamped : s)),
         changeLogs: prependChangeLog(prev.changeLogs, entry),
       };
     });
   };
 
   const handleSaveAllSurat = (nextList: SuratRecord[]) => {
+    const editor = getActiveEditorEmail();
     mutateDb(['surat', 'changeLogs'], (prev) => {
       const nextIds = new Set(nextList.map((s) => s.id));
       const deletedRows = prev.surat.filter((s) => !nextIds.has(s.id));
@@ -501,6 +604,7 @@ export default function App() {
           entity: 'surat',
           action: 'DELETE',
           source: 'Database Surat',
+          updatedBy: editor,
           summary:
             nextList.length === 0
               ? `Menghapus seluruh ${deletedRows.length} data dari Database Surat`
@@ -521,14 +625,18 @@ export default function App() {
 
   // Database Lampiran handlers
   const handleAddLampiran = (record: LampiranRecord) => {
+    const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+    const stamped: LampiranRecord = { ...record, updatedBy: editor, updatedAt: nowTs };
     mutateDb(['lampiran', 'changeLogs'], (prev) => {
-      const nextLampiran = renumberSequential([...prev.lampiran, record]);
+      const nextLampiran = renumberSequential([...prev.lampiran, stamped]);
       const entry = createChangeLogEntry({
         entity: 'lampiran',
         action: 'CREATE',
         source: 'Database Lampiran',
-        summary: `Menambahkan peserta ${record.nama_siswa} ke ${record.dudi} (${record.gel_pkl})`,
-        detail: `NIPD: ${record.nipd || '-'} · Kelas: ${record.rombel || '-'} · Jadwal: ${record.tanggal_awal_pkl || '-'} s/d ${record.tanggal_akhir_pkl || '-'}`,
+        updatedBy: editor,
+        summary: `Menambahkan peserta ${stamped.nama_siswa} ke ${stamped.dudi} (${stamped.gel_pkl})`,
+        detail: `NIPD: ${stamped.nipd || '-'} · Kelas: ${stamped.rombel || '-'} · Jadwal: ${stamped.tanggal_awal_pkl || '-'} s/d ${stamped.tanggal_akhir_pkl || '-'}`,
       });
       return {
         ...prev,
@@ -539,27 +647,32 @@ export default function App() {
   };
 
   const handleUpdateLampiran = (record: LampiranRecord) => {
+    const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+    const stamped: LampiranRecord = { ...record, updatedBy: editor, updatedAt: nowTs };
     mutateDb(['lampiran', 'changeLogs'], (prev) => {
-      const prevRecord = prev.lampiran.find((l) => l.id === record.id);
+      const prevRecord = prev.lampiran.find((l) => l.id === stamped.id);
       const diffText = prevRecord
-        ? describeLampiranDiff(prevRecord, record)
-        : `Memperbarui peserta ${record.nama_siswa}`;
+        ? describeLampiranDiff(prevRecord, stamped)
+        : `Memperbarui peserta ${stamped.nama_siswa}`;
       const entry = createChangeLogEntry({
         entity: 'lampiran',
         action: 'UPDATE',
         source: 'Database Lampiran',
-        summary: `Mengedit peserta #${record.no} ${record.nama_siswa} — ${record.dudi}`,
+        updatedBy: editor,
+        summary: `Mengedit peserta #${stamped.no} ${stamped.nama_siswa} — ${stamped.dudi}`,
         detail: diffText,
       });
       return {
         ...prev,
-        lampiran: prev.lampiran.map((l) => (l.id === record.id ? record : l)),
+        lampiran: prev.lampiran.map((l) => (l.id === stamped.id ? stamped : l)),
         changeLogs: prependChangeLog(prev.changeLogs, entry),
       };
     });
   };
 
   const handleSaveAllLampiran = (nextList: LampiranRecord[]) => {
+    const editor = getActiveEditorEmail();
     mutateDb(['lampiran', 'changeLogs'], (prev) => {
       const nextIds = new Set(nextList.map((l) => l.id));
       const deletedRows = prev.lampiran.filter((l) => !nextIds.has(l.id));
@@ -574,6 +687,7 @@ export default function App() {
           entity: 'lampiran',
           action: 'DELETE',
           source: 'Database Lampiran',
+          updatedBy: editor,
           summary:
             nextList.length === 0
               ? `Menghapus seluruh ${deletedRows.length} peserta dari Database Lampiran`
@@ -598,25 +712,50 @@ export default function App() {
 
   // Master Database handlers
   const handleSaveSiswaList = (list: Siswa[]) => {
-    mutateDb(['siswa'], (prev) => ({ ...prev, siswa: list }));
+    const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+    mutateDb(['siswa'], (prev) => ({
+      ...prev,
+      siswa: list.map((s) => ({ ...s, updatedBy: s.updatedBy || editor, updatedAt: s.updatedAt || nowTs })),
+    }));
   };
 
   const handleSaveDudiList = (list: Dudi[]) => {
-    mutateDb(['dudi'], (prev) => ({ ...prev, dudi: list }));
+    const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+    mutateDb(['dudi'], (prev) => ({
+      ...prev,
+      dudi: list.map((d) => ({ ...d, updatedBy: d.updatedBy || editor, updatedAt: d.updatedAt || nowTs })),
+    }));
   };
 
   const handleSaveCqList = (list: CqJabatanItem[]) => {
-    mutateDb(['cqList'], (prev) => ({ ...prev, cqList: list }));
+    const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+    mutateDb(['cqList'], (prev) => ({
+      ...prev,
+      cqList: list.map((c) => ({ ...c, updatedBy: c.updatedBy || editor, updatedAt: c.updatedAt || nowTs })),
+    }));
   };
 
   const handleSaveProgramKeahlianList = (list: ProgramKeahlianItem[]) => {
-    mutateDb(['programKeahlianList'], (prev) => ({ ...prev, programKeahlianList: list }));
+    const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+    mutateDb(['programKeahlianList'], (prev) => ({
+      ...prev,
+      programKeahlianList: list.map((p) => ({
+        ...p,
+        updatedBy: p.updatedBy || editor,
+        updatedAt: p.updatedAt || nowTs,
+      })),
+    }));
   };
 
   const handleImportExcelResult = (
     result: ImportedExcelResult,
     mode: 'replace' | 'merge'
   ) => {
+    const editor = getActiveEditorEmail();
     const touchedSlices: SyncSliceKey[] = [];
     if (result.siswa.length > 0) touchedSlices.push('siswa');
     if (result.dudi.length > 0) touchedSlices.push('dudi');
@@ -635,6 +774,7 @@ export default function App() {
             entity: 'batch',
             action: 'IMPORT',
             source: 'Master & Import Excel',
+            updatedBy: editor,
             summary: `Import Excel (${mode === 'replace' ? 'Ganti Data' : 'Gabung Data'}): ${result.surat.length} surat, ${result.lampiran.length} lampiran`,
             detail: `Data surat masuk: ${result.surat.length} baris · Data lampiran masuk: ${result.lampiran.length} baris`,
           })
@@ -751,6 +891,13 @@ export default function App() {
     logDetail?: string,
     action: 'CREATE' | 'UPDATE' | 'DELETE' | 'IMPORT' = 'UPDATE'
   ) => {
+    const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+    const stampedList = nextList.map((p) => ({
+      ...p,
+      updatedBy: p.updatedBy || editor,
+      updatedAt: p.updatedAt || nowTs,
+    }));
     const slices: SyncSliceKey[] = logSummary ? ['ploting', 'changeLogs'] : ['ploting'];
     mutateDb(slices, (prev) => {
       let nextLogs = prev.changeLogs;
@@ -759,14 +906,15 @@ export default function App() {
           entity: 'ploting',
           action,
           source: 'Ploting & Timetable PKL',
+          updatedBy: editor,
           summary: logSummary,
-          detail: logDetail || `${nextList.length} jadwal ploting tersimpan`,
+          detail: logDetail || `${stampedList.length} jadwal ploting tersimpan`,
         });
         nextLogs = prependChangeLog(prev.changeLogs, entry);
       }
       return {
         ...prev,
-        ploting: renumberSequential(nextList),
+        ploting: renumberSequential(stampedList),
         changeLogs: nextLogs,
       };
     });
@@ -1089,15 +1237,32 @@ export default function App() {
                 <span aria-hidden="true">·</span>
                 <span>Tahun PKL {db.settings.tahunPkl}</span>
                 <span aria-hidden="true">·</span>
-                <span>
+                <span className="inline-flex items-center gap-1.5 truncate">
+                  {cloudUser && cloudSyncState === 'synced' && (
+                    <span
+                      className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse"
+                      aria-hidden="true"
+                    />
+                  )}
                   {cloudUser
                     ? cloudSyncState === 'syncing'
                       ? 'Menyinkronkan Cloud...'
                       : cloudSyncState === 'error'
                         ? 'Gangguan Sync (Lokal Aktif)'
-                        : `Cloud Aktif (${cloudUser.email})`
+                        : `Live Sync Aktif (${cloudUser.email})`
                     : 'Penyimpanan Lokal Otomatis'}
                 </span>
+                {db.lastEditInfo && (
+                  <>
+                    <span className="hidden xl:inline" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="hidden xl:inline text-slate-500 truncate">
+                      Edit terakhir: {db.lastEditInfo.updatedBy} (
+                      {new Date(db.lastEditInfo.updatedAt).toLocaleTimeString('id-ID')})
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -1333,6 +1498,7 @@ export default function App() {
         cloudUser={cloudUser}
         cloudSyncState={cloudSyncState}
         lastSyncedAt={lastSyncedAt}
+        lastEditInfo={db.lastEditInfo}
         onSignInGoogle={handleSignInGoogle}
         onSignOutGoogle={handleSignOutGoogle}
         onSyncNow={handleSyncNow}

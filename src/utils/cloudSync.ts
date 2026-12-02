@@ -2,6 +2,7 @@ import { signInWithPopup, signOut, User } from 'firebase/auth';
 import {
   collection,
   doc,
+  DocumentData,
   getDoc,
   getDocs,
   onSnapshot,
@@ -9,8 +10,21 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
-import { AppDatabase, DatasetKey, SchoolSettings, SyncSliceKey } from '../types';
+import {
+  auth,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  OperationType,
+  reportFirestoreError,
+} from '../firebase';
+import {
+  AppDatabase,
+  DatasetKey,
+  LastEditInfo,
+  SchoolSettings,
+  SyncSliceKey,
+} from '../types';
 
 export const DATASET_KEYS: DatasetKey[] = [
   'siswa',
@@ -26,6 +40,52 @@ export const DATASET_KEYS: DatasetKey[] = [
 export const ALL_SYNC_SLICES: SyncSliceKey[] = [...DATASET_KEYS, 'settings', 'assets'];
 
 export type CloudSyncState = 'offline' | 'syncing' | 'synced' | 'error';
+
+export interface CloudSyncPatch {
+  datasets?: Partial<Pick<AppDatabase, DatasetKey>>;
+  settingsPatch?: Partial<SchoolSettings>;
+  timestamps: Partial<Record<SyncSliceKey, number>>;
+  lastEditInfo?: LastEditInfo;
+  isRemote?: boolean;
+  updatedSlices?: SyncSliceKey[];
+}
+
+// Per-user, per-slice synchronization guards to prevent out-of-order writes and clock-skew drops
+const slicePushQueues = new Map<string, Promise<void>>();
+const inFlightPushCountMap = new Map<string, number>();
+const lastPushedClientTsMap = new Map<string, number>();
+const lastServerUpdatedAtMap = new Map<string, number>();
+
+function sliceKey(uid: string, slice: SyncSliceKey): string {
+  return `${uid}::${slice}`;
+}
+
+function getInFlightCount(uid: string, slice: SyncSliceKey): number {
+  return inFlightPushCountMap.get(sliceKey(uid, slice)) || 0;
+}
+
+function getTimestampMillis(val: unknown): number {
+  if (!val) return 0;
+  if (typeof val === 'number' && !isNaN(val)) return val;
+  if (
+    typeof val === 'object' &&
+    val !== null &&
+    'toMillis' in val &&
+    typeof (val as { toMillis: () => number }).toMillis === 'function'
+  ) {
+    try {
+      return (val as { toMillis: () => number }).toMillis() || 0;
+    } catch {
+      return 0;
+    }
+  }
+  return 0;
+}
+
+function isPermissionDeniedError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  return msg.includes('Missing or insufficient permissions') || msg.includes('permission-denied');
+}
 
 function stripUndefinedDeep<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -83,6 +143,28 @@ async function compressDataUrlIfNeeded(dataUrl: string, maxChars = 420000): Prom
     img.onerror = () => resolve(dataUrl.slice(0, maxChars));
     img.src = dataUrl;
   });
+}
+
+function extractSettingsPatch(data: DocumentData): Partial<SchoolSettings> {
+  const patch: Partial<SchoolSettings> = {};
+  if (data.provinsi !== undefined) patch.provinsi = String(data.provinsi);
+  if (data.dinas !== undefined) patch.dinas = String(data.dinas);
+  if (data.namaSekolah !== undefined) patch.namaSekolah = String(data.namaSekolah);
+  if (data.alamat !== undefined) patch.alamat = String(data.alamat);
+  if (data.kontak !== undefined) patch.kontak = String(data.kontak);
+  if (data.tempatSurat !== undefined) patch.tempatSurat = String(data.tempatSurat);
+  if (data.tahunPkl !== undefined) patch.tahunPkl = String(data.tahunPkl);
+  if (data.lampiranText !== undefined) patch.lampiranText = String(data.lampiranText);
+  if (data.kepalaSekolah !== undefined) patch.kepalaSekolah = String(data.kepalaSekolah);
+  if (data.pangkat !== undefined) patch.pangkat = String(data.pangkat);
+  if (data.nip !== undefined) patch.nip = String(data.nip);
+  if (data.logoWidthPx !== undefined) patch.logoWidthPx = Number(data.logoWidthPx);
+  if (data.logoHeightPx !== undefined) patch.logoHeightPx = Number(data.logoHeightPx);
+  if (data.logoOffsetX !== undefined) patch.logoOffsetX = Number(data.logoOffsetX);
+  if (data.logoOffsetY !== undefined) patch.logoOffsetY = Number(data.logoOffsetY);
+  if (data.logoLockAspect !== undefined) patch.logoLockAspect = Boolean(data.logoLockAspect);
+  if (data.showBuiltInStamp !== undefined) patch.showBuiltInStamp = Boolean(data.showBuiltInStamp);
+  return patch;
 }
 
 export async function signInWithGoogle(): Promise<User> {
@@ -144,7 +226,7 @@ export async function ensureUserWorkspace(user: User): Promise<void> {
   }
 }
 
-export async function pushSliceToCloud(params: {
+async function executePushSlice(params: {
   user: User;
   slice: SyncSliceKey;
   dbState: AppDatabase;
@@ -265,11 +347,7 @@ export async function pushSliceToCloud(params: {
       });
     }
   } catch (error) {
-    const errMsg = error instanceof Error ? error.message : String(error);
-    if (
-      datasetKey === 'ploting' &&
-      (errMsg.includes('Missing or insufficient permissions') || errMsg.includes('permission-denied'))
-    ) {
+    if (datasetKey === 'ploting' && isPermissionDeniedError(error)) {
       console.warn(
         'Dataset "ploting" belum diizinkan oleh firestore.rules live project. Data ploting tetap tersimpan secara lokal & tersinkronisasi via Surat/Lampiran.'
       );
@@ -277,6 +355,33 @@ export async function pushSliceToCloud(params: {
     }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
+}
+
+export function pushSliceToCloud(params: {
+  user: User;
+  slice: SyncSliceKey;
+  dbState: AppDatabase;
+  timestamp: number;
+}): Promise<void> {
+  const { user, slice, timestamp } = params;
+  const key = sliceKey(user.uid, slice);
+
+  lastPushedClientTsMap.set(key, timestamp);
+  inFlightPushCountMap.set(key, (inFlightPushCountMap.get(key) || 0) + 1);
+
+  const prevPromise = slicePushQueues.get(key) || Promise.resolve();
+  const nextPromise = prevPromise
+    .catch(() => {
+      // Continue queue even if a previous write failed
+    })
+    .then(() => executePushSlice(params))
+    .finally(() => {
+      const remaining = Math.max(0, (inFlightPushCountMap.get(key) || 1) - 1);
+      inFlightPushCountMap.set(key, remaining);
+    });
+
+  slicePushQueues.set(key, nextPromise);
+  return nextPromise;
 }
 
 export async function pushAllLocalToCloud(params: {
@@ -321,7 +426,7 @@ export async function pushAllLocalToCloud(params: {
 export async function reconcileCloudOnConnect(params: {
   user: User;
   getLocalDb: () => AppDatabase;
-  onApplyCloudPatch: (patch: Partial<AppDatabase>, timestamps: Partial<Record<SyncSliceKey, number>>) => void;
+  onApplyCloudPatch: (patch: CloudSyncPatch) => void;
 }): Promise<void> {
   const { user, getLocalDb, onApplyCloudPatch } = params;
   const uid = user.uid;
@@ -332,14 +437,32 @@ export async function reconcileCloudOnConnect(params: {
   const settingsPath = `users/${uid}/settings/school`;
   const assetsPath = `users/${uid}/assets/media`;
 
-  let datasetDocsMap = new Map<string, Record<string, unknown>>();
+  const datasetDocsMap = new Map<string, Record<string, unknown>>();
   try {
     const snap = await getDocs(collection(db, 'users', uid, 'datasets'));
     snap.forEach((d) => {
       datasetDocsMap.set(d.id, d.data() as Record<string, unknown>);
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, datasetsPath);
+    if (isPermissionDeniedError(error)) {
+      // Fallback per-document read if collection list is restricted (e.g. partial rule rollout on live project)
+      await Promise.all(
+        DATASET_KEYS.map(async (key) => {
+          try {
+            const docSnap = await getDoc(doc(db, 'users', uid, 'datasets', key));
+            if (docSnap.exists()) {
+              datasetDocsMap.set(key, docSnap.data() as Record<string, unknown>);
+            }
+          } catch (docErr) {
+            if (!(key === 'ploting' && isPermissionDeniedError(docErr))) {
+              handleFirestoreError(docErr, OperationType.GET, `${datasetsPath}/${key}`);
+            }
+          }
+        })
+      );
+    } else {
+      handleFirestoreError(error, OperationType.LIST, datasetsPath);
+    }
   }
 
   let settingsCloud: Record<string, unknown> | null = null;
@@ -359,18 +482,45 @@ export async function reconcileCloudOnConnect(params: {
   }
 
   const localDb = getLocalDb();
-  const patch: Partial<AppDatabase> = {};
+  const datasetsPatch: Partial<Pick<AppDatabase, DatasetKey>> = {};
+  let settingsPatch: Partial<SchoolSettings> | undefined;
   const nextTimestamps: Partial<Record<SyncSliceKey, number>> = {};
+  const updatedSlices: SyncSliceKey[] = [];
   const toUpload: Array<{ slice: SyncSliceKey; ts: number }> = [];
+  let latestCloudEdit: LastEditInfo | undefined;
+
+  const trackLatestEdit = (
+    slice: SyncSliceKey,
+    docData: Record<string, unknown> | null | undefined,
+    fallbackEmail: string
+  ) => {
+    if (!docData) return;
+    const clientTs = Number(docData.last_updated || 0);
+    const serverMs = getTimestampMillis(docData.updatedAt);
+    const effectiveTs = Math.max(clientTs, serverMs);
+    if (serverMs > 0) {
+      const k = sliceKey(uid, slice);
+      lastServerUpdatedAtMap.set(k, Math.max(lastServerUpdatedAtMap.get(k) || 0, serverMs));
+    }
+    if (effectiveTs > 0 && (!latestCloudEdit || effectiveTs >= latestCloudEdit.updatedAt)) {
+      latestCloudEdit = {
+        updatedBy: String(docData.updatedByEmail || fallbackEmail || 'Admin PKL'),
+        updatedAt: effectiveTs,
+        slice,
+      };
+    }
+  };
 
   for (const key of DATASET_KEYS) {
     const localTs = Number(localDb.lastUpdatedMap?.[key] || 0);
     const cloudDoc = datasetDocsMap.get(key);
     const cloudTs = Number(cloudDoc?.last_updated || 0);
+    trackLatestEdit(key, cloudDoc, user.email || '');
 
     if (cloudDoc && cloudTs > localTs && Array.isArray(cloudDoc.items)) {
-      (patch as Record<string, unknown>)[key] = cloudDoc.items;
+      (datasetsPatch as Record<DatasetKey, unknown[]>)[key] = cloudDoc.items;
       nextTimestamps[key] = cloudTs;
+      updatedSlices.push(key);
     } else if (!cloudDoc || localTs > cloudTs) {
       const uploadTs = localTs > 0 ? localTs : Date.now();
       nextTimestamps[key] = uploadTs;
@@ -381,32 +531,15 @@ export async function reconcileCloudOnConnect(params: {
   // Settings slice
   const localSettingsTs = Number(localDb.lastUpdatedMap?.settings || 0);
   const cloudSettingsTs = Number(settingsCloud?.last_updated || 0);
-  let mergedSettings: SchoolSettings = { ...localDb.settings };
-  let settingsChangedFromCloud = false;
+  trackLatestEdit('settings', settingsCloud, user.email || '');
 
   if (settingsCloud && cloudSettingsTs > localSettingsTs) {
-    mergedSettings = {
-      ...mergedSettings,
-      provinsi: String(settingsCloud.provinsi ?? mergedSettings.provinsi),
-      dinas: String(settingsCloud.dinas ?? mergedSettings.dinas),
-      namaSekolah: String(settingsCloud.namaSekolah ?? mergedSettings.namaSekolah),
-      alamat: String(settingsCloud.alamat ?? mergedSettings.alamat),
-      kontak: String(settingsCloud.kontak ?? mergedSettings.kontak),
-      tempatSurat: String(settingsCloud.tempatSurat ?? mergedSettings.tempatSurat),
-      tahunPkl: String(settingsCloud.tahunPkl ?? mergedSettings.tahunPkl),
-      lampiranText: String(settingsCloud.lampiranText ?? mergedSettings.lampiranText),
-      kepalaSekolah: String(settingsCloud.kepalaSekolah ?? mergedSettings.kepalaSekolah),
-      pangkat: String(settingsCloud.pangkat ?? mergedSettings.pangkat),
-      nip: String(settingsCloud.nip ?? mergedSettings.nip),
-      logoWidthPx: Number(settingsCloud.logoWidthPx ?? mergedSettings.logoWidthPx),
-      logoHeightPx: Number(settingsCloud.logoHeightPx ?? mergedSettings.logoHeightPx),
-      logoOffsetX: Number(settingsCloud.logoOffsetX ?? mergedSettings.logoOffsetX),
-      logoOffsetY: Number(settingsCloud.logoOffsetY ?? mergedSettings.logoOffsetY),
-      logoLockAspect: Boolean(settingsCloud.logoLockAspect ?? mergedSettings.logoLockAspect),
-      showBuiltInStamp: Boolean(settingsCloud.showBuiltInStamp ?? mergedSettings.showBuiltInStamp),
+    settingsPatch = {
+      ...(settingsPatch || {}),
+      ...extractSettingsPatch(settingsCloud),
     };
     nextTimestamps.settings = cloudSettingsTs;
-    settingsChangedFromCloud = true;
+    updatedSlices.push('settings');
   } else if (!settingsCloud || localSettingsTs > cloudSettingsTs) {
     const uploadTs = localSettingsTs > 0 ? localSettingsTs : Date.now();
     nextTimestamps.settings = uploadTs;
@@ -416,27 +549,37 @@ export async function reconcileCloudOnConnect(params: {
   // Assets slice
   const localAssetsTs = Number(localDb.lastUpdatedMap?.assets || 0);
   const cloudAssetsTs = Number(assetsCloud?.last_updated || 0);
+  trackLatestEdit('assets', assetsCloud, user.email || '');
+
   if (assetsCloud && cloudAssetsTs > localAssetsTs) {
-    mergedSettings = {
-      ...mergedSettings,
+    settingsPatch = {
+      ...(settingsPatch || {}),
       logoDataUrl: String(assetsCloud.logoDataUrl ?? ''),
       ttdDataUrl: String(assetsCloud.ttdDataUrl ?? ''),
       stempelDataUrl: String(assetsCloud.stempelDataUrl ?? ''),
     };
     nextTimestamps.assets = cloudAssetsTs;
-    settingsChangedFromCloud = true;
+    updatedSlices.push('assets');
   } else if (!assetsCloud || localAssetsTs > cloudAssetsTs) {
     const uploadTs = localAssetsTs > 0 ? localAssetsTs : Date.now();
     nextTimestamps.assets = uploadTs;
     toUpload.push({ slice: 'assets', ts: uploadTs });
   }
 
-  if (settingsChangedFromCloud) {
-    patch.settings = mergedSettings;
-  }
-
-  if (Object.keys(patch).length > 0 || Object.keys(nextTimestamps).length > 0) {
-    onApplyCloudPatch(patch, nextTimestamps);
+  if (
+    Object.keys(datasetsPatch).length > 0 ||
+    settingsPatch ||
+    Object.keys(nextTimestamps).length > 0 ||
+    latestCloudEdit
+  ) {
+    onApplyCloudPatch({
+      datasets: Object.keys(datasetsPatch).length > 0 ? datasetsPatch : undefined,
+      settingsPatch,
+      timestamps: nextTimestamps,
+      lastEditInfo: latestCloudEdit,
+      isRemote: false,
+      updatedSlices,
+    });
   }
 
   for (const item of toUpload) {
@@ -452,42 +595,157 @@ export async function reconcileCloudOnConnect(params: {
 export function subscribeCloudWorkspace(params: {
   user: User;
   getLocalDb: () => AppDatabase;
-  onApplyCloudPatch: (
-    patch: Partial<AppDatabase>,
-    timestamps: Partial<Record<SyncSliceKey, number>>
-  ) => void;
-  onSyncActivity?: (lastSyncedAt: number) => void;
+  onApplyCloudPatch: (patch: CloudSyncPatch) => void;
+  onSyncActivity?: (activity: { timestamp: number; editInfo?: LastEditInfo }) => void;
+  onSyncError?: (message: string) => void;
 }): () => void {
-  const { user, getLocalDb, onApplyCloudPatch, onSyncActivity } = params;
+  const { user, getLocalDb, onApplyCloudPatch, onSyncActivity, onSyncError } = params;
   const uid = user.uid;
 
+  const processDatasetDoc = (
+    key: DatasetKey,
+    data: DocumentData,
+    hasPendingWrites: boolean
+  ): {
+    items?: unknown[];
+    clientTs?: number;
+    editInfo?: LastEditInfo;
+    ackedOwnWrite?: boolean;
+  } => {
+    const k = sliceKey(uid, key);
+    const cloudTs = Number(data?.last_updated || 0);
+    const serverMs = getTimestampMillis(data?.updatedAt);
+    const updatedBy = String(data?.updatedByEmail || user.email || 'Admin PKL');
+    const lastKnownServerMs = lastServerUpdatedAtMap.get(k) || 0;
+    const lastPushedTs = lastPushedClientTsMap.get(k) || 0;
+
+    if (hasPendingWrites) {
+      return {};
+    }
+
+    if (serverMs > lastKnownServerMs) {
+      lastServerUpdatedAtMap.set(k, serverMs);
+    }
+
+    const editInfo: LastEditInfo | undefined =
+      Math.max(cloudTs, serverMs) > 0
+        ? {
+            updatedBy,
+            updatedAt: Math.max(cloudTs, serverMs),
+            slice: key,
+          }
+        : undefined;
+
+    // Own write confirmation from server: update server timestamp baseline without overwriting
+    if (cloudTs > 0 && cloudTs === lastPushedTs) {
+      return { ackedOwnWrite: true, editInfo };
+    }
+
+    if (getInFlightCount(uid, key) > 0) {
+      return {};
+    }
+
+    const localDb = getLocalDb();
+    const localTs = Number(localDb.lastUpdatedMap?.[key] || 0);
+    const isNewerByClient = cloudTs > localTs;
+    const isNewerByServer = serverMs > 0 && serverMs > lastKnownServerMs;
+
+    if ((isNewerByClient || isNewerByServer) && Array.isArray(data?.items)) {
+      const appliedTs = Math.max(cloudTs, localTs + 1);
+      return {
+        items: data.items as unknown[],
+        clientTs: appliedTs,
+        editInfo,
+      };
+    }
+
+    return {};
+  };
+
+  let unsubDatasetsPrimary: (() => void) | null = null;
+  const perDocUnsubs: Array<() => void> = [];
+  let disposed = false;
+
+  const attachPerDocDatasetListeners = () => {
+    if (disposed || perDocUnsubs.length > 0) return;
+    DATASET_KEYS.forEach((key) => {
+      const docPath = `users/${uid}/datasets/${key}`;
+      const unsub = onSnapshot(
+        doc(db, 'users', uid, 'datasets', key),
+        (docSnap) => {
+          if (!docSnap.exists()) return;
+          const res = processDatasetDoc(key, docSnap.data(), docSnap.metadata.hasPendingWrites);
+          if (res.items && res.clientTs !== undefined) {
+            onApplyCloudPatch({
+              datasets: { [key]: res.items } as Partial<Pick<AppDatabase, DatasetKey>>,
+              timestamps: { [key]: res.clientTs },
+              lastEditInfo: res.editInfo,
+              isRemote: true,
+              updatedSlices: [key],
+            });
+            onSyncActivity?.({ timestamp: Date.now(), editInfo: res.editInfo });
+          } else if (res.ackedOwnWrite) {
+            onSyncActivity?.({ timestamp: Date.now(), editInfo: res.editInfo });
+          }
+        },
+        (error) => {
+          if (key === 'ploting' && isPermissionDeniedError(error)) {
+            return;
+          }
+          const info = reportFirestoreError(error, OperationType.GET, docPath);
+          onSyncError?.(info.error);
+        }
+      );
+      perDocUnsubs.push(unsub);
+    });
+  };
+
   const datasetsPath = `users/${uid}/datasets`;
-  const unsubDatasets = onSnapshot(
+  unsubDatasetsPrimary = onSnapshot(
     collection(db, 'users', uid, 'datasets'),
     (snapshot) => {
-      const localDb = getLocalDb();
-      const patch: Partial<AppDatabase> = {};
+      const datasetsPatch: Partial<Pick<AppDatabase, DatasetKey>> = {};
       const nextTs: Partial<Record<SyncSliceKey, number>> = {};
+      const updatedSlices: SyncSliceKey[] = [];
+      let newestEdit: LastEditInfo | undefined;
+      let anyAck = false;
 
       snapshot.forEach((docSnap) => {
         const key = docSnap.id as DatasetKey;
         if (!DATASET_KEYS.includes(key)) return;
-        const data = docSnap.data();
-        const cloudTs = Number(data?.last_updated || 0);
-        const localTs = Number(localDb.lastUpdatedMap?.[key] || 0);
-        if (cloudTs > localTs && Array.isArray(data?.items)) {
-          (patch as Record<string, unknown>)[key] = data.items;
-          nextTs[key] = cloudTs;
+        const res = processDatasetDoc(key, docSnap.data(), docSnap.metadata.hasPendingWrites);
+        if (res.editInfo && (!newestEdit || res.editInfo.updatedAt >= newestEdit.updatedAt)) {
+          newestEdit = res.editInfo;
+        }
+        if (res.items && res.clientTs !== undefined) {
+          (datasetsPatch as Record<DatasetKey, unknown[]>)[key] = res.items;
+          nextTs[key] = res.clientTs;
+          updatedSlices.push(key);
+        } else if (res.ackedOwnWrite) {
+          anyAck = true;
         }
       });
 
-      if (Object.keys(patch).length > 0) {
-        onApplyCloudPatch(patch, nextTs);
-        onSyncActivity?.(Date.now());
+      if (updatedSlices.length > 0) {
+        onApplyCloudPatch({
+          datasets: datasetsPatch,
+          timestamps: nextTs,
+          lastEditInfo: newestEdit,
+          isRemote: true,
+          updatedSlices,
+        });
+        onSyncActivity?.({ timestamp: Date.now(), editInfo: newestEdit });
+      } else if (anyAck) {
+        onSyncActivity?.({ timestamp: Date.now(), editInfo: newestEdit });
       }
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, datasetsPath);
+      if (isPermissionDeniedError(error)) {
+        attachPerDocDatasetListeners();
+        return;
+      }
+      const info = reportFirestoreError(error, OperationType.LIST, datasetsPath);
+      onSyncError?.(info.error);
     }
   );
 
@@ -495,44 +753,50 @@ export function subscribeCloudWorkspace(params: {
   const unsubSettings = onSnapshot(
     doc(db, 'users', uid, 'settings', 'school'),
     (docSnap) => {
-      if (!docSnap.exists()) return;
+      if (!docSnap.exists() || docSnap.metadata.hasPendingWrites) return;
+      const k = sliceKey(uid, 'settings');
       const data = docSnap.data();
       const cloudTs = Number(data?.last_updated || 0);
+      const serverMs = getTimestampMillis(data?.updatedAt);
+      const lastKnownServerMs = lastServerUpdatedAtMap.get(k) || 0;
+      const lastPushedTs = lastPushedClientTsMap.get(k) || 0;
+
+      if (serverMs > lastKnownServerMs) {
+        lastServerUpdatedAtMap.set(k, serverMs);
+      }
+
+      const editInfo: LastEditInfo = {
+        updatedBy: String(data?.updatedByEmail || user.email || 'Admin PKL'),
+        updatedAt: Math.max(cloudTs, serverMs, Date.now()),
+        slice: 'settings',
+      };
+
+      if (cloudTs > 0 && cloudTs === lastPushedTs) {
+        onSyncActivity?.({ timestamp: Date.now(), editInfo });
+        return;
+      }
+      if (getInFlightCount(uid, 'settings') > 0) return;
+
       const localDb = getLocalDb();
       const localTs = Number(localDb.lastUpdatedMap?.settings || 0);
-      if (cloudTs > localTs) {
-        onApplyCloudPatch(
-          {
-            settings: {
-              ...localDb.settings,
-              provinsi: String(data.provinsi ?? localDb.settings.provinsi),
-              dinas: String(data.dinas ?? localDb.settings.dinas),
-              namaSekolah: String(data.namaSekolah ?? localDb.settings.namaSekolah),
-              alamat: String(data.alamat ?? localDb.settings.alamat),
-              kontak: String(data.kontak ?? localDb.settings.kontak),
-              tempatSurat: String(data.tempatSurat ?? localDb.settings.tempatSurat),
-              tahunPkl: String(data.tahunPkl ?? localDb.settings.tahunPkl),
-              lampiranText: String(data.lampiranText ?? localDb.settings.lampiranText),
-              kepalaSekolah: String(data.kepalaSekolah ?? localDb.settings.kepalaSekolah),
-              pangkat: String(data.pangkat ?? localDb.settings.pangkat),
-              nip: String(data.nip ?? localDb.settings.nip),
-              logoWidthPx: Number(data.logoWidthPx ?? localDb.settings.logoWidthPx),
-              logoHeightPx: Number(data.logoHeightPx ?? localDb.settings.logoHeightPx),
-              logoOffsetX: Number(data.logoOffsetX ?? localDb.settings.logoOffsetX),
-              logoOffsetY: Number(data.logoOffsetY ?? localDb.settings.logoOffsetY),
-              logoLockAspect: Boolean(data.logoLockAspect ?? localDb.settings.logoLockAspect),
-              showBuiltInStamp: Boolean(
-                data.showBuiltInStamp ?? localDb.settings.showBuiltInStamp
-              ),
-            },
-          },
-          { settings: cloudTs }
-        );
-        onSyncActivity?.(Date.now());
+      const isNewerByClient = cloudTs > localTs;
+      const isNewerByServer = serverMs > 0 && serverMs > lastKnownServerMs;
+
+      if (isNewerByClient || isNewerByServer) {
+        const appliedTs = Math.max(cloudTs, localTs + 1);
+        onApplyCloudPatch({
+          settingsPatch: extractSettingsPatch(data),
+          timestamps: { settings: appliedTs },
+          lastEditInfo: editInfo,
+          isRemote: true,
+          updatedSlices: ['settings'],
+        });
+        onSyncActivity?.({ timestamp: Date.now(), editInfo });
       }
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, settingsPath);
+      const info = reportFirestoreError(error, OperationType.GET, settingsPath);
+      onSyncError?.(info.error);
     }
   );
 
@@ -540,33 +804,61 @@ export function subscribeCloudWorkspace(params: {
   const unsubAssets = onSnapshot(
     doc(db, 'users', uid, 'assets', 'media'),
     (docSnap) => {
-      if (!docSnap.exists()) return;
+      if (!docSnap.exists() || docSnap.metadata.hasPendingWrites) return;
+      const k = sliceKey(uid, 'assets');
       const data = docSnap.data();
       const cloudTs = Number(data?.last_updated || 0);
+      const serverMs = getTimestampMillis(data?.updatedAt);
+      const lastKnownServerMs = lastServerUpdatedAtMap.get(k) || 0;
+      const lastPushedTs = lastPushedClientTsMap.get(k) || 0;
+
+      if (serverMs > lastKnownServerMs) {
+        lastServerUpdatedAtMap.set(k, serverMs);
+      }
+
+      const editInfo: LastEditInfo = {
+        updatedBy: String(data?.updatedByEmail || user.email || 'Admin PKL'),
+        updatedAt: Math.max(cloudTs, serverMs, Date.now()),
+        slice: 'assets',
+      };
+
+      if (cloudTs > 0 && cloudTs === lastPushedTs) {
+        onSyncActivity?.({ timestamp: Date.now(), editInfo });
+        return;
+      }
+      if (getInFlightCount(uid, 'assets') > 0) return;
+
       const localDb = getLocalDb();
       const localTs = Number(localDb.lastUpdatedMap?.assets || 0);
-      if (cloudTs > localTs) {
-        onApplyCloudPatch(
-          {
-            settings: {
-              ...localDb.settings,
-              logoDataUrl: String(data.logoDataUrl ?? ''),
-              ttdDataUrl: String(data.ttdDataUrl ?? ''),
-              stempelDataUrl: String(data.stempelDataUrl ?? ''),
-            },
+      const isNewerByClient = cloudTs > localTs;
+      const isNewerByServer = serverMs > 0 && serverMs > lastKnownServerMs;
+
+      if (isNewerByClient || isNewerByServer) {
+        const appliedTs = Math.max(cloudTs, localTs + 1);
+        onApplyCloudPatch({
+          settingsPatch: {
+            logoDataUrl: String(data.logoDataUrl ?? ''),
+            ttdDataUrl: String(data.ttdDataUrl ?? ''),
+            stempelDataUrl: String(data.stempelDataUrl ?? ''),
           },
-          { assets: cloudTs }
-        );
-        onSyncActivity?.(Date.now());
+          timestamps: { assets: appliedTs },
+          lastEditInfo: editInfo,
+          isRemote: true,
+          updatedSlices: ['assets'],
+        });
+        onSyncActivity?.({ timestamp: Date.now(), editInfo });
       }
     },
     (error) => {
-      handleFirestoreError(error, OperationType.GET, assetsPath);
+      const info = reportFirestoreError(error, OperationType.GET, assetsPath);
+      onSyncError?.(info.error);
     }
   );
 
   return () => {
-    unsubDatasets();
+    disposed = true;
+    unsubDatasetsPrimary?.();
+    perDocUnsubs.forEach((u) => u());
     unsubSettings();
     unsubAssets();
   };
