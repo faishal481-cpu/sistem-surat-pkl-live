@@ -300,6 +300,7 @@ export function exportDatabaseToExcel(db: AppDatabase, filename?: string): void 
     tanggal_akhir_pkl: s.tanggal_akhir_pkl,
     program_keahlian: s.program_keahlian,
     periode_pkl: s.periode_pkl,
+    jenis_surat: s.jenis_surat || '',
   }));
   const wsSurat = XLSX.utils.json_to_sheet(
     suratRows.length > 0
@@ -357,6 +358,7 @@ export function exportDatabaseToExcel(db: AppDatabase, filename?: string): void 
     tanggal_awal_pkl: l.tanggal_awal_pkl,
     tanggal_akhir_pkl: l.tanggal_akhir_pkl,
     periode_pkl: l.periode_pkl,
+    jenis_surat: l.jenis_surat || '',
   }));
   const wsLampiran = XLSX.utils.json_to_sheet(
     lampiranRows.length > 0
@@ -608,6 +610,9 @@ export async function parseMasterExcelFile(file: File): Promise<ImportedExcelRes
     rawRows.forEach((row) => {
       const namaDudi = pickField(row, ['dudi', 'du_di', 'nama_dudi', 'industri']);
       if (!namaDudi) return;
+      const rawJenis = pickField(row, ['jenis_surat', 'tahap', 'jenis']).toLowerCase();
+      const jenis_surat =
+        rawJenis === 'permohonan' || rawJenis === 'pengantar' ? rawJenis : undefined;
       surat.push({
         id: generateUid('surat'),
         no: seq++,
@@ -625,6 +630,7 @@ export async function parseMasterExcelFile(file: File): Promise<ImportedExcelRes
         tanggal_akhir_pkl: pickField(row, ['tanggal_akhir_pkl', 'akhir', 'tgl_akhir']),
         program_keahlian: pickField(row, ['program_keahlian', 'jurusan']),
         periode_pkl: pickField(row, ['periode_pkl', 'periode']),
+        ...(jenis_surat ? { jenis_surat } : {}),
       });
     });
     if (surat.length > 0) sheetsFound.push(`Database_Surat (${surat.length} baris)`);
@@ -639,6 +645,9 @@ export async function parseMasterExcelFile(file: File): Promise<ImportedExcelRes
       const namaSiswa = pickField(row, ['nama_siswa', 'nama']);
       const namaDudi = pickField(row, ['dudi', 'du_di', 'nama_dudi']);
       if (!namaSiswa && !namaDudi) return;
+      const rawJenis = pickField(row, ['jenis_surat', 'tahap', 'jenis']).toLowerCase();
+      const jenis_surat =
+        rawJenis === 'permohonan' || rawJenis === 'pengantar' ? rawJenis : undefined;
       lampiran.push({
         id: generateUid('lamp'),
         no: seq++,
@@ -655,6 +664,7 @@ export async function parseMasterExcelFile(file: File): Promise<ImportedExcelRes
         tanggal_awal_pkl: pickField(row, ['tanggal_awal_pkl', 'awal']),
         tanggal_akhir_pkl: pickField(row, ['tanggal_akhir_pkl', 'akhir']),
         periode_pkl: pickField(row, ['periode_pkl', 'periode']),
+        ...(jenis_surat ? { jenis_surat } : {}),
       });
     });
     if (lampiran.length > 0) sheetsFound.push(`Database_Lampiran (${lampiran.length} baris)`);

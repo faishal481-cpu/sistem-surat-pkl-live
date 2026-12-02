@@ -49,6 +49,7 @@ export interface SuratRecord {
   tanggal_akhir_pkl: string;
   program_keahlian: string;
   periode_pkl: string;
+  jenis_surat?: JenisSurat;
 }
 
 export interface LampiranRecord {
@@ -67,6 +68,8 @@ export interface LampiranRecord {
   tanggal_awal_pkl: string;
   tanggal_akhir_pkl: string;
   periode_pkl: string;
+  jenis_surat?: JenisSurat;
+  surat_id?: string;
 }
 
 export interface SchoolSettings {

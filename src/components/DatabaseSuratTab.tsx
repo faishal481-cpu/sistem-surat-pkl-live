@@ -6,6 +6,7 @@ import {
   estimatePeriodeFromDates,
   generateUid,
   getNextNumber,
+  inferSuratStage,
   normalizeIndoDateKey,
   normalizeText,
   parseIndoDate,
@@ -90,19 +91,29 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
   const [appliedQuery, setAppliedQuery] = useState('');
   const [filterDate, setFilterDate] = useState('');
 
-  const autoMatchedCount = useMemo(
-    () =>
-      countMatchingLampiran(
-        {
-          dudi: form.dudi,
-          gel_pkl: form.gel_pkl,
-          tanggal_awal_pkl: form.tanggal_awal_pkl,
-          tanggal_akhir_pkl: form.tanggal_akhir_pkl,
-        },
-        lampiranList
-      ),
-    [form.dudi, form.gel_pkl, form.tanggal_awal_pkl, form.tanggal_akhir_pkl, lampiranList]
-  );
+  const autoMatchedCount = useMemo(() => {
+    const stage = form.jenis_surat;
+    return countMatchingLampiran(
+      {
+        id: selectedId || undefined,
+        dudi: form.dudi,
+        gel_pkl: form.gel_pkl,
+        tanggal_awal_pkl: form.tanggal_awal_pkl,
+        tanggal_akhir_pkl: form.tanggal_akhir_pkl,
+        jenis_surat: stage,
+      },
+      lampiranList,
+      stage
+    );
+  }, [
+    selectedId,
+    form.dudi,
+    form.gel_pkl,
+    form.tanggal_awal_pkl,
+    form.tanggal_akhir_pkl,
+    form.jenis_surat,
+    lampiranList,
+  ]);
 
   const displayedCount = manualCountOverride
     ? form.jumlah_siswa_perkelompok
@@ -149,6 +160,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
       tanggal_akhir_pkl: row.tanggal_akhir_pkl,
       program_keahlian: row.program_keahlian,
       periode_pkl: row.periode_pkl,
+      jenis_surat: row.jenis_surat,
     });
   };
 
@@ -683,7 +695,9 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
               ) : (
                 filteredSurat.map((row) => {
                   const isSelected = row.id === selectedId;
-                  const liveCount = countMatchingLampiran(row, lampiranList);
+                  const inferred = inferSuratStage(row);
+                  const stageArg = inferred === 'keduanya' ? undefined : inferred;
+                  const liveCount = countMatchingLampiran(row, lampiranList, stageArg);
                   const displayCount = liveCount > 0 ? liveCount : row.jumlah_siswa_perkelompok;
                   return (
                     <tr
@@ -707,12 +721,25 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                       <td className="py-2.5 px-3 text-right font-mono-tabular font-medium">
                         {row.no}
                       </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap font-medium">{row.gel_pkl}</td>
+                      <td className="py-2.5 px-3 whitespace-nowrap font-medium">
+                        <div>{row.gel_pkl}</div>
+                        <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                          {inferred === 'permohonan'
+                            ? 'Permohonan'
+                            : inferred === 'pengantar'
+                              ? 'Pengantar'
+                              : 'Gabungan'}
+                        </div>
+                      </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
-                        {row.tanggal_surat_pengantar || row.tanggal_surat_permohonan}
+                        {inferred === 'permohonan'
+                          ? row.tanggal_surat_permohonan || row.tanggal_surat_pengantar
+                          : row.tanggal_surat_pengantar || row.tanggal_surat_permohonan}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap font-mono-tabular text-slate-800">
-                        {row.nomor_surat_pengantar || row.nomor_surat_permohonan}
+                        {inferred === 'permohonan'
+                          ? row.nomor_surat_permohonan || row.nomor_surat_pengantar
+                          : row.nomor_surat_pengantar || row.nomor_surat_permohonan}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">{row.cq_jabatan}</td>
                       <td className="py-2.5 px-3">

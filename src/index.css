@@ -37,6 +37,7 @@
   color: #000000;
   background-color: #ffffff;
   line-height: 1.38;
+  overflow: visible;
 }
 
 .official-document table {

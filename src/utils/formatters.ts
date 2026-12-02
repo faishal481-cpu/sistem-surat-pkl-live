@@ -1,4 +1,4 @@
-import { LampiranRecord, SuratRecord } from '../types';
+import { JenisSurat, LampiranRecord, Siswa, SuratRecord } from '../types';
 
 const BULAN_INDO = [
   'Januari',
@@ -87,27 +87,314 @@ export function normalizeText(val: string | undefined | null): string {
   return (val || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+export function hasRealNomorSurat(nomor: string | undefined | null): boolean {
+  const v = (nomor || '').trim();
+  return Boolean(v && !v.includes('...'));
+}
+
+export function inferSuratStage(surat: SuratRecord): JenisSurat | 'keduanya' {
+  if (surat.jenis_surat === 'permohonan' || surat.jenis_surat === 'pengantar') {
+    return surat.jenis_surat;
+  }
+  const hasPerm = hasRealNomorSurat(surat.nomor_surat_permohonan);
+  const hasPeng = hasRealNomorSurat(surat.nomor_surat_pengantar);
+  if (hasPerm && !hasPeng) return 'permohonan';
+  if (hasPeng && !hasPerm) return 'pengantar';
+  return 'keduanya';
+}
+
+export function getWaveKey(item: {
+  dudi: string;
+  gel_pkl: string;
+  tanggal_awal_pkl: string;
+  tanggal_akhir_pkl: string;
+}): string {
+  return `${normalizeText(item.dudi)}|${normalizeText(item.gel_pkl)}|${normalizeIndoDateKey(
+    item.tanggal_awal_pkl
+  )}|${normalizeIndoDateKey(item.tanggal_akhir_pkl)}`;
+}
+
+export function matchesSameWave(
+  a: Pick<SuratRecord, 'dudi' | 'gel_pkl' | 'tanggal_awal_pkl' | 'tanggal_akhir_pkl'>,
+  b: Pick<LampiranRecord, 'dudi' | 'gel_pkl' | 'tanggal_awal_pkl' | 'tanggal_akhir_pkl'>
+): boolean {
+  const targetDudi = normalizeText(a.dudi);
+  if (!targetDudi) return false;
+  const targetGel = normalizeText(a.gel_pkl);
+  const targetStart = normalizeIndoDateKey(a.tanggal_awal_pkl);
+  const targetEnd = normalizeIndoDateKey(a.tanggal_akhir_pkl);
+
+  const sameDudi = normalizeText(b.dudi) === targetDudi;
+  const sameGel = !targetGel || normalizeText(b.gel_pkl) === targetGel;
+  const sameStart = !targetStart || normalizeIndoDateKey(b.tanggal_awal_pkl) === targetStart;
+  const sameEnd = !targetEnd || normalizeIndoDateKey(b.tanggal_akhir_pkl) === targetEnd;
+  return sameDudi && sameGel && sameStart && sameEnd;
+}
+
+/**
+ * Filter LampiranRecord items belonging to a specific SuratRecord, keeping
+ * Permohonan and Pengantar archives strictly separated while supporting legacy data.
+ */
+export function getLampiranForSuratRow(
+  surat: Pick<
+    SuratRecord,
+    'dudi' | 'gel_pkl' | 'tanggal_awal_pkl' | 'tanggal_akhir_pkl' | 'jenis_surat'
+  > & { id?: string },
+  lampiranList: LampiranRecord[],
+  explicitStage?: JenisSurat
+): LampiranRecord[] {
+  if (surat.id) {
+    const directLinked = lampiranList.filter((l) => l.surat_id === surat.id);
+    if (directLinked.length > 0) {
+      return directLinked;
+    }
+  }
+
+  const waveMatches = lampiranList.filter((l) => matchesSameWave(surat, l));
+  if (waveMatches.length === 0) return [];
+
+  const targetStage = explicitStage ?? surat.jenis_surat;
+  if (targetStage === 'permohonan') {
+    const onlyPerm = waveMatches.filter((l) => !l.surat_id && l.jenis_surat === 'permohonan');
+    if (onlyPerm.length > 0) return onlyPerm;
+    return waveMatches.filter((l) => !l.surat_id && !l.jenis_surat);
+  }
+
+  if (targetStage === 'pengantar') {
+    const onlyPeng = waveMatches.filter((l) => !l.surat_id && l.jenis_surat === 'pengantar');
+    if (onlyPeng.length > 0) return onlyPeng;
+    return waveMatches.filter((l) => !l.surat_id && !l.jenis_surat);
+  }
+
+  // Legacy/combined surat row: prefer pengantar if present, else untagged legacy records
+  const untagged = waveMatches.filter((l) => !l.jenis_surat);
+  if (untagged.length > 0) return untagged;
+  const peng = waveMatches.filter((l) => l.jenis_surat === 'pengantar');
+  if (peng.length > 0) return peng;
+  return waveMatches;
+}
+
 /**
  * Count matching participants in Database_Lampiran for a given Database_Surat row
  */
 export function countMatchingLampiran(
-  surat: Pick<SuratRecord, 'dudi' | 'gel_pkl' | 'tanggal_awal_pkl' | 'tanggal_akhir_pkl'>,
-  lampiranList: LampiranRecord[]
+  surat: Pick<
+    SuratRecord,
+    'dudi' | 'gel_pkl' | 'tanggal_awal_pkl' | 'tanggal_akhir_pkl' | 'jenis_surat'
+  > & { id?: string },
+  lampiranList: LampiranRecord[],
+  explicitStage?: JenisSurat
 ): number {
-  const targetDudi = normalizeText(surat.dudi);
-  const targetGel = normalizeText(surat.gel_pkl);
-  const targetStart = normalizeIndoDateKey(surat.tanggal_awal_pkl);
-  const targetEnd = normalizeIndoDateKey(surat.tanggal_akhir_pkl);
+  return getLampiranForSuratRow(surat, lampiranList, explicitStage).length;
+}
 
-  if (!targetDudi) return 0;
+/**
+ * Resolve effective SuratRecord rows and LampiranRecord items for a DUDI & JenisSurat view
+ * (used by PrintPreviewTab and Merged Preview mode) so Permohonan & Pengantar stay separate.
+ */
+export function resolveArchiveViewForDudi(params: {
+  dudiKey: string;
+  jenisSurat: JenisSurat;
+  suratList: SuratRecord[];
+  lampiranList: LampiranRecord[];
+}): { suratRows: SuratRecord[]; lampiranRows: LampiranRecord[] } {
+  const { dudiKey, jenisSurat, suratList, lampiranList } = params;
+  if (!dudiKey) return { suratRows: [], lampiranRows: [] };
 
-  return lampiranList.filter((item) => {
-    const sameDudi = normalizeText(item.dudi) === targetDudi;
-    const sameGel = !targetGel || normalizeText(item.gel_pkl) === targetGel;
-    const sameStart = !targetStart || normalizeIndoDateKey(item.tanggal_awal_pkl) === targetStart;
-    const sameEnd = !targetEnd || normalizeIndoDateKey(item.tanggal_akhir_pkl) === targetEnd;
-    return sameDudi && sameGel && sameStart && sameEnd;
-  }).length;
+  const allDudiSurat = suratList
+    .filter((s) => normalizeText(s.dudi) === dudiKey)
+    .sort((a, b) => a.no - b.no);
+  const allDudiLampiran = lampiranList
+    .filter((l) => normalizeText(l.dudi) === dudiKey)
+    .sort((a, b) => a.no - b.no);
+
+  const waveBuckets = new Map<string, SuratRecord[]>();
+  allDudiSurat.forEach((s) => {
+    const wk = getWaveKey(s);
+    const list = waveBuckets.get(wk) || [];
+    list.push(s);
+    waveBuckets.set(wk, list);
+  });
+
+  const resolvedSurat: SuratRecord[] = [];
+  waveBuckets.forEach((rows) => {
+    const exactStageRows = rows.filter((r) => inferSuratStage(r) === jenisSurat);
+    if (exactStageRows.length > 0) {
+      // Keep the latest if multiple of the same stage exist, or all if distinct
+      resolvedSurat.push(exactStageRows[exactStageRows.length - 1]);
+      return;
+    }
+    const combinedRows = rows.filter((r) => inferSuratStage(r) === 'keduanya');
+    if (combinedRows.length > 0) {
+      resolvedSurat.push(...combinedRows);
+      return;
+    }
+    // Fallback so an archive with only Permohonan can still be previewed if needed
+    resolvedSurat.push(...rows);
+  });
+  resolvedSurat.sort((a, b) => a.no - b.no);
+
+  const lampWaveBuckets = new Map<string, LampiranRecord[]>();
+  allDudiLampiran.forEach((l) => {
+    const wk = getWaveKey(l);
+    const list = lampWaveBuckets.get(wk) || [];
+    list.push(l);
+    lampWaveBuckets.set(wk, list);
+  });
+
+  const resolvedLampiran: LampiranRecord[] = [];
+  lampWaveBuckets.forEach((rows, wk) => {
+    const waveHasExplicitPengantarSurat = (waveBuckets.get(wk) || []).some(
+      (s) => inferSuratStage(s) === 'pengantar'
+    );
+    const waveHasExplicitPermohonanSurat = (waveBuckets.get(wk) || []).some(
+      (s) => inferSuratStage(s) === 'permohonan'
+    );
+
+    if (jenisSurat === 'pengantar') {
+      const pengRows = rows.filter((r) => r.jenis_surat === 'pengantar');
+      if (pengRows.length > 0) {
+        resolvedLampiran.push(...pengRows);
+        return;
+      }
+      if (waveHasExplicitPengantarSurat) {
+        // Explicit pengantar surat exists for this wave; do not leak permohonan rows into it
+        return;
+      }
+      const untagged = rows.filter((r) => !r.jenis_surat);
+      if (untagged.length > 0) {
+        resolvedLampiran.push(...untagged);
+        return;
+      }
+      resolvedLampiran.push(...rows);
+      return;
+    }
+
+    // jenisSurat === 'permohonan'
+    const permRows = rows.filter((r) => r.jenis_surat === 'permohonan');
+    if (permRows.length > 0) {
+      resolvedLampiran.push(...permRows);
+      return;
+    }
+    if (waveHasExplicitPermohonanSurat) {
+      return;
+    }
+    const untagged = rows.filter((r) => !r.jenis_surat);
+    if (untagged.length > 0) {
+      resolvedLampiran.push(...untagged);
+      return;
+    }
+    resolvedLampiran.push(...rows);
+  });
+  resolvedLampiran.sort((a, b) => a.no - b.no);
+
+  return { suratRows: resolvedSurat, lampiranRows: resolvedLampiran };
+}
+
+export interface PermohonanSourceResult {
+  sourceSurat: SuratRecord | null;
+  matchedLampiran: LampiranRecord[];
+  matchedSiswaIds: string[];
+}
+
+/**
+ * Look up saved Surat Permohonan PKL (and its Lampiran students) for a target DUDI & Gelombang
+ * to auto-populate Surat Pengantar PKL.
+ */
+export function findPermohonanSourceForPengantar(params: {
+  dudi: string;
+  gelPkl: string;
+  tanggalAwal?: string;
+  tanggalAkhir?: string;
+  suratList: SuratRecord[];
+  lampiranList: LampiranRecord[];
+  siswaList: Siswa[];
+}): PermohonanSourceResult {
+  const { dudi, gelPkl, tanggalAwal, tanggalAkhir, suratList, lampiranList, siswaList } = params;
+  const targetDudi = normalizeText(dudi);
+  const targetGel = normalizeText(gelPkl);
+  const targetStart = normalizeIndoDateKey(tanggalAwal || '');
+  const targetEnd = normalizeIndoDateKey(tanggalAkhir || '');
+
+  if (!targetDudi) {
+    return { sourceSurat: null, matchedLampiran: [], matchedSiswaIds: [] };
+  }
+
+  // Find Permohonan (or legacy combined) SuratRecord candidates for DUDI + Gelombang
+  const suratCandidates = suratList.filter((s) => {
+    if (normalizeText(s.dudi) !== targetDudi) return false;
+    if (targetGel && normalizeText(s.gel_pkl) !== targetGel) return false;
+    const stage = inferSuratStage(s);
+    return stage === 'permohonan' || stage === 'keduanya';
+  });
+
+  // Prefer explicit 'permohonan' over legacy 'keduanya', and exact date match if available
+  let sourceSurat: SuratRecord | null = null;
+  if (suratCandidates.length > 0) {
+    const exactDateExplicit = suratCandidates.find(
+      (s) =>
+        inferSuratStage(s) === 'permohonan' &&
+        (!targetStart || normalizeIndoDateKey(s.tanggal_awal_pkl) === targetStart) &&
+        (!targetEnd || normalizeIndoDateKey(s.tanggal_akhir_pkl) === targetEnd)
+    );
+    const anyExplicit = suratCandidates.filter((s) => inferSuratStage(s) === 'permohonan');
+    const exactDateCombined = suratCandidates.find(
+      (s) =>
+        (!targetStart || normalizeIndoDateKey(s.tanggal_awal_pkl) === targetStart) &&
+        (!targetEnd || normalizeIndoDateKey(s.tanggal_akhir_pkl) === targetEnd)
+    );
+    sourceSurat =
+      exactDateExplicit ||
+      anyExplicit[anyExplicit.length - 1] ||
+      exactDateCombined ||
+      suratCandidates[suratCandidates.length - 1];
+  }
+
+  // Collect Permohonan LampiranRecord items
+  let matchedLampiran: LampiranRecord[] = [];
+  if (sourceSurat) {
+    matchedLampiran = getLampiranForSuratRow(sourceSurat, lampiranList, 'permohonan');
+    if (matchedLampiran.length === 0 && inferSuratStage(sourceSurat) === 'keduanya') {
+      matchedLampiran = getLampiranForSuratRow(sourceSurat, lampiranList);
+    }
+  }
+
+  if (matchedLampiran.length === 0) {
+    const dudiGelLampiran = lampiranList.filter((l) => {
+      if (normalizeText(l.dudi) !== targetDudi) return false;
+      if (targetGel && normalizeText(l.gel_pkl) !== targetGel) return false;
+      return l.jenis_surat !== 'pengantar';
+    });
+
+    const explicitPerm = dudiGelLampiran.filter((l) => l.jenis_surat === 'permohonan');
+    const pool = explicitPerm.length > 0 ? explicitPerm : dudiGelLampiran;
+
+    if (targetStart && targetEnd) {
+      const exactPool = pool.filter(
+        (l) =>
+          normalizeIndoDateKey(l.tanggal_awal_pkl) === targetStart &&
+          normalizeIndoDateKey(l.tanggal_akhir_pkl) === targetEnd
+      );
+      matchedLampiran = exactPool.length > 0 ? exactPool : pool;
+    } else {
+      matchedLampiran = pool;
+    }
+  }
+
+  const matchedSiswaIds: string[] = [];
+  matchedLampiran.forEach((p) => {
+    const found = siswaList.find((s) => {
+      const pNipd = normalizeText(p.nipd);
+      const sNipd = normalizeText(s.nipd);
+      if (pNipd && sNipd) return pNipd === sNipd;
+      return normalizeText(s.nama_siswa) === normalizeText(p.nama_siswa);
+    });
+    if (found && !matchedSiswaIds.includes(found.id)) {
+      matchedSiswaIds.push(found.id);
+    }
+  });
+
+  return { sourceSurat, matchedLampiran, matchedSiswaIds };
 }
 
 export function generateUid(prefix = 'id'): string {

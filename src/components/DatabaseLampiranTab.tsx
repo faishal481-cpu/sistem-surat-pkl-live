@@ -90,6 +90,10 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
       startDate: form.tanggal_awal_pkl,
       endDate: form.tanggal_akhir_pkl,
       existingLampiran: lampiranList,
+      suratList,
+      targetJenisSurat: form.jenis_surat,
+      targetDudi: form.dudi,
+      targetGelPkl: form.gel_pkl,
       excludeLampiranIds: selectedId ? new Set([selectedId]) : undefined,
     });
   }, [
@@ -97,7 +101,11 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
     form.nipd,
     form.tanggal_awal_pkl,
     form.tanggal_akhir_pkl,
+    form.jenis_surat,
+    form.dudi,
+    form.gel_pkl,
     lampiranList,
+    suratList,
     selectedId,
   ]);
 
@@ -212,6 +220,8 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
       tanggal_awal_pkl: row.tanggal_awal_pkl,
       tanggal_akhir_pkl: row.tanggal_akhir_pkl,
       periode_pkl: row.periode_pkl,
+      jenis_surat: row.jenis_surat,
+      surat_id: row.surat_id,
     });
   };
 
@@ -837,7 +847,14 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">{row.tanggal_awal_pkl}</td>
                       <td className="py-2.5 px-3 whitespace-nowrap">{row.tanggal_akhir_pkl}</td>
-                      <td className="py-2.5 px-3 whitespace-nowrap font-medium">{row.gel_pkl}</td>
+                      <td className="py-2.5 px-3 whitespace-nowrap font-medium">
+                        <div>{row.gel_pkl}</div>
+                        {row.jenis_surat && (
+                          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                            {row.jenis_surat === 'permohonan' ? 'Permohonan' : 'Pengantar'}
+                          </div>
+                        )}
+                      </td>
                       <td className="py-2.5 px-3 whitespace-nowrap text-slate-600">
                         {row.periode_pkl}
                       </td>

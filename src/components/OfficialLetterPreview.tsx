@@ -157,12 +157,15 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
         >
           {/* HALAMAN 1: SURAT UTAMA */}
           <article
-            className={`official-document page-surat-portrait ${portraitSheetClass} shadow-md border border-slate-300 print:shadow-none print:border-0 text-[12pt]`}
+            className={`official-document page-surat-portrait ${portraitSheetClass} shadow-md border border-slate-300 print:shadow-none print:border-0 text-[12pt] overflow-visible`}
           >
             {/* Kop Surat Resmi */}
             <header
-              className="flex items-center gap-3 pb-1.5 relative"
-              style={{ minHeight: `${Math.max(86, logoH)}px` }}
+              className="kop-header flex items-center gap-3 relative overflow-visible"
+              style={{
+                minHeight: `${Math.max(86, logoH)}px`,
+                paddingBottom: '8px',
+              }}
             >
               <div
                 className="shrink-0 relative flex items-center justify-center"
@@ -214,19 +217,36 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
                 </div>
               </div>
 
-              <div className="flex-1 text-center leading-tight">
+              <div
+                className="kop-header-text flex-1 text-center overflow-visible"
+                style={{ lineHeight: 1.28, paddingBottom: '2px' }}
+              >
                 <div className="text-[12pt] tracking-wide">{settings.provinsi}</div>
                 <div className="text-[12pt] tracking-wide">{settings.dinas}</div>
                 <div className="text-[16pt] font-bold tracking-wide mt-0.5">
                   {settings.namaSekolah}
                 </div>
                 <div className="text-[9.5pt] mt-0.5">{settings.alamat}</div>
-                <div className="text-[9.5pt]">{settings.kontak}</div>
+                <div
+                  className="kop-kontak-line text-[9.5pt]"
+                  style={{ lineHeight: 1.35, paddingBottom: '2px' }}
+                >
+                  {settings.kontak}
+                </div>
               </div>
             </header>
 
             {/* Garis Bawah Ganda Tebal */}
-            <div className="border-t-[3px] border-black pt-[2px] border-b border-black mb-4" />
+            <div
+              className="kop-divider mb-4"
+              style={{
+                marginTop: '6px',
+                paddingTop: '2px',
+                borderTop: '3px solid #000000',
+                borderBottom: '1px solid #000000',
+                height: '0px',
+              }}
+            />
 
             {/* Tanggal Surat */}
             <div className="text-right mb-2 text-[12pt]">{tanggalSuratFull || `${settings.tempatSurat}, ...`}</div>
@@ -273,7 +293,7 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
             </div>
 
             {/* Isi Surat */}
-            <div className="text-[12pt] leading-[1.42]">
+            <div className="text-[12pt] leading-[1.42] overflow-visible">
               <p className="mb-3">Dengan hormat,</p>
 
               {jenisSurat === 'permohonan' ? (
@@ -368,8 +388,14 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
               </p>
 
               {/* Blok Tanda Tangan Kepala Sekolah */}
-              <div className="print-avoid-break flex justify-end">
-                <div className="w-[285px] relative text-[12pt] leading-[1.32]">
+              <div
+                className="surat-signature-block print-avoid-break flex justify-end overflow-visible"
+                style={{ paddingBottom: '20px' }}
+              >
+                <div
+                  className="w-[285px] relative text-[12pt] overflow-visible"
+                  style={{ lineHeight: 1.38 }}
+                >
                   <div>Mengetahui,</div>
                   <div>Kepala SMK Negeri 3 Kota Madiun</div>
 
@@ -399,7 +425,12 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
 
                   <div className="font-bold underline">{settings.kepalaSekolah}</div>
                   <div>{settings.pangkat}</div>
-                  <div>NIP. {settings.nip}</div>
+                  <div
+                    className="surat-nip-line overflow-visible"
+                    style={{ lineHeight: 1.5, paddingBottom: '6px' }}
+                  >
+                    NIP. {settings.nip}
+                  </div>
                 </div>
               </div>
             </div>
@@ -407,7 +438,7 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
 
           {/* HALAMAN 2 DST.: LAMPIRAN DAFTAR CALON PESERTA PKL */}
           <article
-            className={`official-document page-lampiran-section print-page-break ${lampiranSheetClass} shadow-md border border-slate-300 print:shadow-none print:border-0 text-[10.5pt]`}
+            className={`official-document page-lampiran-section print-page-break ${lampiranSheetClass} shadow-md border border-slate-300 print:shadow-none print:border-0 text-[10.5pt] overflow-visible`}
           >
             <div className="lampiran-top-meta flex justify-between items-start text-[10pt] mb-3">
               <div>

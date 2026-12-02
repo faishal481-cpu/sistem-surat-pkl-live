@@ -58,7 +58,12 @@ import {
   subscribeCloudWorkspace,
 } from './utils/cloudSync';
 import { exportDatabaseToExcel, ImportedExcelResult } from './utils/excel';
-import { normalizeIndoDateKey, normalizeText, renumberSequential } from './utils/formatters';
+import {
+  getLampiranForSuratRow,
+  normalizeIndoDateKey,
+  normalizeText,
+  renumberSequential,
+} from './utils/formatters';
 import { loadDatabase, resetDatabaseToSeed, saveDatabase } from './utils/storage';
 
 interface ToastState {
@@ -358,28 +363,17 @@ export default function App() {
     });
   };
 
-  // Unified Batch Update (updates SuratRecord + replaces linked LampiranRecord items)
+  // Unified Batch Update (updates SuratRecord + replaces ONLY its own stage-linked LampiranRecord items)
   const handleUpdateBatch = (
     oldSurat: SuratRecord,
     updatedSurat: SuratRecord,
     newLampiranRecords: LampiranRecord[]
   ) => {
     mutateDb(['surat', 'lampiran', 'changeLogs'], (prev) => {
-      const oldDudi = normalizeText(oldSurat.dudi);
-      const oldGel = normalizeText(oldSurat.gel_pkl);
-      const oldStart = normalizeIndoDateKey(oldSurat.tanggal_awal_pkl);
-      const oldEnd = normalizeIndoDateKey(oldSurat.tanggal_akhir_pkl);
-
-      let removedCount = 0;
-      const remainingLampiran = prev.lampiran.filter((l) => {
-        const sameDudi = normalizeText(l.dudi) === oldDudi;
-        const sameGel = !oldGel || normalizeText(l.gel_pkl) === oldGel;
-        const sameStart = !oldStart || normalizeIndoDateKey(l.tanggal_awal_pkl) === oldStart;
-        const sameEnd = !oldEnd || normalizeIndoDateKey(l.tanggal_akhir_pkl) === oldEnd;
-        const isMatch = sameDudi && sameGel && sameStart && sameEnd;
-        if (isMatch) removedCount += 1;
-        return !isMatch;
-      });
+      const linkedRows = getLampiranForSuratRow(oldSurat, prev.lampiran);
+      const linkedIds = new Set(linkedRows.map((l) => l.id));
+      const removedCount = linkedIds.size;
+      const remainingLampiran = prev.lampiran.filter((l) => !linkedIds.has(l.id));
 
       const diffText = describeSuratDiff(oldSurat, updatedSurat);
       const entry = createChangeLogEntry({

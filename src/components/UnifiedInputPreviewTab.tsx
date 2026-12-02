@@ -8,6 +8,7 @@ import {
   Loader2,
   Maximize2,
   Printer,
+  RefreshCw,
   Save,
   Search,
   Settings2,
@@ -31,11 +32,15 @@ import {
 import {
   countMatchingLampiran,
   estimatePeriodeFromDates,
+  findPermohonanSourceForPengantar,
   generateUid,
+  getLampiranForSuratRow,
   getNextNumber,
+  inferSuratStage,
   isoDateToIndo,
   normalizeIndoDateKey,
   normalizeText,
+  resolveArchiveViewForDudi,
 } from '../utils/formatters';
 import {
   buildStudentConflictMap,
@@ -152,6 +157,31 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const [conflictModalItems, setConflictModalItems] = useState<ScheduleConflictItem[]>([]);
   const [showConflictModal, setShowConflictModal] = useState<boolean>(false);
 
+  const lastAutoSyncKeyRef = useRef<string>('');
+  const skipAutoSyncOnceRef = useRef<boolean>(false);
+
+  const permohonanSource = useMemo(() => {
+    if (jenisSurat !== 'pengantar') return null;
+    return findPermohonanSourceForPengantar({
+      dudi: dudiInput,
+      gelPkl,
+      tanggalAwal,
+      tanggalAkhir,
+      suratList,
+      lampiranList,
+      siswaList,
+    });
+  }, [jenisSurat, dudiInput, gelPkl, tanggalAwal, tanggalAkhir, suratList, lampiranList, siswaList]);
+
+  const isEditedFromPermohonan = useMemo(() => {
+    if (jenisSurat !== 'pengantar' || !permohonanSource || permohonanSource.matchedSiswaIds.length === 0) {
+      return false;
+    }
+    if (selectedSiswaIds.length !== permohonanSource.matchedSiswaIds.length) return true;
+    const permSet = new Set(permohonanSource.matchedSiswaIds);
+    return selectedSiswaIds.some((id) => !permSet.has(id));
+  }, [jenisSurat, permohonanSource, selectedSiswaIds]);
+
   // Sync form fields when user opens a saved SuratRecord for Unified Editing
   useEffect(() => {
     if (!editingSurat) return;
@@ -164,7 +194,13 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       !editingSurat.nomor_surat_permohonan.includes('...');
 
     const inferredJenis: JenisSurat =
-      !hasRealPengantar && hasRealPermohonan ? 'permohonan' : 'pengantar';
+      editingSurat.jenis_surat ??
+      (!hasRealPengantar && hasRealPermohonan ? 'permohonan' : 'pengantar');
+
+    skipAutoSyncOnceRef.current = true;
+    lastAutoSyncKeyRef.current = `${inferredJenis}|${normalizeText(editingSurat.dudi)}|${normalizeText(
+      editingSurat.gel_pkl
+    )}`;
 
     setJenisSurat(inferredJenis);
 
@@ -199,19 +235,8 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     setTanggalAkhir(editingSurat.tanggal_akhir_pkl || '');
     setPeriodePkl(editingSurat.periode_pkl || 'Periode 3 (tiga) bulan');
 
-    // Match linked students in lampiranList for this DUDI + Gelombang + Dates
-    const targetDudi = normalizeText(editingSurat.dudi);
-    const targetGel = normalizeText(editingSurat.gel_pkl);
-    const targetStart = normalizeIndoDateKey(editingSurat.tanggal_awal_pkl);
-    const targetEnd = normalizeIndoDateKey(editingSurat.tanggal_akhir_pkl);
-
-    const linkedParticipants = lampiranList.filter((l) => {
-      const sameDudi = normalizeText(l.dudi) === targetDudi;
-      const sameGel = !targetGel || normalizeText(l.gel_pkl) === targetGel;
-      const sameStart = !targetStart || normalizeIndoDateKey(l.tanggal_awal_pkl) === targetStart;
-      const sameEnd = !targetEnd || normalizeIndoDateKey(l.tanggal_akhir_pkl) === targetEnd;
-      return sameDudi && sameGel && sameStart && sameEnd;
-    });
+    // Match ONLY stage-specific linked students for this SuratRecord
+    const linkedParticipants = getLampiranForSuratRow(editingSurat, lampiranList, inferredJenis);
 
     const matchedSiswaIds: string[] = [];
     linkedParticipants.forEach((p) => {
@@ -225,10 +250,94 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       }
     });
 
-    setSelectedSiswaIds(matchedSiswaIds);
+    if (matchedSiswaIds.length === 0 && inferredJenis === 'pengantar') {
+      const permFallback = findPermohonanSourceForPengantar({
+        dudi: editingSurat.dudi,
+        gelPkl: editingSurat.gel_pkl,
+        tanggalAwal: editingSurat.tanggal_awal_pkl,
+        tanggalAkhir: editingSurat.tanggal_akhir_pkl,
+        suratList,
+        lampiranList,
+        siswaList,
+      });
+      setSelectedSiswaIds(permFallback.matchedSiswaIds);
+    } else {
+      setSelectedSiswaIds(matchedSiswaIds);
+    }
+
     setPreviewMode('draft');
     setLayoutView('split');
-  }, [editingSurat, lampiranList, siswaList, settings.tempatSurat]);
+  }, [editingSurat, lampiranList, suratList, siswaList, settings.tempatSurat]);
+
+  // Auto-populate Surat Pengantar PKL from saved Surat Permohonan PKL when selecting Pengantar / DUDI / Gelombang
+  useEffect(() => {
+    if (skipAutoSyncOnceRef.current) {
+      skipAutoSyncOnceRef.current = false;
+      return;
+    }
+
+    const syncKey = `${jenisSurat}|${normalizeText(dudiInput)}|${normalizeText(gelPkl)}`;
+    if (jenisSurat !== 'pengantar') {
+      lastAutoSyncKeyRef.current = syncKey;
+      return;
+    }
+    if (syncKey === lastAutoSyncKeyRef.current) return;
+    lastAutoSyncKeyRef.current = syncKey;
+
+    if (editingSurat) return;
+
+    const source = findPermohonanSourceForPengantar({
+      dudi: dudiInput,
+      gelPkl,
+      suratList,
+      lampiranList,
+      siswaList,
+    });
+
+    if (source.matchedSiswaIds.length > 0) {
+      setSelectedSiswaIds(source.matchedSiswaIds);
+      if (source.sourceSurat) {
+        const src = source.sourceSurat;
+        if (src.kota_dudi) setKotaDudi(src.kota_dudi);
+        if (src.cq_jabatan) setCqJabatan(src.cq_jabatan);
+        if (src.program_keahlian) setProgramKeahlian(src.program_keahlian);
+        if (src.tanggal_awal_pkl) setTanggalAwal(src.tanggal_awal_pkl);
+        if (src.tanggal_akhir_pkl) setTanggalAkhir(src.tanggal_akhir_pkl);
+        if (src.periode_pkl) setPeriodePkl(src.periode_pkl);
+      }
+    }
+  }, [jenisSurat, dudiInput, gelPkl, editingSurat, suratList, lampiranList, siswaList]);
+
+  const handleResyncFromPermohonan = () => {
+    const source = findPermohonanSourceForPengantar({
+      dudi: dudiInput,
+      gelPkl,
+      suratList,
+      lampiranList,
+      siswaList,
+    });
+    if (source.matchedSiswaIds.length === 0) {
+      onNotify(
+        `Belum ditemukan arsip Surat Permohonan PKL untuk ${dudiInput || 'DUDI ini'} (${gelPkl}).`,
+        'info'
+      );
+      return;
+    }
+    setSelectedSiswaIds(source.matchedSiswaIds);
+    if (source.sourceSurat) {
+      const src = source.sourceSurat;
+      if (src.kota_dudi) setKotaDudi(src.kota_dudi);
+      if (src.cq_jabatan) setCqJabatan(src.cq_jabatan);
+      if (src.program_keahlian) setProgramKeahlian(src.program_keahlian);
+      if (src.tanggal_awal_pkl) setTanggalAwal(src.tanggal_awal_pkl);
+      if (src.tanggal_akhir_pkl) setTanggalAkhir(src.tanggal_akhir_pkl);
+      if (src.periode_pkl) setPeriodePkl(src.periode_pkl);
+    }
+    onNotify(
+      `Daftar siswa (${source.matchedSiswaIds.length} peserta) berhasil ditarik ulang dari Surat Permohonan ${dudiInput} (${gelPkl}).`,
+      'success'
+    );
+  };
 
   const tanggalSuratFull = useMemo(() => {
     const city = tempatSurat.trim();
@@ -319,22 +428,8 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
   const editingLinkedLampiranIds = useMemo(() => {
     if (!editingSurat) return undefined;
-    const oldDudi = normalizeText(editingSurat.dudi);
-    const oldGel = normalizeText(editingSurat.gel_pkl);
-    const oldStart = normalizeIndoDateKey(editingSurat.tanggal_awal_pkl);
-    const oldEnd = normalizeIndoDateKey(editingSurat.tanggal_akhir_pkl);
-
-    const ids = new Set<string>();
-    lampiranList.forEach((l) => {
-      const sameDudi = normalizeText(l.dudi) === oldDudi;
-      const sameGel = !oldGel || normalizeText(l.gel_pkl) === oldGel;
-      const sameStart = !oldStart || normalizeIndoDateKey(l.tanggal_awal_pkl) === oldStart;
-      const sameEnd = !oldEnd || normalizeIndoDateKey(l.tanggal_akhir_pkl) === oldEnd;
-      if (sameDudi && sameGel && sameStart && sameEnd) {
-        ids.add(l.id);
-      }
-    });
-    return ids;
+    const linked = getLampiranForSuratRow(editingSurat, lampiranList);
+    return new Set(linked.map((l) => l.id));
   }, [editingSurat, lampiranList]);
 
   const studentConflictMap = useMemo(
@@ -344,9 +439,23 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         startDate: tanggalAwal,
         endDate: tanggalAkhir,
         existingLampiran: lampiranList,
+        suratList,
+        targetJenisSurat: jenisSurat,
+        targetDudi: dudiInput,
+        targetGelPkl: gelPkl,
         excludeLampiranIds: editingLinkedLampiranIds,
       }),
-    [siswaList, tanggalAwal, tanggalAkhir, lampiranList, editingLinkedLampiranIds]
+    [
+      siswaList,
+      tanggalAwal,
+      tanggalAkhir,
+      lampiranList,
+      suratList,
+      jenisSurat,
+      dudiInput,
+      gelPkl,
+      editingLinkedLampiranIds,
+    ]
   );
 
   const selectedConflicts = useMemo(
@@ -356,6 +465,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         startDate: tanggalAwal,
         endDate: tanggalAkhir,
         existingLampiran: lampiranList,
+        suratList,
+        targetJenisSurat: jenisSurat,
+        targetDudi: dudiInput,
+        targetGelPkl: gelPkl,
         excludeLampiranIds: editingLinkedLampiranIds,
       }),
     [
@@ -363,6 +476,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       tanggalAwal,
       tanggalAkhir,
       lampiranList,
+      suratList,
+      jenisSurat,
+      dudiInput,
+      gelPkl,
       editingLinkedLampiranIds,
     ]
   );
@@ -434,17 +551,17 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       };
     }
 
-    // Merged Mode: pull saved rows for same DUDI + overlay active draft
+    // Merged Mode: pull saved stage-isolated rows for same DUDI
     const targetDudiKey = normalizeText(dudiInput);
-    const savedSurat = suratList
-      .filter((s) => normalizeText(s.dudi) === targetDudiKey)
-      .sort((a, b) => a.no - b.no);
-    const savedLampiran = lampiranList
-      .filter((l) => normalizeText(l.dudi) === targetDudiKey)
-      .sort((a, b) => a.no - b.no);
+    const { suratRows: savedSurat, lampiranRows: savedLampiran } = resolveArchiveViewForDudi({
+      dudiKey: targetDudiKey,
+      jenisSurat,
+      suratList,
+      lampiranList,
+    });
 
     const sRows: PreviewSuratRow[] = savedSurat.map((s) => {
-      const count = countMatchingLampiran(s, savedLampiran);
+      const count = countMatchingLampiran(s, savedLampiran, jenisSurat);
       return {
         id: s.id,
         jumlah: count > 0 ? count : s.jumlah_siswa_perkelompok,
@@ -516,12 +633,23 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     periodePkl,
     programKeahlian,
     previewMode,
+    jenisSurat,
     suratList,
     lampiranList,
   ]);
 
   const executeSaveToDatabase = () => {
     if (!dudiInput.trim() || selectedSiswaObjects.length === 0) return;
+
+    const isPromotingPermohonanToNewPengantar =
+      Boolean(editingSurat) &&
+      inferSuratStage(editingSurat!) === 'permohonan' &&
+      jenisSurat === 'pengantar';
+
+    const targetSuratId =
+      editingSurat && !isPromotingPermohonanToNewPengantar
+        ? editingSurat.id
+        : generateUid('surat');
 
     const startLampNo = getNextNumber(lampiranList);
     const newLampiran: LampiranRecord[] = selectedSiswaObjects.map((s, idx) => ({
@@ -540,11 +668,14 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       tanggal_awal_pkl: tanggalAwal,
       tanggal_akhir_pkl: tanggalAkhir,
       periode_pkl: periodePkl,
+      jenis_surat: jenisSurat,
+      surat_id: targetSuratId,
     }));
 
-    if (editingSurat) {
+    if (editingSurat && !isPromotingPermohonanToNewPengantar) {
       const updatedSurat: SuratRecord = {
         ...editingSurat,
+        jenis_surat: jenisSurat,
         gel_pkl: gelPkl,
         tanggal_surat_permohonan:
           jenisSurat === 'permohonan'
@@ -580,15 +711,21 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       return;
     }
 
+    const permRef = permohonanSource?.sourceSurat || (isPromotingPermohonanToNewPengantar ? editingSurat : null);
     const nextSuratNo = getNextNumber(suratList);
     const newSurat: SuratRecord = {
-      id: generateUid('surat'),
+      id: targetSuratId,
       no: nextSuratNo,
+      jenis_surat: jenisSurat,
       gel_pkl: gelPkl,
       tanggal_surat_permohonan:
-        jenisSurat === 'permohonan' ? tanggalSuratFull : `${tempatSurat}, 2 Juli 2026`,
+        jenisSurat === 'permohonan'
+          ? tanggalSuratFull
+          : permRef?.tanggal_surat_permohonan || `${tempatSurat}, 2 Juli 2026`,
       nomor_surat_permohonan:
-        jenisSurat === 'permohonan' ? nomorSurat : '400.14.5/.../101.6.16.9/2026',
+        jenisSurat === 'permohonan'
+          ? nomorSurat
+          : permRef?.nomor_surat_permohonan || '400.14.5/.../101.6.16.9/2026',
       tanggal_surat_pengantar:
         jenisSurat === 'pengantar' ? tanggalSuratFull : `${tempatSurat}, 30 November 2026`,
       nomor_surat_pengantar:
@@ -604,8 +741,11 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     };
 
     onSaveBatch(newSurat, newLampiran);
+    if (isPromotingPermohonanToNewPengantar) {
+      onCancelEdit();
+    }
     onNotify(
-      `Surat (${gelPkl}) & ${newLampiran.length} peserta untuk ${dudiInput} disimpan permanen ke database.`,
+      `Surat ${jenisSurat === 'permohonan' ? 'Permohonan' : 'Pengantar'} (${gelPkl}) & ${newLampiran.length} peserta untuk ${dudiInput} disimpan terpisah tanpa mengubah arsip Permohonan.`,
       'success'
     );
   };
@@ -1033,6 +1173,41 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                     </button>
                   </div>
                 </div>
+
+                {jenisSurat === 'pengantar' && (
+                  <div className="bg-blue-50/80 border border-blue-200 rounded-md px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] text-blue-950 leading-snug">
+                      {permohonanSource && permohonanSource.matchedSiswaIds.length > 0 ? (
+                        <>
+                          <span className="font-semibold">
+                            Sumber Surat Permohonan ({permohonanSource.matchedSiswaIds.length} siswa)
+                          </span>
+                          {isEditedFromPermohonan && (
+                            <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-900 border border-amber-300 rounded">
+                              Diedit manual
+                            </span>
+                          )}
+                          <div className="text-[10.5px] text-blue-800 mt-0.5">
+                            Perubahan daftar siswa di sini tidak mengubah arsip Surat Permohonan.
+                          </div>
+                        </>
+                      ) : (
+                        <span className="text-slate-700">
+                          Belum ada arsip Surat Permohonan untuk{' '}
+                          <strong>{dudiInput || 'DUDI ini'}</strong> ({gelPkl}) — silakan pilih siswa manual.
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleResyncFromPermohonan}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-blue-800 bg-white hover:bg-blue-100 border border-blue-300 rounded transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      Tarik Ulang dari Surat Permohonan
+                    </button>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <select

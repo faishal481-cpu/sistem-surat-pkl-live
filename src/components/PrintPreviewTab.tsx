@@ -22,6 +22,7 @@ import {
   countMatchingLampiran,
   normalizeIndoDateKey,
   normalizeText,
+  resolveArchiveViewForDudi,
 } from '../utils/formatters';
 import { buildPdfFilename, exportOfficialDocumentToPdf } from '../utils/pdfExport';
 import {
@@ -136,17 +137,16 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [dudiDropdownOpen]);
 
-  const dudiSuratRows = useMemo(() => {
-    return suratList
-      .filter((s) => normalizeText(s.dudi) === activeDudiKey)
-      .sort((a, b) => a.no - b.no);
-  }, [suratList, activeDudiKey]);
-
-  const dudiLampiranRows = useMemo(() => {
-    return lampiranList
-      .filter((l) => normalizeText(l.dudi) === activeDudiKey)
-      .sort((a, b) => a.no - b.no);
-  }, [lampiranList, activeDudiKey]);
+  const { suratRows: dudiSuratRows, lampiranRows: dudiLampiranRows } = useMemo(
+    () =>
+      resolveArchiveViewForDudi({
+        dudiKey: activeDudiKey,
+        jenisSurat,
+        suratList,
+        lampiranList,
+      }),
+    [activeDudiKey, jenisSurat, suratList, lampiranList]
+  );
 
   const primarySurat = dudiSuratRows[0];
   const dudiInfo = uniqueDudis.find((d) => normalizeText(d.dudi) === activeDudiKey);
@@ -166,7 +166,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
 
   const previewSuratRows = useMemo<PreviewSuratRow[]>(() => {
     return dudiSuratRows.map((row) => {
-      const matchedCount = countMatchingLampiran(row, dudiLampiranRows);
+      const matchedCount = countMatchingLampiran(row, dudiLampiranRows, jenisSurat);
       const jumlah = matchedCount > 0 ? matchedCount : row.jumlah_siswa_perkelompok;
       return {
         id: row.id,
@@ -177,7 +177,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
         gel_pkl: row.gel_pkl,
       };
     });
-  }, [dudiSuratRows, dudiLampiranRows]);
+  }, [dudiSuratRows, dudiLampiranRows, jenisSurat]);
 
   const totalPesertaDudi = useMemo(() => {
     if (dudiLampiranRows.length > 0) return dudiLampiranRows.length;
