@@ -233,7 +233,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
     if (!previewContainerRef.current || !activeDudiKey) return;
     setIsExportingPdf(true);
     try {
-      const filename = buildPdfFilename('Arsip_DUDI_PKL', namaDudi, tanggalSurat);
+      const filename = buildPdfFilename(jenisSurat, namaDudi, tanggalSurat);
       await exportOfficialDocumentToPdf({
         containerEl: previewContainerRef.current,
         filename,

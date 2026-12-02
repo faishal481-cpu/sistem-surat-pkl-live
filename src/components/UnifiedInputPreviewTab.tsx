@@ -771,8 +771,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     if (!previewContainerRef.current) return;
     setIsExportingPdf(true);
     try {
-      const prefix = jenisSurat === 'permohonan' ? 'Surat_Permohonan_PKL' : 'Surat_Pengantar_PKL';
-      const filename = buildPdfFilename(prefix, dudiInput, tanggalSuratFull);
+      const filename = buildPdfFilename(jenisSurat, dudiInput, tanggalSuratFull);
       await exportOfficialDocumentToPdf({
         containerEl: previewContainerRef.current,
         filename,

@@ -1,6 +1,6 @@
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
-import { LampiranOrientation, PaperSize } from '../types';
+import { JenisSurat, LampiranOrientation, PaperSize } from '../types';
 import { isoDateToIndo } from './formatters';
 
 interface ExportPdfParams {
@@ -12,35 +12,46 @@ interface ExportPdfParams {
 
 const PDF_STAGE_ATTR = 'data-pdf-render-stage';
 
-function getTodayIndoSlug(): string {
+function getTodayIndoLabel(): string {
   const now = new Date();
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
-  return isoDateToIndo(`${y}-${m}-${d}`).replace(/\s+/g, '_');
+  return isoDateToIndo(`${y}-${m}-${d}`);
+}
+
+function sanitizeFilenameSegment(value: string): string {
+  return value
+    .replace(/[\\/:*?"<>|\u0000-\u001F]/g, '-')
+    .replace(/\s+/g, ' ')
+    .replace(/-{2,}/g, '-')
+    .trim()
+    .replace(/^-+|-+$/g, '')
+    .trim();
 }
 
 export function buildPdfFilename(
-  prefix: string,
+  jenisSurat: JenisSurat,
   namaDudi: string,
   tanggalSuratFull: string
 ): string {
-  const cleanDudi = (namaDudi || 'DUDI')
-    .trim()
-    .replace(/[^a-zA-Z0-9\s-]/g, '')
-    .replace(/\s+/g, '_')
-    .replace(/_+/g, '_')
-    .slice(0, 40);
+  const prefix = jenisSurat === 'permohonan' ? 'Surat Permohonan' : 'Surat Pengantar';
 
-  const datePartRaw = (tanggalSuratFull || '').includes(',')
-    ? tanggalSuratFull.split(',').slice(1).join(',').trim()
-    : tanggalSuratFull.trim();
+  const rawDudi = (namaDudi || '').trim();
+  const sanitizedDudi = rawDudi && rawDudi !== '-' ? sanitizeFilenameSegment(rawDudi) : '';
+  const cleanDudi = (sanitizedDudi || 'DUDI').slice(0, 80).trim();
 
-  const cleanDate = datePartRaw
-    ? datePartRaw.replace(/[^a-zA-Z0-9\s-]/g, '').replace(/\s+/g, '_')
-    : getTodayIndoSlug();
+  const rawTanggal = (tanggalSuratFull || '').trim();
+  const datePartRaw = rawTanggal.includes(',')
+    ? rawTanggal.split(',').slice(1).join(',').trim()
+    : rawTanggal;
+  const sanitizedDate = datePartRaw
+    ? sanitizeFilenameSegment(datePartRaw).replace(/\.+$/, '').trim()
+    : '';
+  const cleanDate =
+    sanitizedDate && !/^[.\-\s]+$/.test(sanitizedDate) ? sanitizedDate : getTodayIndoLabel();
 
-  return `${prefix}_${cleanDudi || 'DUDI'}_${cleanDate}.pdf`;
+  return `${prefix}_${cleanDudi}_${cleanDate}.pdf`;
 }
 
 const PDF_TABLE_AND_LAYOUT_CSS = `
