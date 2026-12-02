@@ -15,6 +15,8 @@ import {
   Info,
   LogIn,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Printer,
   RefreshCw,
   Settings2,
@@ -124,10 +126,26 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('terpadu');
   const [arsipSubTab, setArsipSubTab] = useState<'surat' | 'lampiran' | 'log'>('surat');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editingSurat, setEditingSurat] = useState<SuratRecord | null>(null);
   const [plotingPrefill, setPlotingPrefill] = useState<PlotingDraftPrefill | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        if (window.innerWidth >= 1024) {
+          setDesktopSidebarOpen((prev) => !prev);
+        } else {
+          setMobileMenuOpen((prev) => !prev);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // Cloud Sync State
   const [cloudUser, setCloudUser] = useState<User | null>(null);
@@ -826,163 +844,242 @@ export default function App() {
 
   return (
     <div className="app-shell min-h-screen flex bg-slate-50 text-slate-900">
-      {/* Desktop Sidebar */}
-      <aside className="no-print hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-r border-slate-200 sticky top-0 h-screen">
-        <div className="px-5 py-5 border-b border-slate-200">
-          <div className="text-sm font-bold text-slate-900 leading-snug">
-            Administrasi Surat PKL
+      {/* Desktop Collapsible Sidebar */}
+      <aside
+        aria-hidden={!desktopSidebarOpen}
+        className={`no-print hidden lg:flex lg:flex-col shrink-0 bg-white sticky top-0 h-screen overflow-hidden transition-all duration-300 ease-in-out ${
+          desktopSidebarOpen
+            ? 'w-64 border-r border-slate-200 opacity-100'
+            : 'w-0 border-r-0 opacity-0 pointer-events-none'
+        }`}
+      >
+        <div className="w-64 h-full flex flex-col">
+          <div className="px-4 py-4 border-b border-slate-200 flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-slate-900 leading-snug">
+                Administrasi Surat PKL
+              </div>
+              <div className="text-xs text-slate-500 mt-1">
+                SMK Negeri 3 Kota Madiun
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDesktopSidebarOpen(false)}
+              title="Sembunyikan Menu (Ctrl+B)"
+              aria-label="Sembunyikan Menu"
+              className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer shrink-0"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
           </div>
-          <div className="text-xs text-slate-500 mt-1">
-            SMK Negeri 3 Kota Madiun
-          </div>
-        </div>
 
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label="Navigasi Utama">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveTab(item.id)}
-                className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-md text-left transition-colors cursor-pointer ${
-                  isActive
-                    ? 'bg-blue-50 text-blue-800'
-                    : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                <Icon
-                  className={`w-4 h-4 mt-0.5 shrink-0 ${
-                    isActive ? 'text-blue-700' : 'text-slate-500'
+          <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label="Navigasi Utama">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  tabIndex={desktopSidebarOpen ? 0 : -1}
+                  className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-md text-left transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-blue-50 text-blue-800'
+                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
                   }`}
-                />
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold truncate">{item.label}</div>
-                  <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                    {item.shortDesc}
+                >
+                  <Icon
+                    className={`w-4 h-4 mt-0.5 shrink-0 ${
+                      isActive ? 'text-blue-700' : 'text-slate-500'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold truncate">{item.label}</div>
+                    <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                      {item.shortDesc}
+                    </div>
                   </div>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Summary & Quick Settings in Sidebar Footer */}
+          <div className="p-4 border-t border-slate-200 space-y-3 bg-slate-50/60">
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-white border border-slate-200 rounded p-2">
+                <div className="text-[11px] text-slate-500">Siswa</div>
+                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                  {db.siswa.length}
                 </div>
-              </button>
-            );
-          })}
-        </nav>
+              </div>
+              <div className="bg-white border border-slate-200 rounded p-2">
+                <div className="text-[11px] text-slate-500">DUDI</div>
+                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                  {db.dudi.length}
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded p-2">
+                <div className="text-[11px] text-slate-500">Surat</div>
+                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                  {db.surat.length}
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded p-2">
+                <div className="text-[11px] text-slate-500">Lampiran</div>
+                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                  {db.lampiran.length}
+                </div>
+              </div>
+            </div>
 
-        {/* Summary & Quick Settings in Sidebar Footer */}
-        <div className="p-4 border-t border-slate-200 space-y-3 bg-slate-50/60">
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="bg-white border border-slate-200 rounded p-2">
-              <div className="text-[11px] text-slate-500">Siswa</div>
-              <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
-                {db.siswa.length}
-              </div>
-            </div>
-            <div className="bg-white border border-slate-200 rounded p-2">
-              <div className="text-[11px] text-slate-500">DUDI</div>
-              <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
-                {db.dudi.length}
-              </div>
-            </div>
-            <div className="bg-white border border-slate-200 rounded p-2">
-              <div className="text-[11px] text-slate-500">Surat</div>
-              <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
-                {db.surat.length}
-              </div>
-            </div>
-            <div className="bg-white border border-slate-200 rounded p-2">
-              <div className="text-[11px] text-slate-500">Lampiran</div>
-              <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
-                {db.lampiran.length}
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              tabIndex={desktopSidebarOpen ? 0 : -1}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md transition-colors cursor-pointer"
+            >
+              <Settings2 className="w-3.5 h-3.5" />
+              Pengaturan Kop &amp; TTD
+            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md transition-colors cursor-pointer"
-          >
-            <Settings2 className="w-3.5 h-3.5" />
-            Pengaturan Kop &amp; TTD
-          </button>
         </div>
       </aside>
 
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="no-print fixed inset-0 z-40 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-slate-900/40"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <div className="relative z-10 w-72 bg-white h-full flex flex-col border-r border-slate-200">
-            <div className="px-4 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <div className="text-sm font-bold text-slate-900">Administrasi Surat PKL</div>
-                <div className="text-xs text-slate-500">SMK Negeri 3 Kota Madiun</div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 text-slate-500 hover:text-slate-900 rounded"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      {/* Mobile & Tablet Drawer */}
+      <div
+        aria-hidden={!mobileMenuOpen}
+        className={`no-print fixed inset-0 z-40 lg:hidden flex transition-opacity duration-300 ${
+          mobileMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+        }`}
+      >
+        <div
+          className="fixed inset-0 bg-slate-900/40"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+        <div
+          className={`relative z-10 w-72 bg-white h-full flex flex-col border-r border-slate-200 transform transition-transform duration-300 ease-in-out ${
+            mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          <div className="px-4 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-slate-900 truncate">Administrasi Surat PKL</div>
+              <div className="text-xs text-slate-500 truncate">SMK Negeri 3 Kota Madiun</div>
             </div>
-            <nav className="flex-1 p-3 space-y-1">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-left text-xs font-semibold ${
-                      isActive
-                        ? 'bg-blue-50 text-blue-800'
-                        : 'text-slate-700 hover:bg-slate-100'
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              title="Sembunyikan Menu (Ctrl+B)"
+              aria-label="Sembunyikan Menu"
+              className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer shrink-0"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          </div>
+          <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label="Navigasi Mobile">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-md text-left transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-blue-50 text-blue-800'
+                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon
+                    className={`w-4 h-4 mt-0.5 shrink-0 ${
+                      isActive ? 'text-blue-700' : 'text-slate-500'
                     }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-            <div className="p-4 border-t border-slate-200">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setSettingsOpen(true);
-                }}
-                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 rounded-md"
-              >
-                <Settings2 className="w-3.5 h-3.5" />
-                Pengaturan Kop &amp; TTD
-              </button>
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold truncate">{item.label}</div>
+                    <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                      {item.shortDesc}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </nav>
+          <div className="p-4 border-t border-slate-200 space-y-3 bg-slate-50/60">
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-white border border-slate-200 rounded p-2">
+                <div className="text-[11px] text-slate-500">Siswa</div>
+                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                  {db.siswa.length}
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded p-2">
+                <div className="text-[11px] text-slate-500">DUDI</div>
+                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                  {db.dudi.length}
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded p-2">
+                <div className="text-[11px] text-slate-500">Surat</div>
+                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                  {db.surat.length}
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded p-2">
+                <div className="text-[11px] text-slate-500">Lampiran</div>
+                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                  {db.lampiran.length}
+                </div>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setSettingsOpen(true);
+              }}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md transition-colors cursor-pointer"
+            >
+              <Settings2 className="w-3.5 h-3.5" />
+              Pengaturan Kop &amp; TTD
+            </button>
           </div>
         </div>
-      )}
+      </div>
 
       {/* Main Content Area */}
-      <div className="app-main-col flex-1 min-w-0 flex flex-col">
+      <div className="app-main-col flex-1 min-w-0 flex flex-col transition-all duration-300">
         {/* Top Workspace Header */}
         <header className="no-print bg-white border-b border-slate-200 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 sticky top-0 z-20">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 text-slate-600 hover:text-slate-900 bg-slate-100 rounded-md"
-              aria-label="Buka menu navigasi"
+              title="Tampilkan Menu (Ctrl+B)"
+              aria-label="Tampilkan Menu"
+              className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer"
             >
               <Menu className="w-4 h-4" />
             </button>
+            {!desktopSidebarOpen && (
+              <button
+                type="button"
+                onClick={() => setDesktopSidebarOpen(true)}
+                title="Tampilkan Menu (Ctrl+B)"
+                aria-label="Tampilkan Menu"
+                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-md transition-colors cursor-pointer shrink-0"
+              >
+                <PanelLeftOpen className="w-4 h-4 text-slate-600" />
+                <span>Menu</span>
+              </button>
+            )}
             <div className="min-w-0">
               <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
                 {currentNav.label}
@@ -1075,7 +1172,11 @@ export default function App() {
         </header>
 
         {/* Main Viewport */}
-        <main className="app-main-content flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto print:p-0 print:max-w-none">
+        <main
+          className={`app-main-content flex-1 p-4 sm:p-6 w-full mx-auto transition-all duration-300 print:p-0 print:max-w-none ${
+            desktopSidebarOpen ? 'max-w-[1600px]' : 'max-w-none'
+          }`}
+        >
           {activeTab === 'terpadu' && (
             <UnifiedInputPreviewTab
               siswaList={db.siswa}
