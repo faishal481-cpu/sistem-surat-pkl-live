@@ -1,5 +1,6 @@
 import { DEFAULT_SETTINGS, getSeedDatabase } from '../data/seedData';
 import { AppDatabase } from '../types';
+import { sortDudiAlphabetical } from './formatters';
 import { deriveInitialPlotingFromDatabase } from './plotingSync';
 
 const DB_NAME = 'smkn3_pkl_admin_db';
@@ -31,7 +32,7 @@ function normalizeLoadedDb(raw: Partial<AppDatabase> | null | undefined): AppDat
   if (!raw || typeof raw !== 'object') return seed;
   const rawSiswa = Array.isArray(raw.siswa) ? raw.siswa : seed.siswa;
   const rawDudi = Array.isArray(raw.dudi) ? raw.dudi : seed.dudi;
-  const normalizedDudi = rawDudi.map((d, idx) => ({ ...d, no: Number(d.no) || idx + 1 }));
+  const normalizedDudi = sortDudiAlphabetical(rawDudi);
   const rawSurat = Array.isArray(raw.surat) ? raw.surat : seed.surat;
   const rawLampiran = Array.isArray(raw.lampiran) ? raw.lampiran : seed.lampiran;
   const rawPloting = Array.isArray(raw.ploting)

@@ -3,6 +3,7 @@ import { Calculator, Edit3, Eraser, Plus, RefreshCw, Save, Search, Trash2 } from
 import { CqJabatanItem, Dudi, LampiranRecord, SuratRecord } from '../types';
 import { matchDudiWithMaster } from '../utils/dudiMatching';
 import {
+  compareIndoAlpha,
   countMatchingLampiran,
   detectOfficialJurusansFromStudents,
   estimatePeriodeFromDates,
@@ -326,11 +327,16 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
   }, [suratList, searchCriteria, searchQuery, appliedQuery, filterDate]);
 
   const dudiOptions = useMemo(() => {
-    const set = new Set<string>(dudiList.map((d) => d.nama_dudi));
-    suratList.forEach((s) => {
-      if (s.dudi) set.add(s.dudi);
+    const map = new Map<string, string>();
+    dudiList.forEach((d) => {
+      const k = normalizeText(d.nama_dudi);
+      if (k && !map.has(k)) map.set(k, d.nama_dudi);
     });
-    return Array.from(set).sort();
+    suratList.forEach((s) => {
+      const k = normalizeText(s.dudi);
+      if (k && !map.has(k)) map.set(k, s.dudi);
+    });
+    return Array.from(map.values()).sort(compareIndoAlpha);
   }, [dudiList, suratList]);
 
   const toggleCheck = (id: string) => {

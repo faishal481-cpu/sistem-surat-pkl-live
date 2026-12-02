@@ -67,10 +67,21 @@ import {
 } from './utils/cloudSync';
 import { exportDatabaseToExcel, ImportedExcelResult } from './utils/excel';
 import {
+  ensureMasterDudiEntry,
+  mergeCqLists,
+  mergeDudiLists,
+  mergePlotingLists,
+  mergeProgramKeahlianLists,
+  mergeSiswaLists,
+} from './utils/dataMerge';
+import { canonicalizeDudiName, matchDudiWithMaster } from './utils/dudiMatching';
+import {
+  countMatchingLampiran,
   getLampiranForSuratRow,
   normalizeIndoDateKey,
   normalizeText,
   renumberSequential,
+  sortDudiAlphabetical,
 } from './utils/formatters';
 import {
   deriveInitialPlotingFromDatabase,
@@ -227,9 +238,18 @@ export default function App() {
           nextEditInfo = cloudPatch.lastEditInfo;
         }
 
+        const normalizedDatasets = cloudPatch.datasets
+          ? {
+              ...cloudPatch.datasets,
+              ...(cloudPatch.datasets.dudi
+                ? { dudi: sortDudiAlphabetical(cloudPatch.datasets.dudi) }
+                : {}),
+            }
+          : {};
+
         const merged: AppDatabase = {
           ...prev,
-          ...(cloudPatch.datasets || {}),
+          ...normalizedDatasets,
           settings: nextSettings,
           lastUpdatedMap: nextMap,
           lastEditInfo: nextEditInfo,
@@ -449,17 +469,45 @@ export default function App() {
     }
   };
 
-  // Unified Batch Save (adds SuratRecord + selected LampiranRecord items + syncs to Ploting PKL)
+  // Unified Batch Save (adds SuratRecord + selected LampiranRecord items + syncs to Ploting PKL & Master DUDI)
   const handleSaveBatch = (suratRecord: SuratRecord, lampiranRecords: LampiranRecord[]) => {
     const editor = getActiveEditorEmail();
     const nowTs = Date.now();
-    const stampedSurat: SuratRecord = { ...suratRecord, updatedBy: editor, updatedAt: nowTs };
-    const stampedLampiran: LampiranRecord[] = lampiranRecords.map((l) => ({
-      ...l,
-      updatedBy: editor,
-      updatedAt: nowTs,
-    }));
-    mutateDb(['surat', 'lampiran', 'ploting', 'changeLogs'], (prev) => {
+    const dudiPrecheck = ensureMasterDudiEntry({
+      dudiList: dbRef.current.dudi,
+      namaDudi: suratRecord.dudi,
+      kotaDudi: suratRecord.kota_dudi,
+      cqJabatan: suratRecord.cq_jabatan,
+      editor,
+      timestamp: nowTs,
+    });
+    const slices: SyncSliceKey[] = dudiPrecheck.added
+      ? ['dudi', 'surat', 'lampiran', 'ploting', 'changeLogs']
+      : ['surat', 'lampiran', 'ploting', 'changeLogs'];
+
+    mutateDb(slices, (prev) => {
+      const ensured = ensureMasterDudiEntry({
+        dudiList: prev.dudi,
+        namaDudi: suratRecord.dudi,
+        kotaDudi: suratRecord.kota_dudi,
+        cqJabatan: suratRecord.cq_jabatan,
+        editor,
+        timestamp: nowTs,
+      });
+      const resolvedDudi = ensured.canonicalName || suratRecord.dudi;
+      const stampedSurat: SuratRecord = {
+        ...suratRecord,
+        dudi: resolvedDudi,
+        updatedBy: editor,
+        updatedAt: nowTs,
+      };
+      const stampedLampiran: LampiranRecord[] = lampiranRecords.map((l) => ({
+        ...l,
+        dudi: resolvedDudi,
+        updatedBy: editor,
+        updatedAt: nowTs,
+      }));
+
       const nextSurat = renumberSequential([...prev.surat, stampedSurat]);
       const nextLampiran = renumberSequential([...prev.lampiran, ...stampedLampiran]);
       const nextPloting = syncPlotingFromSuratBatch({
@@ -467,7 +515,7 @@ export default function App() {
         suratRecord: stampedSurat,
         lampiranRecords: stampedLampiran,
         siswaList: prev.siswa,
-        dudiList: prev.dudi,
+        dudiList: ensured.nextDudiList,
       }).map((p) => (p.surat_id === stampedSurat.id ? { ...p, updatedBy: editor, updatedAt: nowTs } : p));
       const studentNames = stampedLampiran.map((l) => l.nama_siswa).slice(0, 4).join(', ');
       const extraCount = stampedLampiran.length > 4 ? ` (+${stampedLampiran.length - 4} lainnya)` : '';
@@ -481,6 +529,7 @@ export default function App() {
       });
       return {
         ...prev,
+        dudi: ensured.nextDudiList,
         surat: nextSurat,
         lampiran: nextLampiran,
         ploting: nextPloting,
@@ -489,7 +538,7 @@ export default function App() {
     });
   };
 
-  // Unified Batch Update (updates SuratRecord + replaces ONLY its own stage-linked LampiranRecord items + syncs Ploting PKL)
+  // Unified Batch Update (updates SuratRecord + replaces ONLY its own stage-linked LampiranRecord items + syncs Ploting PKL & Master DUDI)
   const handleUpdateBatch = (
     oldSurat: SuratRecord,
     updatedSurat: SuratRecord,
@@ -497,13 +546,41 @@ export default function App() {
   ) => {
     const editor = getActiveEditorEmail();
     const nowTs = Date.now();
-    const stampedSurat: SuratRecord = { ...updatedSurat, updatedBy: editor, updatedAt: nowTs };
-    const stampedLampiran: LampiranRecord[] = newLampiranRecords.map((l) => ({
-      ...l,
-      updatedBy: editor,
-      updatedAt: nowTs,
-    }));
-    mutateDb(['surat', 'lampiran', 'ploting', 'changeLogs'], (prev) => {
+    const dudiPrecheck = ensureMasterDudiEntry({
+      dudiList: dbRef.current.dudi,
+      namaDudi: updatedSurat.dudi,
+      kotaDudi: updatedSurat.kota_dudi,
+      cqJabatan: updatedSurat.cq_jabatan,
+      editor,
+      timestamp: nowTs,
+    });
+    const slices: SyncSliceKey[] = dudiPrecheck.added
+      ? ['dudi', 'surat', 'lampiran', 'ploting', 'changeLogs']
+      : ['surat', 'lampiran', 'ploting', 'changeLogs'];
+
+    mutateDb(slices, (prev) => {
+      const ensured = ensureMasterDudiEntry({
+        dudiList: prev.dudi,
+        namaDudi: updatedSurat.dudi,
+        kotaDudi: updatedSurat.kota_dudi,
+        cqJabatan: updatedSurat.cq_jabatan,
+        editor,
+        timestamp: nowTs,
+      });
+      const resolvedDudi = ensured.canonicalName || updatedSurat.dudi;
+      const stampedSurat: SuratRecord = {
+        ...updatedSurat,
+        dudi: resolvedDudi,
+        updatedBy: editor,
+        updatedAt: nowTs,
+      };
+      const stampedLampiran: LampiranRecord[] = newLampiranRecords.map((l) => ({
+        ...l,
+        dudi: resolvedDudi,
+        updatedBy: editor,
+        updatedAt: nowTs,
+      }));
+
       const linkedRows = getLampiranForSuratRow(oldSurat, prev.lampiran);
       const linkedIds = new Set(linkedRows.map((l) => l.id));
       const removedCount = linkedIds.size;
@@ -513,7 +590,7 @@ export default function App() {
         suratRecord: stampedSurat,
         lampiranRecords: stampedLampiran,
         siswaList: prev.siswa,
-        dudiList: prev.dudi,
+        dudiList: ensured.nextDudiList,
         oldSurat,
       }).map((p) => (p.surat_id === stampedSurat.id ? { ...p, updatedBy: editor, updatedAt: nowTs } : p));
 
@@ -529,6 +606,7 @@ export default function App() {
 
       return {
         ...prev,
+        dudi: ensured.nextDudiList,
         surat: renumberSequential(
           prev.surat.map((s) => (s.id === stampedSurat.id ? stampedSurat : s))
         ),
@@ -540,12 +618,37 @@ export default function App() {
     setEditingSurat(null);
   };
 
-  // Database Surat handlers
+  // Database Surat handlers (with Master DUDI & linked Lampiran/Ploting cascade)
   const handleAddSurat = (record: SuratRecord) => {
     const editor = getActiveEditorEmail();
     const nowTs = Date.now();
-    const stamped: SuratRecord = { ...record, updatedBy: editor, updatedAt: nowTs };
-    mutateDb(['surat', 'changeLogs'], (prev) => {
+    const dudiPrecheck = ensureMasterDudiEntry({
+      dudiList: dbRef.current.dudi,
+      namaDudi: record.dudi,
+      kotaDudi: record.kota_dudi,
+      cqJabatan: record.cq_jabatan,
+      editor,
+      timestamp: nowTs,
+    });
+    const slices: SyncSliceKey[] = dudiPrecheck.added
+      ? ['dudi', 'surat', 'changeLogs']
+      : ['surat', 'changeLogs'];
+
+    mutateDb(slices, (prev) => {
+      const ensured = ensureMasterDudiEntry({
+        dudiList: prev.dudi,
+        namaDudi: record.dudi,
+        kotaDudi: record.kota_dudi,
+        cqJabatan: record.cq_jabatan,
+        editor,
+        timestamp: nowTs,
+      });
+      const stamped: SuratRecord = {
+        ...record,
+        dudi: ensured.canonicalName || record.dudi,
+        updatedBy: editor,
+        updatedAt: nowTs,
+      };
       const nextSurat = renumberSequential([...prev.surat, stamped]);
       const entry = createChangeLogEntry({
         entity: 'surat',
@@ -557,6 +660,7 @@ export default function App() {
       });
       return {
         ...prev,
+        dudi: ensured.nextDudiList,
         surat: nextSurat,
         changeLogs: prependChangeLog(prev.changeLogs, entry),
       };
@@ -566,12 +670,73 @@ export default function App() {
   const handleUpdateSurat = (record: SuratRecord) => {
     const editor = getActiveEditorEmail();
     const nowTs = Date.now();
-    const stamped: SuratRecord = { ...record, updatedBy: editor, updatedAt: nowTs };
-    mutateDb(['surat', 'changeLogs'], (prev) => {
+    const dudiPrecheck = ensureMasterDudiEntry({
+      dudiList: dbRef.current.dudi,
+      namaDudi: record.dudi,
+      kotaDudi: record.kota_dudi,
+      cqJabatan: record.cq_jabatan,
+      editor,
+      timestamp: nowTs,
+    });
+    const slices: SyncSliceKey[] = dudiPrecheck.added
+      ? ['dudi', 'surat', 'lampiran', 'ploting', 'changeLogs']
+      : ['surat', 'lampiran', 'ploting', 'changeLogs'];
+
+    mutateDb(slices, (prev) => {
+      const ensured = ensureMasterDudiEntry({
+        dudiList: prev.dudi,
+        namaDudi: record.dudi,
+        kotaDudi: record.kota_dudi,
+        cqJabatan: record.cq_jabatan,
+        editor,
+        timestamp: nowTs,
+      });
+      const stamped: SuratRecord = {
+        ...record,
+        dudi: ensured.canonicalName || record.dudi,
+        updatedBy: editor,
+        updatedAt: nowTs,
+      };
       const prevRecord = prev.surat.find((s) => s.id === stamped.id);
       const diffText = prevRecord
         ? describeSuratDiff(prevRecord, stamped)
         : `Memperbarui data surat ${stamped.dudi}`;
+
+      const nextLampiran = prev.lampiran.map((l) =>
+        l.surat_id === stamped.id
+          ? {
+              ...l,
+              dudi: stamped.dudi,
+              kota_dudi: stamped.kota_dudi || l.kota_dudi,
+              gel_pkl: stamped.gel_pkl || l.gel_pkl,
+              tanggal_awal_pkl: stamped.tanggal_awal_pkl || l.tanggal_awal_pkl,
+              tanggal_akhir_pkl: stamped.tanggal_akhir_pkl || l.tanggal_akhir_pkl,
+              periode_pkl: stamped.periode_pkl || l.periode_pkl,
+              updatedBy: editor,
+              updatedAt: nowTs,
+            }
+          : l
+      );
+
+      const nextPloting = prev.ploting.map((p) =>
+        p.surat_id === stamped.id
+          ? {
+              ...p,
+              dudi: stamped.dudi,
+              kota_dudi: stamped.kota_dudi || p.kota_dudi,
+              cq_jabatan: stamped.cq_jabatan || p.cq_jabatan,
+              program_keahlian: stamped.program_keahlian || p.program_keahlian,
+              gel_pkl: stamped.gel_pkl || p.gel_pkl,
+              tanggal_awal_pkl: stamped.tanggal_awal_pkl || p.tanggal_awal_pkl,
+              tanggal_akhir_pkl: stamped.tanggal_akhir_pkl || p.tanggal_akhir_pkl,
+              periode_pkl: stamped.periode_pkl || p.periode_pkl,
+              updated_at: nowTs,
+              updatedBy: editor,
+              updatedAt: nowTs,
+            }
+          : p
+      );
+
       const entry = createChangeLogEntry({
         entity: 'surat',
         action: 'UPDATE',
@@ -582,7 +747,10 @@ export default function App() {
       });
       return {
         ...prev,
+        dudi: ensured.nextDudiList,
         surat: prev.surat.map((s) => (s.id === stamped.id ? stamped : s)),
+        lampiran: nextLampiran,
+        ploting: nextPloting,
         changeLogs: prependChangeLog(prev.changeLogs, entry),
       };
     });
@@ -623,13 +791,66 @@ export default function App() {
     });
   };
 
-  // Database Lampiran handlers
+  // Database Lampiran handlers (with Ploting PKL & Surat count synchronization)
   const handleAddLampiran = (record: LampiranRecord) => {
     const editor = getActiveEditorEmail();
     const nowTs = Date.now();
-    const stamped: LampiranRecord = { ...record, updatedBy: editor, updatedAt: nowTs };
-    mutateDb(['lampiran', 'changeLogs'], (prev) => {
+    mutateDb(['lampiran', 'ploting', 'surat', 'changeLogs'], (prev) => {
+      const dudiMatch = matchDudiWithMaster(record.dudi, prev.dudi);
+      const canonicalDudi =
+        dudiMatch.dudi && (dudiMatch.matchType === 'exact' || dudiMatch.matchType === 'normalized')
+          ? dudiMatch.dudi.nama_dudi
+          : record.dudi;
+      const stamped: LampiranRecord = {
+        ...record,
+        dudi: canonicalDudi,
+        kota_dudi: record.kota_dudi || dudiMatch.dudi?.kota_dudi || '',
+        updatedBy: editor,
+        updatedAt: nowTs,
+      };
       const nextLampiran = renumberSequential([...prev.lampiran, stamped]);
+
+      const nextPloting =
+        stamped.tanggal_awal_pkl && stamped.tanggal_akhir_pkl
+          ? mergePlotingLists({
+              existing: prev.ploting,
+              incoming: [
+                {
+                  id: `plot_${nowTs}_${Math.random().toString(36).slice(2, 7)}`,
+                  no: prev.ploting.length + 1,
+                  nama_siswa: stamped.nama_siswa,
+                  nipd: stamped.nipd,
+                  rombel: stamped.rombel,
+                  jurusan: stamped.jurusan,
+                  dudi: stamped.dudi,
+                  kota_dudi: stamped.kota_dudi,
+                  cq_jabatan: dudiMatch.dudi?.cq_jabatan || 'HRD Manager',
+                  program_keahlian: stamped.jurusan,
+                  tanggal_awal_pkl: stamped.tanggal_awal_pkl,
+                  tanggal_akhir_pkl: stamped.tanggal_akhir_pkl,
+                  periode_pkl: stamped.periode_pkl,
+                  gel_pkl: stamped.gel_pkl,
+                  status: stamped.jenis_surat === 'permohonan' ? 'permohonan' : 'pengantar',
+                  surat_id: stamped.surat_id,
+                  updated_at: nowTs,
+                },
+              ],
+              mode: 'merge',
+              dudiList: prev.dudi,
+              siswaList: prev.siswa,
+              editor,
+              timestamp: nowTs,
+            })
+          : prev.ploting;
+
+      const nextSurat = prev.surat.map((s) => {
+        const linkedCount = countMatchingLampiran(s, nextLampiran);
+        if (linkedCount > 0 && linkedCount !== s.jumlah_siswa_perkelompok && (stamped.surat_id === s.id || normalizeText(s.dudi) === normalizeText(stamped.dudi))) {
+          return { ...s, jumlah_siswa_perkelompok: linkedCount, updatedBy: editor, updatedAt: nowTs };
+        }
+        return s;
+      });
+
       const entry = createChangeLogEntry({
         entity: 'lampiran',
         action: 'CREATE',
@@ -641,6 +862,8 @@ export default function App() {
       return {
         ...prev,
         lampiran: nextLampiran,
+        ploting: nextPloting,
+        surat: nextSurat,
         changeLogs: prependChangeLog(prev.changeLogs, entry),
       };
     });
@@ -649,12 +872,61 @@ export default function App() {
   const handleUpdateLampiran = (record: LampiranRecord) => {
     const editor = getActiveEditorEmail();
     const nowTs = Date.now();
-    const stamped: LampiranRecord = { ...record, updatedBy: editor, updatedAt: nowTs };
-    mutateDb(['lampiran', 'changeLogs'], (prev) => {
+    mutateDb(['lampiran', 'ploting', 'changeLogs'], (prev) => {
+      const dudiMatch = matchDudiWithMaster(record.dudi, prev.dudi);
+      const canonicalDudi =
+        dudiMatch.dudi && (dudiMatch.matchType === 'exact' || dudiMatch.matchType === 'normalized')
+          ? dudiMatch.dudi.nama_dudi
+          : record.dudi;
+      const stamped: LampiranRecord = {
+        ...record,
+        dudi: canonicalDudi,
+        kota_dudi: record.kota_dudi || dudiMatch.dudi?.kota_dudi || '',
+        updatedBy: editor,
+        updatedAt: nowTs,
+      };
       const prevRecord = prev.lampiran.find((l) => l.id === stamped.id);
       const diffText = prevRecord
         ? describeLampiranDiff(prevRecord, stamped)
         : `Memperbarui peserta ${stamped.nama_siswa}`;
+
+      const nextPloting = prev.ploting.map((p) => {
+        const sameStudent =
+          (stamped.nipd && p.nipd && normalizeText(p.nipd) === normalizeText(stamped.nipd)) ||
+          (prevRecord?.nama_siswa &&
+            normalizeText(p.nama_siswa) === normalizeText(prevRecord.nama_siswa)) ||
+          normalizeText(p.nama_siswa) === normalizeText(stamped.nama_siswa);
+        if (!sameStudent) return p;
+
+        const linkedBySurat = Boolean(stamped.surat_id && p.surat_id === stamped.surat_id);
+        const linkedByPrevWave =
+          Boolean(prevRecord) &&
+          normalizeText(p.dudi) === normalizeText(prevRecord!.dudi) &&
+          normalizeIndoDateKey(p.tanggal_awal_pkl) ===
+            normalizeIndoDateKey(prevRecord!.tanggal_awal_pkl) &&
+          normalizeIndoDateKey(p.tanggal_akhir_pkl) ===
+            normalizeIndoDateKey(prevRecord!.tanggal_akhir_pkl);
+
+        if (!linkedBySurat && !linkedByPrevWave) return p;
+
+        return {
+          ...p,
+          nama_siswa: stamped.nama_siswa,
+          nipd: stamped.nipd,
+          rombel: stamped.rombel,
+          jurusan: stamped.jurusan,
+          dudi: stamped.dudi,
+          kota_dudi: stamped.kota_dudi,
+          tanggal_awal_pkl: stamped.tanggal_awal_pkl,
+          tanggal_akhir_pkl: stamped.tanggal_akhir_pkl,
+          periode_pkl: stamped.periode_pkl,
+          gel_pkl: stamped.gel_pkl,
+          updated_at: nowTs,
+          updatedBy: editor,
+          updatedAt: nowTs,
+        };
+      });
+
       const entry = createChangeLogEntry({
         entity: 'lampiran',
         action: 'UPDATE',
@@ -666,6 +938,7 @@ export default function App() {
       return {
         ...prev,
         lampiran: prev.lampiran.map((l) => (l.id === stamped.id ? stamped : l)),
+        ploting: nextPloting,
         changeLogs: prependChangeLog(prev.changeLogs, entry),
       };
     });
@@ -673,9 +946,26 @@ export default function App() {
 
   const handleSaveAllLampiran = (nextList: LampiranRecord[]) => {
     const editor = getActiveEditorEmail();
-    mutateDb(['lampiran', 'changeLogs'], (prev) => {
+    const nowTs = Date.now();
+    mutateDb(['lampiran', 'surat', 'changeLogs'], (prev) => {
       const nextIds = new Set(nextList.map((l) => l.id));
       const deletedRows = prev.lampiran.filter((l) => !nextIds.has(l.id));
+      const nextLampiran = renumberSequential(nextList);
+
+      const nextSurat = prev.surat.map((s) => {
+        const affected = deletedRows.some(
+          (d) => d.surat_id === s.id || normalizeText(d.dudi) === normalizeText(s.dudi)
+        );
+        if (!affected) return s;
+        const nextCount = countMatchingLampiran(s, nextLampiran);
+        return {
+          ...s,
+          jumlah_siswa_perkelompok: nextCount,
+          updatedBy: editor,
+          updatedAt: nowTs,
+        };
+      });
+
       let nextLogs = prev.changeLogs;
       if (deletedRows.length > 0) {
         const previewDeleted = deletedRows
@@ -700,7 +990,8 @@ export default function App() {
       }
       return {
         ...prev,
-        lampiran: renumberSequential(nextList),
+        lampiran: nextLampiran,
+        surat: nextSurat,
         changeLogs: nextLogs,
       };
     });
@@ -803,11 +1094,16 @@ export default function App() {
   const handleSaveDudiList = (list: Dudi[]) => {
     const editor = getActiveEditorEmail();
     const nowTs = Date.now();
-    const stampedList = list.map((d) => ({
-      ...d,
-      updatedBy: d.updatedBy || editor,
-      updatedAt: d.updatedAt || nowTs,
-    }));
+    const stampedList = sortDudiAlphabetical(
+      list.map((d) => ({
+        ...d,
+        nama_dudi: d.nama_dudi.trim(),
+        kota_dudi: (d.kota_dudi || '').trim().toUpperCase(),
+        cq_jabatan: (d.cq_jabatan || '').trim() || 'HRD Manager',
+        updatedBy: d.updatedBy || editor,
+        updatedAt: d.updatedAt || nowTs,
+      }))
+    );
 
     const prevMap = new Map(dbRef.current.dudi.map((d) => [d.id, d]));
     const changedDudis: Array<{ oldItem: Dudi; newItem: Dudi }> = [];
@@ -823,25 +1119,56 @@ export default function App() {
       }
     });
 
+    // Also detect newly added Master DUDIs that can auto-canonicalize existing Ploting/Surat/Lampiran
+    const newlyAddedDudis = stampedList.filter((d) => !prevMap.has(d.id));
+    const hasAutoSyncTargets =
+      newlyAddedDudis.length > 0 &&
+      (dbRef.current.ploting.some((p) => {
+        const c = canonicalizeDudiName(p.dudi);
+        return newlyAddedDudis.some((nd) => canonicalizeDudiName(nd.nama_dudi) === c);
+      }) ||
+        dbRef.current.surat.some((s) => {
+          const c = canonicalizeDudiName(s.dudi);
+          return newlyAddedDudis.some((nd) => canonicalizeDudiName(nd.nama_dudi) === c);
+        }) ||
+        dbRef.current.lampiran.some((l) => {
+          const c = canonicalizeDudiName(l.dudi);
+          return newlyAddedDudis.some((nd) => canonicalizeDudiName(nd.nama_dudi) === c);
+        }));
+
     const touchedSlices: SyncSliceKey[] =
-      changedDudis.length > 0 ? ['dudi', 'ploting', 'surat', 'lampiran'] : ['dudi'];
+      changedDudis.length > 0 || hasAutoSyncTargets
+        ? ['dudi', 'ploting', 'surat', 'lampiran']
+        : ['dudi'];
 
     mutateDb(touchedSlices, (prev) => {
-      if (changedDudis.length === 0) {
+      if (changedDudis.length === 0 && !hasAutoSyncTargets) {
         return { ...prev, dudi: stampedList };
       }
 
-      const nextPloting = prev.ploting.map((p) => {
-        const hit = changedDudis.find(
-          ({ oldItem }) => normalizeText(p.dudi) === normalizeText(oldItem.nama_dudi)
+      const resolveDudiHit = (rawName: string) => {
+        const edited = changedDudis.find(
+          ({ oldItem }) => normalizeText(rawName) === normalizeText(oldItem.nama_dudi)
         );
+        if (edited) return { oldItem: edited.oldItem as Dudi | null, newItem: edited.newItem };
+        const canon = canonicalizeDudiName(rawName);
+        if (!canon) return null;
+        const addedHit = newlyAddedDudis.find(
+          (nd) => canonicalizeDudiName(nd.nama_dudi) === canon
+        );
+        return addedHit ? { oldItem: null, newItem: addedHit } : null;
+      };
+
+      const nextPloting = prev.ploting.map((p) => {
+        const hit = resolveDudiHit(p.dudi);
         if (!hit) return p;
         return {
           ...p,
           dudi: hit.newItem.nama_dudi,
           kota_dudi: hit.newItem.kota_dudi || p.kota_dudi,
           cq_jabatan:
-            !p.cq_jabatan || normalizeText(p.cq_jabatan) === normalizeText(hit.oldItem.cq_jabatan)
+            !p.cq_jabatan ||
+            (hit.oldItem && normalizeText(p.cq_jabatan) === normalizeText(hit.oldItem.cq_jabatan))
               ? hit.newItem.cq_jabatan
               : p.cq_jabatan,
           updatedBy: editor,
@@ -850,16 +1177,15 @@ export default function App() {
       });
 
       const nextSurat = prev.surat.map((s) => {
-        const hit = changedDudis.find(
-          ({ oldItem }) => normalizeText(s.dudi) === normalizeText(oldItem.nama_dudi)
-        );
+        const hit = resolveDudiHit(s.dudi);
         if (!hit) return s;
         return {
           ...s,
           dudi: hit.newItem.nama_dudi,
           kota_dudi: hit.newItem.kota_dudi || s.kota_dudi,
           cq_jabatan:
-            !s.cq_jabatan || normalizeText(s.cq_jabatan) === normalizeText(hit.oldItem.cq_jabatan)
+            !s.cq_jabatan ||
+            (hit.oldItem && normalizeText(s.cq_jabatan) === normalizeText(hit.oldItem.cq_jabatan))
               ? hit.newItem.cq_jabatan
               : s.cq_jabatan,
           updatedBy: editor,
@@ -868,9 +1194,7 @@ export default function App() {
       });
 
       const nextLampiran = prev.lampiran.map((l) => {
-        const hit = changedDudis.find(
-          ({ oldItem }) => normalizeText(l.dudi) === normalizeText(oldItem.nama_dudi)
-        );
+        const hit = resolveDudiHit(l.dudi);
         if (!hit) return l;
         return {
           ...l,
@@ -918,19 +1242,20 @@ export default function App() {
     mode: 'replace' | 'merge'
   ) => {
     const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+    const hasSuratOrLampiranImport = result.surat.length > 0 || result.lampiran.length > 0;
     const touchedSlices: SyncSliceKey[] = [];
     if (result.siswa.length > 0) touchedSlices.push('siswa');
-    if (result.dudi.length > 0) touchedSlices.push('dudi');
+    if (result.dudi.length > 0 || hasSuratOrLampiranImport) touchedSlices.push('dudi');
     if (result.cqList.length > 0) touchedSlices.push('cqList');
     if (result.programKeahlianList.length > 0) touchedSlices.push('programKeahlianList');
     if (result.surat.length > 0) touchedSlices.push('surat');
     if (result.lampiran.length > 0) touchedSlices.push('lampiran');
-    if (result.surat.length > 0 || result.lampiran.length > 0) {
+    if (hasSuratOrLampiranImport) {
       touchedSlices.push('ploting', 'changeLogs');
     }
 
     mutateDb(touchedSlices, (prev) => {
-      const hasSuratOrLampiranImport = result.surat.length > 0 || result.lampiran.length > 0;
       const importLog = hasSuratOrLampiranImport
         ? createChangeLogEntry({
             entity: 'batch',
@@ -942,105 +1267,102 @@ export default function App() {
           })
         : null;
 
-      if (mode === 'replace') {
-        const nextSiswa = result.siswa.length > 0 ? renumberSequential(result.siswa) : prev.siswa;
-        const nextDudi = result.dudi.length > 0 ? renumberSequential(result.dudi) : prev.dudi;
-        const nextSurat = result.surat.length > 0 ? renumberSequential(result.surat) : prev.surat;
-        const nextLampiran =
-          result.lampiran.length > 0 ? renumberSequential(result.lampiran) : prev.lampiran;
-        const nextPloting = hasSuratOrLampiranImport
-          ? deriveInitialPlotingFromDatabase({
-              siswaList: nextSiswa,
-              dudiList: nextDudi,
-              suratList: nextSurat,
-              lampiranList: nextLampiran,
-            })
-          : prev.ploting;
+      const nextSiswa =
+        result.siswa.length > 0
+          ? mergeSiswaLists(prev.siswa, result.siswa, mode, editor, nowTs)
+          : prev.siswa;
 
-        return {
-          ...prev,
-          siswa: nextSiswa,
-          dudi: nextDudi,
-          cqList: result.cqList.length > 0 ? renumberSequential(result.cqList) : prev.cqList,
-          programKeahlianList:
-            result.programKeahlianList.length > 0
-              ? renumberSequential(result.programKeahlianList)
-              : prev.programKeahlianList,
-          surat: nextSurat,
-          lampiran: nextLampiran,
-          ploting: nextPloting,
-          changeLogs: importLog ? prependChangeLog(prev.changeLogs, importLog) : prev.changeLogs,
-        };
+      let nextDudi =
+        result.dudi.length > 0
+          ? mergeDudiLists(prev.dudi, result.dudi, mode, editor, nowTs)
+          : sortDudiAlphabetical(prev.dudi);
+
+      // Ensure any new DUDI referenced in imported Surat is registered in Master DUDI (A-Z)
+      if (result.surat.length > 0 && (mode === 'merge' || result.dudi.length === 0)) {
+        result.surat.forEach((s) => {
+          const ensured = ensureMasterDudiEntry({
+            dudiList: nextDudi,
+            namaDudi: s.dudi,
+            kotaDudi: s.kota_dudi,
+            cqJabatan: s.cq_jabatan,
+            editor,
+            timestamp: nowTs,
+          });
+          nextDudi = ensured.nextDudiList;
+        });
       }
 
-      const existingNipds = new Set(prev.siswa.map((s) => normalizeText(s.nipd || s.nama_siswa)));
-      const mergedSiswa = renumberSequential([
-        ...prev.siswa,
-        ...result.siswa.filter((s) => !existingNipds.has(normalizeText(s.nipd || s.nama_siswa))),
-      ]);
+      const nextCqs =
+        result.cqList.length > 0
+          ? mergeCqLists(prev.cqList, result.cqList, mode, editor, nowTs)
+          : prev.cqList;
 
-      const existingDudis = new Set(prev.dudi.map((d) => normalizeText(d.nama_dudi)));
-      const mergedDudi = renumberSequential([
-        ...prev.dudi,
-        ...result.dudi.filter((d) => !existingDudis.has(normalizeText(d.nama_dudi))),
-      ]);
+      const nextPks =
+        result.programKeahlianList.length > 0
+          ? mergeProgramKeahlianLists(
+              prev.programKeahlianList,
+              result.programKeahlianList,
+              mode,
+              editor,
+              nowTs
+            )
+          : prev.programKeahlianList;
 
-      const existingCqs = new Set(prev.cqList.map((c) => normalizeText(c.cq_jabatan)));
-      const mergedCqs = renumberSequential([
-        ...prev.cqList,
-        ...result.cqList.filter((c) => !existingCqs.has(normalizeText(c.cq_jabatan))),
-      ]);
+      const normalizedIncomingSurat = result.surat.map((s) => {
+        const m = matchDudiWithMaster(s.dudi, nextDudi);
+        return m.dudi && (m.matchType === 'exact' || m.matchType === 'normalized')
+          ? { ...s, dudi: m.dudi.nama_dudi, kota_dudi: s.kota_dudi || m.dudi.kota_dudi }
+          : s;
+      });
+      const normalizedIncomingLampiran = result.lampiran.map((l) => {
+        const m = matchDudiWithMaster(l.dudi, nextDudi);
+        return m.dudi && (m.matchType === 'exact' || m.matchType === 'normalized')
+          ? { ...l, dudi: m.dudi.nama_dudi, kota_dudi: l.kota_dudi || m.dudi.kota_dudi }
+          : l;
+      });
 
-      const existingPks = new Set(
-        prev.programKeahlianList.map((p) => normalizeText(p.program_keahlian))
-      );
-      const mergedPks = renumberSequential([
-        ...prev.programKeahlianList,
-        ...result.programKeahlianList.filter(
-          (p) => !existingPks.has(normalizeText(p.program_keahlian))
-        ),
-      ]);
+      const nextSurat =
+        mode === 'replace'
+          ? result.surat.length > 0
+            ? renumberSequential(normalizedIncomingSurat)
+            : prev.surat
+          : renumberSequential([...prev.surat, ...normalizedIncomingSurat]);
 
-      let mergedPloting = prev.ploting;
+      const nextLampiran =
+        mode === 'replace'
+          ? result.lampiran.length > 0
+            ? renumberSequential(normalizedIncomingLampiran)
+            : prev.lampiran
+          : renumberSequential([...prev.lampiran, ...normalizedIncomingLampiran]);
+
+      let nextPloting = prev.ploting;
       if (hasSuratOrLampiranImport) {
-        const importedPloting = deriveInitialPlotingFromDatabase({
-          siswaList: mergedSiswa,
-          dudiList: mergedDudi,
-          suratList: result.surat,
-          lampiranList: result.lampiran,
+        const derivedIncomingPloting = deriveInitialPlotingFromDatabase({
+          siswaList: nextSiswa,
+          dudiList: nextDudi,
+          suratList: normalizedIncomingSurat,
+          lampiranList: normalizedIncomingLampiran,
         });
-        const existingPlotKeys = new Set(
-          prev.ploting.map(
-            (p) =>
-              `${normalizeText(p.nipd) || normalizeText(p.nama_siswa)}|${normalizeText(
-                p.dudi
-              )}|${normalizeIndoDateKey(p.tanggal_awal_pkl)}|${normalizeIndoDateKey(
-                p.tanggal_akhir_pkl
-              )}`
-          )
-        );
-        mergedPloting = renumberSequential([
-          ...prev.ploting,
-          ...importedPloting.filter((p) => {
-            const k = `${normalizeText(p.nipd) || normalizeText(p.nama_siswa)}|${normalizeText(
-              p.dudi
-            )}|${normalizeIndoDateKey(p.tanggal_awal_pkl)}|${normalizeIndoDateKey(
-              p.tanggal_akhir_pkl
-            )}`;
-            return !existingPlotKeys.has(k);
-          }),
-        ]);
+        nextPloting = mergePlotingLists({
+          existing: prev.ploting,
+          incoming: derivedIncomingPloting,
+          mode,
+          dudiList: nextDudi,
+          siswaList: nextSiswa,
+          editor,
+          timestamp: nowTs,
+        });
       }
 
       return {
         ...prev,
-        siswa: mergedSiswa,
-        dudi: mergedDudi,
-        cqList: mergedCqs,
-        programKeahlianList: mergedPks,
-        surat: renumberSequential([...prev.surat, ...result.surat]),
-        lampiran: renumberSequential([...prev.lampiran, ...result.lampiran]),
-        ploting: mergedPloting,
+        siswa: nextSiswa,
+        dudi: nextDudi,
+        cqList: nextCqs,
+        programKeahlianList: nextPks,
+        surat: nextSurat,
+        lampiran: nextLampiran,
+        ploting: nextPloting,
         changeLogs: importLog ? prependChangeLog(prev.changeLogs, importLog) : prev.changeLogs,
       };
     });
@@ -1055,11 +1377,19 @@ export default function App() {
   ) => {
     const editor = getActiveEditorEmail();
     const nowTs = Date.now();
-    const stampedList = nextList.map((p) => ({
-      ...p,
-      updatedBy: p.updatedBy || editor,
-      updatedAt: p.updatedAt || nowTs,
-    }));
+    const stampedList = nextList.map((p) => {
+      const m = matchDudiWithMaster(p.dudi, dbRef.current.dudi);
+      const canonicalDudi =
+        m.dudi && (m.matchType === 'exact' || m.matchType === 'normalized')
+          ? m.dudi.nama_dudi
+          : p.dudi;
+      return {
+        ...p,
+        dudi: canonicalDudi,
+        updatedBy: p.updatedBy || editor,
+        updatedAt: p.updatedAt || nowTs,
+      };
+    });
     const slices: SyncSliceKey[] = logSummary ? ['ploting', 'changeLogs'] : ['ploting'];
     mutateDb(slices, (prev) => {
       let nextLogs = prev.changeLogs;
@@ -1092,52 +1422,97 @@ export default function App() {
     const editor = getActiveEditorEmail();
     const nowTs = Date.now();
 
-    mutateDb(['dudi', 'ploting', 'changeLogs'], (prev) => {
-      const alreadyExists = prev.dudi.some(
-        (d) => normalizeText(d.nama_dudi) === normalizeText(cleanName)
-      );
-      if (alreadyExists) return prev;
+    mutateDb(['dudi', 'ploting', 'surat', 'lampiran', 'changeLogs'], (prev) => {
+      const existingMatch = matchDudiWithMaster(cleanName, prev.dudi);
+      const existingMaster =
+        existingMatch.dudi &&
+        (existingMatch.matchType === 'exact' || existingMatch.matchType === 'normalized')
+          ? existingMatch.dudi
+          : null;
 
-      const nextNo = prev.dudi.length + 1;
-      const newDudi: Dudi = {
-        id: `dudi_${nowTs}_${Math.random().toString(36).slice(2, 7)}`,
-        no: nextNo,
-        id_dudi: `DUDI-${String(nextNo).padStart(3, '0')}`,
-        nama_dudi: cleanName,
-        kota_dudi: payload.kota_dudi.trim().toUpperCase(),
-        cq_jabatan: payload.cq_jabatan.trim() || 'HRD Manager',
-        updatedBy: editor,
-        updatedAt: nowTs,
-      };
-      const nextDudiList = renumberSequential([...prev.dudi, newDudi]);
+      let nextDudiList: Dudi[];
+      let targetDudi: Dudi;
+
+      if (existingMaster) {
+        targetDudi = existingMaster;
+        nextDudiList = sortDudiAlphabetical(prev.dudi);
+      } else {
+        const nextNo = prev.dudi.length + 1;
+        targetDudi = {
+          id: `dudi_${nowTs}_${Math.random().toString(36).slice(2, 7)}`,
+          no: nextNo,
+          id_dudi: `DUDI-${String(nextNo).padStart(3, '0')}`,
+          nama_dudi: cleanName,
+          kota_dudi: payload.kota_dudi.trim().toUpperCase(),
+          cq_jabatan: payload.cq_jabatan.trim() || 'HRD Manager',
+          updatedBy: editor,
+          updatedAt: nowTs,
+        };
+        nextDudiList = sortDudiAlphabetical([...prev.dudi, targetDudi]);
+      }
+
+      const rawCanon = canonicalizeDudiName(cleanName);
+      const matchesTarget = (val: string) =>
+        normalizeText(val) === normalizeText(cleanName) ||
+        (rawCanon && canonicalizeDudiName(val) === rawCanon);
+
       const nextPloting = prev.ploting.map((p) =>
-        normalizeText(p.dudi) === normalizeText(cleanName)
+        matchesTarget(p.dudi)
           ? {
               ...p,
-              dudi: newDudi.nama_dudi,
-              kota_dudi: p.kota_dudi || newDudi.kota_dudi,
-              cq_jabatan: p.cq_jabatan || newDudi.cq_jabatan,
+              dudi: targetDudi.nama_dudi,
+              kota_dudi: p.kota_dudi || targetDudi.kota_dudi,
+              cq_jabatan: p.cq_jabatan || targetDudi.cq_jabatan,
               updatedBy: editor,
               updatedAt: nowTs,
             }
           : p
       );
+
+      const nextSurat = prev.surat.map((s) =>
+        matchesTarget(s.dudi)
+          ? {
+              ...s,
+              dudi: targetDudi.nama_dudi,
+              kota_dudi: s.kota_dudi || targetDudi.kota_dudi,
+              updatedBy: editor,
+              updatedAt: nowTs,
+            }
+          : s
+      );
+
+      const nextLampiran = prev.lampiran.map((l) =>
+        matchesTarget(l.dudi)
+          ? {
+              ...l,
+              dudi: targetDudi.nama_dudi,
+              kota_dudi: l.kota_dudi || targetDudi.kota_dudi,
+              updatedBy: editor,
+              updatedAt: nowTs,
+            }
+          : l
+      );
+
       const entry = createChangeLogEntry({
         entity: 'ploting',
-        action: 'CREATE',
+        action: existingMaster ? 'UPDATE' : 'CREATE',
         source: 'Ploting & Timetable PKL',
         updatedBy: editor,
-        summary: `Menambahkan DUDI "${newDudi.nama_dudi}" ke Master Database DUDI`,
-        detail: `Kota: ${newDudi.kota_dudi || '-'} · CQ Default: ${newDudi.cq_jabatan}`,
+        summary: existingMaster
+          ? `Menyamakan DUDI dengan Master "${targetDudi.nama_dudi}"`
+          : `Menambahkan DUDI "${targetDudi.nama_dudi}" ke Master Database DUDI (A–Z)`,
+        detail: `Kota: ${targetDudi.kota_dudi || '-'} · CQ Default: ${targetDudi.cq_jabatan}`,
       });
       return {
         ...prev,
         dudi: nextDudiList,
         ploting: nextPloting,
+        surat: nextSurat,
+        lampiran: nextLampiran,
         changeLogs: prependChangeLog(prev.changeLogs, entry),
       };
     });
-    notify(`DUDI "${cleanName}" berhasil ditambahkan ke Master Database DUDI.`, 'success');
+    notify(`DUDI "${cleanName}" berhasil disinkronkan & diurutkan A–Z di Master Database.`, 'success');
   };
 
   const handleRemapPlotingDudiToMaster = (rawDudiName: string, targetMasterDudi: Dudi) => {

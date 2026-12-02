@@ -36,6 +36,7 @@ import {
   SchoolSettings,
   Siswa,
 } from '../types';
+import { mergePlotingLists } from '../utils/dataMerge';
 import {
   findUnregisteredPlotingDudis,
   matchDudiWithMaster,
@@ -48,6 +49,7 @@ import {
   PlotingExcelAutoCorrection,
 } from '../utils/excel';
 import {
+  compareIndoAlpha,
   estimatePeriodeFromDates,
   generateUid,
   getNextNumber,
@@ -217,27 +219,38 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     [plotingList, dudiList]
   );
 
-  // Option lists for filters
+  // Option lists for filters (always sorted A-Z)
   const kelasOptions = useMemo(() => {
     const set = new Set<string>();
     siswaList.forEach((s) => s.rombel && set.add(s.rombel));
     plotingList.forEach((p) => p.rombel && set.add(p.rombel));
-    return Array.from(set).sort();
+    return Array.from(set).sort(compareIndoAlpha);
   }, [siswaList, plotingList]);
 
   const jurusanOptions = useMemo(() => {
     const set = new Set<string>();
     siswaList.forEach((s) => s.jurusan && set.add(s.jurusan));
     plotingList.forEach((p) => p.jurusan && set.add(p.jurusan));
-    return Array.from(set).sort();
+    return Array.from(set).sort(compareIndoAlpha);
   }, [siswaList, plotingList]);
 
+  const sortedMasterDudiList = useMemo(
+    () => [...dudiList].sort((a, b) => compareIndoAlpha(a.nama_dudi, b.nama_dudi)),
+    [dudiList]
+  );
+
   const dudiFilterOptions = useMemo(() => {
-    const set = new Set<string>();
-    dudiList.forEach((d) => d.nama_dudi && set.add(d.nama_dudi));
-    plotingList.forEach((p) => p.dudi && set.add(p.dudi));
-    return Array.from(set).sort();
-  }, [dudiList, plotingList]);
+    const map = new Map<string, string>();
+    sortedMasterDudiList.forEach((d) => {
+      const k = normalizeText(d.nama_dudi);
+      if (k && !map.has(k)) map.set(k, d.nama_dudi);
+    });
+    plotingList.forEach((p) => {
+      const k = normalizeText(p.dudi);
+      if (k && !map.has(k)) map.set(k, p.dudi);
+    });
+    return Array.from(map.values()).sort(compareIndoAlpha);
+  }, [sortedMasterDudiList, plotingList]);
 
   // Global active conflict detection across plotingList for instant row highlighting
   const allActiveAuditIssues = useMemo(
@@ -454,7 +467,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     });
 
     const dudiGroups = Array.from(dudiGroupMap.values()).sort((a, b) => {
-      const dCmp = a.dudi.localeCompare(b.dudi);
+      const dCmp = compareIndoAlpha(a.dudi, b.dudi);
       if (dCmp !== 0) return dCmp;
       const dateA = parseIndoDate(a.tanggalAwal)?.getTime() || 0;
       const dateB = parseIndoDate(b.tanggalAwal)?.getTime() || 0;
@@ -489,14 +502,14 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     setFilterStatus('semua');
   };
 
-  // Modal DUDI Autocomplete
+  // Modal DUDI Autocomplete (always A-Z)
   const filteredModalDudi = useMemo(() => {
     const q = normalizeText(modalDudi);
-    if (!q) return dudiList;
-    return dudiList.filter(
+    if (!q) return sortedMasterDudiList;
+    return sortedMasterDudiList.filter(
       (d) => normalizeText(d.nama_dudi).includes(q) || normalizeText(d.kota_dudi).includes(q)
     );
-  }, [dudiList, modalDudi]);
+  }, [sortedMasterDudiList, modalDudi]);
 
   // Modal Student Selector Filter (when creating new ploting)
   const filteredModalSiswa = useMemo(() => {
@@ -955,21 +968,24 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       return;
     }
 
-    const nextList =
-      importMode === 'replace'
-        ? renumberSequential(validRows)
-        : renumberSequential([...plotingList, ...validRows]);
+    const nextList = mergePlotingLists({
+      existing: plotingList,
+      incoming: validRows,
+      mode: importMode,
+      dudiList,
+      siswaList,
+    });
 
     onSavePlotingList(
       nextList,
-      `Import Excel Ploting (${importMode === 'replace' ? 'Ganti Data' : 'Gabung'}): ${validRows.length} jadwal tersimpan`,
-      `Baris valid: ${validRows.length} · Ditolak karena bentrok: ${rejected.length}`,
+      `Import Excel Ploting (${importMode === 'replace' ? 'Ganti Data' : 'Gabung'}): ${validRows.length} jadwal diproses`,
+      `Baris valid: ${validRows.length} · Total ploting tersinkron: ${nextList.length} · Ditolak bentrok: ${rejected.length}`,
       'IMPORT'
     );
     setImportModalOpen(false);
     onNotify(
-      `Import selesai: ${validRows.length} jadwal ploting berhasil disimpan${
-        rejected.length > 0 ? ` (${rejected.length} baris bentrok dilewati)` : ''
+      `Import selesai: ${validRows.length} jadwal valid diproses (${nextList.length} total tersinkron)${
+        rejected.length > 0 ? ` · ${rejected.length} baris bentrok dilewati` : ''
       }.`,
       rejected.length > 0 ? 'info' : 'success'
     );
@@ -1217,12 +1233,14 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  {dudiList.length > 0 && (
+                  {sortedMasterDudiList.length > 0 && (
                     <button
                       type="button"
                       onClick={() => {
                         setRemapTarget(item);
-                        setRemapMasterDudiId(item.suggestedMaster?.id || dudiList[0]?.id || '');
+                        setRemapMasterDudiId(
+                          item.suggestedMaster?.id || sortedMasterDudiList[0]?.id || ''
+                        );
                       }}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap"
                     >
@@ -2288,7 +2306,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   onChange={(e) => setRemapMasterDudiId(e.target.value)}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
                 >
-                  {dudiList.map((d) => (
+                  {sortedMasterDudiList.map((d) => (
                     <option key={d.id} value={d.id}>
                       {d.nama_dudi} ({d.kota_dudi || '-'})
                     </option>

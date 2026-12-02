@@ -37,10 +37,19 @@ import {
   parseSiswaExcelFile,
 } from '../utils/excel';
 import {
+  mergeCqLists,
+  mergeDudiLists,
+  mergeProgramKeahlianLists,
+  mergeSiswaLists,
+} from '../utils/dataMerge';
+import { matchDudiWithMaster } from '../utils/dudiMatching';
+import {
+  compareIndoAlpha,
   generateUid,
   getNextNumber,
   normalizeText,
   renumberSequential,
+  sortDudiAlphabetical,
 } from '../utils/formatters';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CqCombobox } from './CqCombobox';
@@ -143,9 +152,10 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
   }, [db.siswa, siswaSearch]);
 
   const filteredDudi = useMemo(() => {
+    const sorted = sortDudiAlphabetical(db.dudi);
     const q = normalizeText(dudiSearch);
-    if (!q) return db.dudi;
-    return db.dudi.filter(
+    if (!q) return sorted;
+    return sorted.filter(
       (d) =>
         normalizeText(d.nama_dudi).includes(q) ||
         normalizeText(d.kota_dudi).includes(q) ||
@@ -195,7 +205,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
     }
   };
 
-  // Individual Uploads with Automatic Continuing Numbering
+  // Individual Uploads with Automatic Continuing Numbering & Deduplication
   const handleUploadSiswa = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -206,17 +216,13 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
         onNotify('Tidak ada data siswa yang valid ditemukan di file tersebut.', 'error');
         return;
       }
-      if (importMode === 'replace') {
-        onSaveSiswaList(renumberSequential(parsed));
-      } else {
-        const existing = new Set(db.siswa.map((s) => normalizeText(s.nipd || s.nama_siswa)));
-        const newItems = parsed.filter(
-          (s) => !existing.has(normalizeText(s.nipd || s.nama_siswa))
-        );
-        onSaveSiswaList(renumberSequential([...db.siswa, ...newItems]));
-      }
+      const nextList = mergeSiswaLists(db.siswa, parsed, importMode);
+      onSaveSiswaList(nextList);
       setSelectedSiswaIds([]);
-      onNotify(`Berhasil mengimpor ${parsed.length} data siswa (penomoran otomatis).`, 'success');
+      onNotify(
+        `Berhasil mengimpor ${parsed.length} baris siswa (total tersinkron: ${nextList.length} siswa tanpa duplikat).`,
+        'success'
+      );
     } catch (err) {
       onNotify(
         `Gagal membaca file Database Siswa: ${err instanceof Error ? err.message : 'Format error'}`,
@@ -237,15 +243,13 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
         onNotify('Tidak ada data DUDI (kolom du_di / KOTA DUDI) yang valid ditemukan.', 'error');
         return;
       }
-      if (importMode === 'replace') {
-        onSaveDudiList(renumberSequential(parsed));
-      } else {
-        const existing = new Set(db.dudi.map((d) => normalizeText(d.nama_dudi)));
-        const newItems = parsed.filter((d) => !existing.has(normalizeText(d.nama_dudi)));
-        onSaveDudiList(renumberSequential([...db.dudi, ...newItems]));
-      }
+      const nextList = mergeDudiLists(db.dudi, parsed, importMode);
+      onSaveDudiList(nextList);
       setSelectedDudiIds([]);
-      onNotify(`Berhasil mengimpor ${parsed.length} data DUDI (penomoran otomatis).`, 'success');
+      onNotify(
+        `Berhasil mengimpor ${parsed.length} baris DUDI (${nextList.length} DUDI terurut A–Z otomatis).`,
+        'success'
+      );
     } catch (err) {
       onNotify(
         `Gagal membaca file Database DUDI: ${err instanceof Error ? err.message : 'Format error'}`,
@@ -266,13 +270,8 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
         onNotify('Tidak ada data jabatan (kolom jabatan / cq_jabatan) yang valid ditemukan.', 'error');
         return;
       }
-      if (importMode === 'replace') {
-        onSaveCqList(renumberSequential(parsed));
-      } else {
-        const existing = new Set(db.cqList.map((c) => normalizeText(c.cq_jabatan)));
-        const newItems = parsed.filter((c) => !existing.has(normalizeText(c.cq_jabatan)));
-        onSaveCqList(renumberSequential([...db.cqList, ...newItems]));
-      }
+      const nextList = mergeCqLists(db.cqList, parsed, importMode);
+      onSaveCqList(nextList);
       setSelectedCqIds([]);
       onNotify(`Berhasil mengimpor ${parsed.length} daftar CQ / Jabatan (penomoran otomatis).`, 'success');
     } catch (err) {
@@ -295,17 +294,8 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
         onNotify('Tidak ada data Program Keahlian yang valid ditemukan.', 'error');
         return;
       }
-      if (importMode === 'replace') {
-        onSaveProgramKeahlianList(renumberSequential(parsed));
-      } else {
-        const existing = new Set(
-          db.programKeahlianList.map((p) => normalizeText(p.program_keahlian))
-        );
-        const newItems = parsed.filter(
-          (p) => !existing.has(normalizeText(p.program_keahlian))
-        );
-        onSaveProgramKeahlianList(renumberSequential([...db.programKeahlianList, ...newItems]));
-      }
+      const nextList = mergeProgramKeahlianLists(db.programKeahlianList, parsed, importMode);
+      onSaveProgramKeahlianList(nextList);
       setSelectedPkIds([]);
       onNotify(`Berhasil mengimpor ${parsed.length} Program Keahlian (penomoran otomatis).`, 'success');
     } catch (err) {
@@ -348,6 +338,18 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
       onNotify('Nama siswa wajib diisi.', 'error');
       return;
     }
+    if (siswaForm.nipd.trim()) {
+      const dup = db.siswa.find(
+        (s) => normalizeText(s.nipd) === normalizeText(siswaForm.nipd)
+      );
+      if (dup) {
+        onNotify(
+          `Siswa dengan NIPD ${siswaForm.nipd} sudah ada di Master Siswa (No. ${dup.no}: ${dup.nama_siswa}).`,
+          'info'
+        );
+        return;
+      }
+    }
     const nextList = renumberSequential([
       ...db.siswa,
       { id: generateUid('siswa'), no: getNextNumber(db.siswa), ...siswaForm },
@@ -385,7 +387,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
     setSelectedSiswaIds([]);
   };
 
-  // 2. DUDI
+  // 2. DUDI (Always sorted A-Z)
   const nextDudiNo = useMemo(() => {
     if (editingDudiId) {
       return db.dudi.find((d) => d.id === editingDudiId)?.no || getNextNumber(db.dudi);
@@ -404,49 +406,71 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
   };
 
   const handleAddDudi = () => {
-    if (!dudiForm.nama_dudi.trim()) {
+    const cleanName = dudiForm.nama_dudi.trim();
+    if (!cleanName) {
       onNotify('Nama DUDI (du_di) wajib diisi.', 'error');
       return;
     }
+    const existingMatch = matchDudiWithMaster(cleanName, db.dudi);
+    if (
+      existingMatch.dudi &&
+      (existingMatch.matchType === 'exact' || existingMatch.matchType === 'normalized')
+    ) {
+      onNotify(
+        `DUDI "${existingMatch.dudi.nama_dudi}" sudah terdaftar di Master Database (No. ${existingMatch.dudi.no}). Klik barisnya untuk mengedit.`,
+        'info'
+      );
+      return;
+    }
     const nextNo = getNextNumber(db.dudi);
-    const nextList = renumberSequential([
+    const nextList = sortDudiAlphabetical([
       ...db.dudi,
       {
         id: generateUid('dudi'),
         no: nextNo,
         id_dudi: dudiForm.id_dudi.trim() || `DUDI-${String(nextNo).padStart(3, '0')}`,
-        nama_dudi: dudiForm.nama_dudi,
-        kota_dudi: dudiForm.kota_dudi,
-        cq_jabatan: dudiForm.cq_jabatan,
+        nama_dudi: cleanName,
+        kota_dudi: dudiForm.kota_dudi.trim().toUpperCase(),
+        cq_jabatan: dudiForm.cq_jabatan.trim() || 'HRD Manager',
       },
     ]);
     onSaveDudiList(nextList);
-    onNotify(`DUDI ${dudiForm.nama_dudi} ditambahkan (No. ${nextList.length}).`, 'success');
+    const inserted = nextList.find((d) => compareIndoAlpha(d.nama_dudi, cleanName) === 0);
+    onNotify(
+      `DUDI ${cleanName} ditambahkan & otomatis diurutkan A–Z (No. ${inserted?.no ?? nextList.length}).`,
+      'success'
+    );
     clearDudiForm();
   };
 
   const handleUpdateDudi = () => {
     if (!editingDudiId) return;
-    onSaveDudiList(
+    const cleanName = dudiForm.nama_dudi.trim();
+    if (!cleanName) {
+      onNotify('Nama DUDI tidak boleh kosong.', 'error');
+      return;
+    }
+    const nextList = sortDudiAlphabetical(
       db.dudi.map((d) =>
         d.id === editingDudiId
           ? {
               id: editingDudiId,
               no: d.no,
               id_dudi: dudiForm.id_dudi || d.id_dudi,
-              nama_dudi: dudiForm.nama_dudi,
-              kota_dudi: dudiForm.kota_dudi,
-              cq_jabatan: dudiForm.cq_jabatan,
+              nama_dudi: cleanName,
+              kota_dudi: dudiForm.kota_dudi.trim().toUpperCase(),
+              cq_jabatan: dudiForm.cq_jabatan.trim() || 'HRD Manager',
             }
           : d
       )
     );
-    onNotify(`Data DUDI ${dudiForm.nama_dudi} diperbarui.`, 'success');
+    onSaveDudiList(nextList);
+    onNotify(`Data DUDI ${cleanName} diperbarui & diurutkan A–Z.`, 'success');
   };
 
   const handleDeleteSingleDudi = () => {
     if (!editingDudiId) return;
-    onSaveDudiList(renumberSequential(db.dudi.filter((d) => d.id !== editingDudiId)));
+    onSaveDudiList(sortDudiAlphabetical(db.dudi.filter((d) => d.id !== editingDudiId)));
     setSelectedDudiIds((prev) => prev.filter((id) => id !== editingDudiId));
     onNotify(`Data DUDI ${dudiForm.nama_dudi} dihapus.`, 'success');
     clearDudiForm();
@@ -455,7 +479,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
   const handleBulkDeleteDudi = () => {
     if (selectedDudiIds.length === 0) return;
     const delSet = new Set(selectedDudiIds);
-    onSaveDudiList(renumberSequential(db.dudi.filter((d) => !delSet.has(d.id))));
+    onSaveDudiList(sortDudiAlphabetical(db.dudi.filter((d) => !delSet.has(d.id))));
     if (editingDudiId && delSet.has(editingDudiId)) clearDudiForm();
     onNotify(`${selectedDudiIds.length} data DUDI berhasil dihapus.`, 'success');
     setSelectedDudiIds([]);

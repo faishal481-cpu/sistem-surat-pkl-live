@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Eraser, Plus, Save, Search, Sparkles, Trash2 } from 'lucide-react';
 import { Dudi, Gender, LampiranRecord, Siswa, SuratRecord } from '../types';
+import { matchDudiWithMaster } from '../utils/dudiMatching';
 import {
+  compareIndoAlpha,
   estimatePeriodeFromDates,
   generateUid,
   getNextNumber,
@@ -159,16 +161,21 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
   };
 
   const handleDudiChange = (namaDudi: string) => {
-    const matchedDudi = dudiList.find((d) => normalizeText(d.nama_dudi) === normalizeText(namaDudi));
+    const matchRes = matchDudiWithMaster(namaDudi, dudiList);
+    const matchedDudi =
+      matchRes.matchType === 'exact' || matchRes.matchType === 'normalized'
+        ? matchRes.dudi
+        : null;
+    const targetName = matchedDudi ? matchedDudi.nama_dudi : namaDudi;
     const matchedSurat = suratList.find(
       (s) =>
-        normalizeText(s.dudi) === normalizeText(namaDudi) &&
+        normalizeText(s.dudi) === normalizeText(targetName) &&
         normalizeText(s.gel_pkl) === normalizeText(form.gel_pkl)
     );
 
     setForm((prev) => ({
       ...prev,
-      dudi: namaDudi,
+      dudi: targetName,
       kota_dudi: matchedDudi ? matchedDudi.kota_dudi : matchedSurat?.kota_dudi || prev.kota_dudi,
       tanggal_awal_pkl: matchedSurat ? matchedSurat.tanggal_awal_pkl : prev.tanggal_awal_pkl,
       tanggal_akhir_pkl: matchedSurat ? matchedSurat.tanggal_akhir_pkl : prev.tanggal_akhir_pkl,
@@ -194,6 +201,8 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
       tanggal_awal_pkl: tpl.tanggal_awal_pkl,
       tanggal_akhir_pkl: tpl.tanggal_akhir_pkl,
       periode_pkl: tpl.periode_pkl,
+      jenis_surat: tpl.jenis_surat ?? prev.jenis_surat,
+      surat_id: tpl.id,
     }));
   };
 
@@ -362,11 +371,16 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
   }, [lampiranList, searchCriteria, searchQuery, appliedQuery, filterDate]);
 
   const dudiOptions = useMemo(() => {
-    const set = new Set<string>(dudiList.map((d) => d.nama_dudi));
-    suratList.forEach((s) => {
-      if (s.dudi) set.add(s.dudi);
+    const map = new Map<string, string>();
+    dudiList.forEach((d) => {
+      const k = normalizeText(d.nama_dudi);
+      if (k && !map.has(k)) map.set(k, d.nama_dudi);
     });
-    return Array.from(set).sort();
+    suratList.forEach((s) => {
+      const k = normalizeText(s.dudi);
+      if (k && !map.has(k)) map.set(k, s.dudi);
+    });
+    return Array.from(map.values()).sort(compareIndoAlpha);
   }, [dudiList, suratList]);
 
   const toggleCheck = (id: string) => {

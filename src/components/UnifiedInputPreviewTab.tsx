@@ -32,6 +32,7 @@ import {
 } from '../types';
 import { matchDudiWithMaster } from '../utils/dudiMatching';
 import {
+  compareIndoAlpha,
   countMatchingLampiran,
   detectOfficialJurusansFromStudents,
   estimatePeriodeFromDates,
@@ -399,11 +400,12 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     return `${city}, ${datePart}`;
   }, [tempatSurat, tanggalSuratIndo]);
 
-  // Autocomplete DUDI list
+  // Autocomplete DUDI list (always A-Z)
   const filteredDudiOptions = useMemo(() => {
+    const sorted = [...dudiList].sort((a, b) => compareIndoAlpha(a.nama_dudi, b.nama_dudi));
     const q = normalizeText(dudiInput);
-    if (!q) return dudiList;
-    return dudiList.filter(
+    if (!q) return sorted;
+    return sorted.filter(
       (d) =>
         normalizeText(d.nama_dudi).includes(q) || normalizeText(d.kota_dudi).includes(q)
     );
@@ -459,7 +461,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     siswaList.forEach((s) => {
       if (s.jurusan) set.add(s.jurusan);
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort(compareIndoAlpha);
   }, [siswaList]);
 
   const rombelOptions = useMemo(() => {
@@ -472,7 +474,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         set.add(s.rombel);
       }
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort(compareIndoAlpha);
   }, [siswaList, filterJurusan]);
 
   const filteredSiswa = useMemo(() => {

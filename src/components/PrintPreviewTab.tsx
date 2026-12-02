@@ -19,6 +19,7 @@ import {
   SuratRecord,
 } from '../types';
 import {
+  compareIndoAlpha,
   countMatchingLampiran,
   normalizeIndoDateKey,
   normalizeText,
@@ -87,7 +88,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
         existing.lampiranCount += 1;
       }
     });
-    return Array.from(map.values()).sort((a, b) => a.dudi.localeCompare(b.dudi));
+    return Array.from(map.values()).sort((a, b) => compareIndoAlpha(a.dudi, b.dudi));
   }, [suratList, lampiranList]);
 
   const [selectedDudiKey, setSelectedDudiKey] = useState<string>(() => {

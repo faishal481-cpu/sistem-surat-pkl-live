@@ -1,4 +1,4 @@
-import { JenisSurat, LampiranRecord, Siswa, SuratRecord } from '../types';
+import { Dudi, JenisSurat, LampiranRecord, Siswa, SuratRecord } from '../types';
 
 const BULAN_INDO = [
   'Januari',
@@ -202,6 +202,28 @@ export function formatProgramKeahlianSelections(selected: OfficialJurusan[]): st
 
 export function normalizeText(val: string | undefined | null): string {
   return (val || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * Case-insensitive Indonesian alphabetical comparison.
+ */
+export function compareIndoAlpha(
+  a: string | undefined | null,
+  b: string | undefined | null
+): number {
+  return (a || '').trim().localeCompare((b || '').trim(), 'id', { sensitivity: 'base' });
+}
+
+/**
+ * Always keep Master DUDI list sorted A-Z by nama_dudi with sequential row numbers 1..N.
+ */
+export function sortDudiAlphabetical(list: Dudi[]): Dudi[] {
+  return [...list]
+    .sort((a, b) => compareIndoAlpha(a.nama_dudi, b.nama_dudi))
+    .map((item, idx) => ({
+      ...item,
+      no: idx + 1,
+    }));
 }
 
 export function hasRealNomorSurat(nomor: string | undefined | null): boolean {

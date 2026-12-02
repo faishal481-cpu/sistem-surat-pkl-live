@@ -515,11 +515,17 @@ export async function reconcileCloudOnConnect(params: {
     const localTs = Number(localDb.lastUpdatedMap?.[key] || 0);
     const cloudDoc = datasetDocsMap.get(key);
     const cloudTs = Number(cloudDoc?.last_updated || 0);
+    const cloudServerMs = getTimestampMillis(cloudDoc?.updatedAt);
     trackLatestEdit(key, cloudDoc, user.email || '');
 
-    if (cloudDoc && cloudTs > localTs && Array.isArray(cloudDoc.items)) {
+    if (
+      cloudDoc &&
+      Array.isArray(cloudDoc.items) &&
+      (cloudTs > localTs || (localTs === 0 && cloudServerMs > 0))
+    ) {
+      const appliedTs = Math.max(cloudTs, cloudServerMs, 1);
       (datasetsPatch as Record<DatasetKey, unknown[]>)[key] = cloudDoc.items;
-      nextTimestamps[key] = cloudTs;
+      nextTimestamps[key] = appliedTs;
       updatedSlices.push(key);
     } else if (!cloudDoc || localTs > cloudTs) {
       const uploadTs = localTs > 0 ? localTs : Date.now();
@@ -531,14 +537,18 @@ export async function reconcileCloudOnConnect(params: {
   // Settings slice
   const localSettingsTs = Number(localDb.lastUpdatedMap?.settings || 0);
   const cloudSettingsTs = Number(settingsCloud?.last_updated || 0);
+  const cloudSettingsServerMs = getTimestampMillis(settingsCloud?.updatedAt);
   trackLatestEdit('settings', settingsCloud, user.email || '');
 
-  if (settingsCloud && cloudSettingsTs > localSettingsTs) {
+  if (
+    settingsCloud &&
+    (cloudSettingsTs > localSettingsTs || (localSettingsTs === 0 && cloudSettingsServerMs > 0))
+  ) {
     settingsPatch = {
       ...(settingsPatch || {}),
       ...extractSettingsPatch(settingsCloud),
     };
-    nextTimestamps.settings = cloudSettingsTs;
+    nextTimestamps.settings = Math.max(cloudSettingsTs, cloudSettingsServerMs, 1);
     updatedSlices.push('settings');
   } else if (!settingsCloud || localSettingsTs > cloudSettingsTs) {
     const uploadTs = localSettingsTs > 0 ? localSettingsTs : Date.now();
@@ -549,16 +559,20 @@ export async function reconcileCloudOnConnect(params: {
   // Assets slice
   const localAssetsTs = Number(localDb.lastUpdatedMap?.assets || 0);
   const cloudAssetsTs = Number(assetsCloud?.last_updated || 0);
+  const cloudAssetsServerMs = getTimestampMillis(assetsCloud?.updatedAt);
   trackLatestEdit('assets', assetsCloud, user.email || '');
 
-  if (assetsCloud && cloudAssetsTs > localAssetsTs) {
+  if (
+    assetsCloud &&
+    (cloudAssetsTs > localAssetsTs || (localAssetsTs === 0 && cloudAssetsServerMs > 0))
+  ) {
     settingsPatch = {
       ...(settingsPatch || {}),
       logoDataUrl: String(assetsCloud.logoDataUrl ?? ''),
       ttdDataUrl: String(assetsCloud.ttdDataUrl ?? ''),
       stempelDataUrl: String(assetsCloud.stempelDataUrl ?? ''),
     };
-    nextTimestamps.assets = cloudAssetsTs;
+    nextTimestamps.assets = Math.max(cloudAssetsTs, cloudAssetsServerMs, 1);
     updatedSlices.push('assets');
   } else if (!assetsCloud || localAssetsTs > cloudAssetsTs) {
     const uploadTs = localAssetsTs > 0 ? localAssetsTs : Date.now();

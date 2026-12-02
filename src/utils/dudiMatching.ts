@@ -1,5 +1,5 @@
 import { Dudi, PlotingRecord } from '../types';
-import { normalizeText } from './formatters';
+import { compareIndoAlpha, normalizeText } from './formatters';
 
 const LEGAL_PREFIXES = new Set(['pt', 'cv', 'ud', 'pd', 'fa', 'koperasi', 'yayasan', 'klinik']);
 const LEGAL_SUFFIXES = new Set(['tbk', 'persero', 'ltd', 'inc', 'corp']);
@@ -209,5 +209,7 @@ export function findUnregisteredPlotingDudis(
     }
   });
 
-  return Array.from(bucketMap.values()).sort((a, b) => a.rawName.localeCompare(b.rawName));
+  return Array.from(bucketMap.values()).sort((a, b) =>
+    compareIndoAlpha(a.rawName, b.rawName)
+  );
 }
