@@ -1,5 +1,6 @@
 import { DEFAULT_SETTINGS, getSeedDatabase } from '../data/seedData';
 import { AppDatabase } from '../types';
+import { deriveInitialPlotingFromDatabase } from './plotingSync';
 
 const DB_NAME = 'smkn3_pkl_admin_db';
 const DB_VERSION = 1;
@@ -28,20 +29,34 @@ function openDatabase(): Promise<IDBDatabase> {
 function normalizeLoadedDb(raw: Partial<AppDatabase> | null | undefined): AppDatabase {
   const seed = getSeedDatabase();
   if (!raw || typeof raw !== 'object') return seed;
+  const rawSiswa = Array.isArray(raw.siswa) ? raw.siswa : seed.siswa;
   const rawDudi = Array.isArray(raw.dudi) ? raw.dudi : seed.dudi;
+  const normalizedDudi = rawDudi.map((d, idx) => ({ ...d, no: Number(d.no) || idx + 1 }));
+  const rawSurat = Array.isArray(raw.surat) ? raw.surat : seed.surat;
+  const rawLampiran = Array.isArray(raw.lampiran) ? raw.lampiran : seed.lampiran;
+  const rawPloting = Array.isArray(raw.ploting)
+    ? raw.ploting.map((p, idx) => ({ ...p, no: Number(p.no) || idx + 1 }))
+    : deriveInitialPlotingFromDatabase({
+        siswaList: rawSiswa,
+        dudiList: normalizedDudi,
+        suratList: rawSurat,
+        lampiranList: rawLampiran,
+      });
+
   const mergedSettings = {
     ...DEFAULT_SETTINGS,
     ...(raw.settings || {}),
   };
   return {
-    siswa: Array.isArray(raw.siswa) ? raw.siswa : seed.siswa,
-    dudi: rawDudi.map((d, idx) => ({ ...d, no: Number(d.no) || idx + 1 })),
+    siswa: rawSiswa,
+    dudi: normalizedDudi,
     cqList: Array.isArray(raw.cqList) ? raw.cqList : seed.cqList,
     programKeahlianList: Array.isArray(raw.programKeahlianList)
       ? raw.programKeahlianList
       : seed.programKeahlianList,
-    surat: Array.isArray(raw.surat) ? raw.surat : seed.surat,
-    lampiran: Array.isArray(raw.lampiran) ? raw.lampiran : seed.lampiran,
+    surat: rawSurat,
+    lampiran: rawLampiran,
+    ploting: rawPloting,
     changeLogs: Array.isArray(raw.changeLogs) ? raw.changeLogs : [],
     lastUpdatedMap:
       raw.lastUpdatedMap && typeof raw.lastUpdatedMap === 'object'

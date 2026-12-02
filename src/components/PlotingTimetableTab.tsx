@@ -1,0 +1,2087 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  Building2,
+  CalendarRange,
+  CheckSquare,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  FileCheck2,
+  FilePlus2,
+  FileSpreadsheet,
+  FilterX,
+  Plus,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Square,
+  Trash2,
+  Upload,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  Dudi,
+  JenisSurat,
+  PlotingDraftPrefill,
+  PlotingRecord,
+  PlotingStatus,
+  ProgramKeahlianItem,
+  SchoolSettings,
+  Siswa,
+} from '../types';
+import {
+  downloadPlotingTemplateExcel,
+  exportPlotingMatrixToExcel,
+  parsePlotingExcelFile,
+} from '../utils/excel';
+import {
+  estimatePeriodeFromDates,
+  generateUid,
+  getNextNumber,
+  isoDateToIndo,
+  normalizeIndoDateKey,
+  normalizeText,
+  parseIndoDate,
+  renumberSequential,
+} from '../utils/formatters';
+import {
+  auditAllPlotingConflicts,
+  findPlotingConflicts,
+  isPlotingActiveStatus,
+  matchesStudentIdentity,
+  PlotingAuditIssue,
+  PlotingConflictDetail,
+} from '../utils/overlapValidation';
+import {
+  assignPlotingLanesForYear,
+  formatShortIndoRange,
+  getPlotingMonthSpanForYear,
+  getPlotingStatusMeta,
+  getPlotingYears,
+  MONTH_FULL_LABELS,
+  MONTH_SHORT_LABELS,
+} from '../utils/plotingSync';
+import { ConfirmDialog } from './ConfirmDialog';
+import { IndoDateInput } from './IndoDateInput';
+
+interface PlotingTimetableTabProps {
+  siswaList: Siswa[];
+  dudiList: Dudi[];
+  programKeahlianList: ProgramKeahlianItem[];
+  plotingList: PlotingRecord[];
+  settings: SchoolSettings;
+  onSavePlotingList: (
+    nextList: PlotingRecord[],
+    logSummary?: string,
+    logDetail?: string,
+    action?: 'CREATE' | 'UPDATE' | 'DELETE' | 'IMPORT'
+  ) => void;
+  onCreateLetterFromPloting: (prefill: Omit<PlotingDraftPrefill, 'nonce'>) => void;
+  onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+interface DudiDateGroupSummary {
+  key: string;
+  dudi: string;
+  kotaDudi: string;
+  cqJabatan: string;
+  programKeahlian: string;
+  tanggalAwal: string;
+  tanggalAkhir: string;
+  periodePkl: string;
+  gelPkl: string;
+  records: PlotingRecord[];
+  siswaIds: string[];
+  hasPengantar: boolean;
+  hasPermohonan: boolean;
+  hasRencana: boolean;
+}
+
+const STATUS_OPTIONS: Array<{ value: PlotingStatus; label: string }> = [
+  { value: 'rencana', label: 'Rencana (Draft Ploting)' },
+  { value: 'permohonan', label: 'Permohonan (Sudah Diajukan)' },
+  { value: 'pengantar', label: 'Aktif / Pengantar (Penempatan Sah)' },
+  { value: 'pindah', label: 'Pindah Tempat (Nonaktif)' },
+  { value: 'dibatalkan', label: 'Dibatalkan (Nonaktif)' },
+];
+
+const GELOMBANG_OPTIONS = ['Gel 1', 'Gel 2', 'Gel 3', 'Gel 4', 'Khusus'];
+
+function getDefaultDatesForMonth(year: number, monthIdx: number): { start: string; end: string } {
+  const startDate = new Date(year, monthIdx, 1);
+  const endDate = new Date(year, monthIdx + 3, 0);
+  const fmtIso = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
+      d.getDate()
+    ).padStart(2, '0')}`;
+  return {
+    start: isoDateToIndo(fmtIso(startDate)),
+    end: isoDateToIndo(fmtIso(endDate)),
+  };
+}
+
+export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
+  siswaList,
+  dudiList,
+  programKeahlianList,
+  plotingList,
+  settings,
+  onSavePlotingList,
+  onCreateLetterFromPloting,
+  onNotify,
+}) => {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const availableYears = useMemo(
+    () => getPlotingYears(plotingList, settings.tahunPkl),
+    [plotingList, settings.tahunPkl]
+  );
+
+  const [selectedYear, setSelectedYear] = useState<number>(() => {
+    const parsed = parseInt(settings.tahunPkl || '2027', 10);
+    return !isNaN(parsed) ? parsed : 2027;
+  });
+
+  // Multi-Criteria Filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterKelas, setFilterKelas] = useState('SEMUA');
+  const [filterJurusan, setFilterJurusan] = useState('SEMUA');
+  const [filterDudi, setFilterDudi] = useState('SEMUA');
+  const [filterBulan, setFilterBulan] = useState<string>('SEMUA');
+  const [filterStatus, setFilterStatus] = useState<'semua' | 'sudah' | 'belum'>('semua');
+  const [showInactiveHistory, setShowInactiveHistory] = useState(true);
+  const [showDudiRekap, setShowDudiRekap] = useState(true);
+
+  // Audit Conflict Panel State
+  const [auditIssues, setAuditIssues] = useState<PlotingAuditIssue[] | null>(null);
+
+  // Add / Edit Modal State
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<PlotingRecord | null>(null);
+  const [modalSiswaIds, setModalSiswaIds] = useState<string[]>([]);
+  const [modalSiswaSearch, setModalSiswaSearch] = useState('');
+  const [modalSiswaKelas, setModalSiswaKelas] = useState('SEMUA');
+  const [modalDudi, setModalDudi] = useState('');
+  const [modalKotaDudi, setModalKotaDudi] = useState('');
+  const [modalCqJabatan, setModalCqJabatan] = useState('HRD Manager');
+  const [modalProgramKeahlian, setModalProgramKeahlian] = useState('');
+  const [modalGelPkl, setModalGelPkl] = useState('Gel 1');
+  const [modalTanggalAwal, setModalTanggalAwal] = useState('4 Januari 2027');
+  const [modalTanggalAkhir, setModalTanggalAkhir] = useState('30 Maret 2027');
+  const [modalPeriodePkl, setModalPeriodePkl] = useState('Periode 3 (tiga) bulan');
+  const [modalStatus, setModalStatus] = useState<PlotingStatus>('rencana');
+  const [modalCatatan, setModalCatatan] = useState('');
+  const [showModalDudiDropdown, setShowModalDudiDropdown] = useState(false);
+
+  // Delete Confirmation State
+  const [deleteTarget, setDeleteTarget] = useState<PlotingRecord | null>(null);
+
+  // Import Excel Preview Modal State
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importRows, setImportRows] = useState<PlotingRecord[]>([]);
+  const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
+
+  // Option lists for filters
+  const kelasOptions = useMemo(() => {
+    const set = new Set<string>();
+    siswaList.forEach((s) => s.rombel && set.add(s.rombel));
+    plotingList.forEach((p) => p.rombel && set.add(p.rombel));
+    return Array.from(set).sort();
+  }, [siswaList, plotingList]);
+
+  const jurusanOptions = useMemo(() => {
+    const set = new Set<string>();
+    siswaList.forEach((s) => s.jurusan && set.add(s.jurusan));
+    plotingList.forEach((p) => p.jurusan && set.add(p.jurusan));
+    return Array.from(set).sort();
+  }, [siswaList, plotingList]);
+
+  const dudiFilterOptions = useMemo(() => {
+    const set = new Set<string>();
+    dudiList.forEach((d) => d.nama_dudi && set.add(d.nama_dudi));
+    plotingList.forEach((p) => p.dudi && set.add(p.dudi));
+    return Array.from(set).sort();
+  }, [dudiList, plotingList]);
+
+  // Global active conflict detection across plotingList for instant row highlighting
+  const allActiveAuditIssues = useMemo(
+    () => auditAllPlotingConflicts(plotingList),
+    [plotingList]
+  );
+
+  const collidingStudentKeys = useMemo(() => {
+    const set = new Set<string>();
+    allActiveAuditIssues.forEach((issue) => set.add(issue.studentKey));
+    return set;
+  }, [allActiveAuditIssues]);
+
+  // Build unified student roster rows (all Master Siswa + any extra student present only in plotingList)
+  const unifiedStudentRows = useMemo(() => {
+    const rows: Array<{
+      rowKey: string;
+      siswa: Siswa;
+      allPlacements: PlotingRecord[];
+      activePlacements: PlotingRecord[];
+      hasConflict: boolean;
+    }> = [];
+
+    const matchedPlotingIds = new Set<string>();
+
+    siswaList.forEach((s) => {
+      const studentPlacements = plotingList.filter((p) => {
+        const hit =
+          (p.siswa_id && p.siswa_id === s.id) || matchesStudentIdentity(s, p);
+        if (hit) matchedPlotingIds.add(p.id);
+        return hit;
+      });
+      const activePlacements = studentPlacements.filter((p) =>
+        isPlotingActiveStatus(p.status)
+      );
+      const key = normalizeText(s.nipd) || normalizeText(s.nama_siswa);
+      rows.push({
+        rowKey: s.id,
+        siswa: s,
+        allPlacements: studentPlacements,
+        activePlacements,
+        hasConflict: collidingStudentKeys.has(key),
+      });
+    });
+
+    // Include orphaned ploting rows whose student is not in Master Siswa
+    const extraGroups = new Map<string, PlotingRecord[]>();
+    plotingList.forEach((p) => {
+      if (matchedPlotingIds.has(p.id)) return;
+      const key = normalizeText(p.nipd) || normalizeText(p.nama_siswa) || p.id;
+      const list = extraGroups.get(key) || [];
+      list.push(p);
+      extraGroups.set(key, list);
+    });
+
+    extraGroups.forEach((group, key) => {
+      const sample = group[0];
+      rows.push({
+        rowKey: `extra_${key}`,
+        siswa: {
+          id: sample.siswa_id || `extra_${key}`,
+          no: sample.no,
+          nama_siswa: sample.nama_siswa,
+          nipd: sample.nipd,
+          ttl: '',
+          alamat: '',
+          jk: 'L',
+          jurusan: sample.jurusan,
+          rombel: sample.rombel,
+        },
+        allPlacements: group,
+        activePlacements: group.filter((p) => isPlotingActiveStatus(p.status)),
+        hasConflict: collidingStudentKeys.has(key),
+      });
+    });
+
+    return rows;
+  }, [siswaList, plotingList, collidingStudentKeys]);
+
+  // Apply Multi-Criteria Filters
+  const filteredStudentRows = useMemo(() => {
+    const q = normalizeText(searchQuery);
+    const monthFilterIdx = filterBulan === 'SEMUA' ? null : Number(filterBulan);
+
+    return unifiedStudentRows.filter((row) => {
+      const { siswa, allPlacements, activePlacements } = row;
+
+      const matchQuery =
+        !q ||
+        normalizeText(siswa.nama_siswa).includes(q) ||
+        normalizeText(siswa.nipd).includes(q) ||
+        normalizeText(siswa.rombel).includes(q);
+      if (!matchQuery) return false;
+
+      if (filterKelas !== 'SEMUA' && normalizeText(siswa.rombel) !== normalizeText(filterKelas)) {
+        return false;
+      }
+
+      if (
+        filterJurusan !== 'SEMUA' &&
+        normalizeText(siswa.jurusan) !== normalizeText(filterJurusan)
+      ) {
+        return false;
+      }
+
+      const relevantPlacements = showInactiveHistory ? allPlacements : activePlacements;
+
+      if (filterDudi !== 'SEMUA') {
+        const hasDudi = relevantPlacements.some(
+          (p) => normalizeText(p.dudi) === normalizeText(filterDudi)
+        );
+        if (!hasDudi) return false;
+      }
+
+      if (monthFilterIdx !== null && !isNaN(monthFilterIdx)) {
+        const coversMonth = relevantPlacements.some((p) => {
+          const span = getPlotingMonthSpanForYear(
+            p.tanggal_awal_pkl,
+            p.tanggal_akhir_pkl,
+            selectedYear
+          );
+          return span
+            ? monthFilterIdx >= span.startMonthIdx && monthFilterIdx <= span.endMonthIdx
+            : false;
+        });
+        if (!coversMonth) return false;
+      }
+
+      if (filterStatus === 'sudah' && activePlacements.length === 0) return false;
+      if (filterStatus === 'belum' && activePlacements.length > 0) return false;
+
+      return true;
+    });
+  }, [
+    unifiedStudentRows,
+    searchQuery,
+    filterKelas,
+    filterJurusan,
+    filterDudi,
+    filterBulan,
+    filterStatus,
+    selectedYear,
+    showInactiveHistory,
+  ]);
+
+  // Real-time Summary Stats derived from currently filtered view
+  const summaryStats = useMemo(() => {
+    const totalSiswa = filteredStudentRows.length;
+    const sudahTerplot = filteredStudentRows.filter((r) => r.activePlacements.length > 0).length;
+    const belumTerplot = totalSiswa - sudahTerplot;
+
+    const dudiGroupMap = new Map<string, DudiDateGroupSummary>();
+
+    filteredStudentRows.forEach((row) => {
+      row.activePlacements.forEach((p) => {
+        if (filterDudi !== 'SEMUA' && normalizeText(p.dudi) !== normalizeText(filterDudi)) {
+          return;
+        }
+        if (filterBulan !== 'SEMUA') {
+          const span = getPlotingMonthSpanForYear(
+            p.tanggal_awal_pkl,
+            p.tanggal_akhir_pkl,
+            selectedYear
+          );
+          const mIdx = Number(filterBulan);
+          if (!span || mIdx < span.startMonthIdx || mIdx > span.endMonthIdx) {
+            return;
+          }
+        }
+
+        const groupKey = `${normalizeText(p.dudi)}|${normalizeIndoDateKey(
+          p.tanggal_awal_pkl
+        )}|${normalizeIndoDateKey(p.tanggal_akhir_pkl)}`;
+
+        const existing = dudiGroupMap.get(groupKey);
+        const targetSiswaId = row.siswa.id;
+
+        if (!existing) {
+          const masterDudi = dudiList.find(
+            (d) => normalizeText(d.nama_dudi) === normalizeText(p.dudi)
+          );
+          dudiGroupMap.set(groupKey, {
+            key: groupKey,
+            dudi: p.dudi,
+            kotaDudi: p.kota_dudi || masterDudi?.kota_dudi || '',
+            cqJabatan: p.cq_jabatan || masterDudi?.cq_jabatan || 'HRD Manager',
+            programKeahlian: p.program_keahlian || p.jurusan || '',
+            tanggalAwal: p.tanggal_awal_pkl,
+            tanggalAkhir: p.tanggal_akhir_pkl,
+            periodePkl:
+              p.periode_pkl ||
+              estimatePeriodeFromDates(p.tanggal_awal_pkl, p.tanggal_akhir_pkl) ||
+              'Periode 3 (tiga) bulan',
+            gelPkl: p.gel_pkl || 'Gel 1',
+            records: [p],
+            siswaIds: siswaList.some((s) => s.id === targetSiswaId) ? [targetSiswaId] : [],
+            hasPengantar: p.status === 'pengantar',
+            hasPermohonan: p.status === 'permohonan',
+            hasRencana: p.status === 'rencana',
+          });
+        } else {
+          existing.records.push(p);
+          if (
+            siswaList.some((s) => s.id === targetSiswaId) &&
+            !existing.siswaIds.includes(targetSiswaId)
+          ) {
+            existing.siswaIds.push(targetSiswaId);
+          }
+          if (p.status === 'pengantar') existing.hasPengantar = true;
+          if (p.status === 'permohonan') existing.hasPermohonan = true;
+          if (p.status === 'rencana') existing.hasRencana = true;
+        }
+      });
+    });
+
+    const dudiGroups = Array.from(dudiGroupMap.values()).sort((a, b) => {
+      const dCmp = a.dudi.localeCompare(b.dudi);
+      if (dCmp !== 0) return dCmp;
+      const dateA = parseIndoDate(a.tanggalAwal)?.getTime() || 0;
+      const dateB = parseIndoDate(b.tanggalAwal)?.getTime() || 0;
+      return dateA - dateB;
+    });
+
+    const uniqueDudiCount = new Set(dudiGroups.map((g) => normalizeText(g.dudi))).size;
+
+    return {
+      totalSiswa,
+      sudahTerplot,
+      belumTerplot,
+      uniqueDudiCount,
+      dudiGroups,
+    };
+  }, [filteredStudentRows, filterDudi, filterBulan, selectedYear, dudiList, siswaList]);
+
+  const hasActiveFilters =
+    searchQuery.trim() !== '' ||
+    filterKelas !== 'SEMUA' ||
+    filterJurusan !== 'SEMUA' ||
+    filterDudi !== 'SEMUA' ||
+    filterBulan !== 'SEMUA' ||
+    filterStatus !== 'semua';
+
+  const resetFilters = () => {
+    setSearchQuery('');
+    setFilterKelas('SEMUA');
+    setFilterJurusan('SEMUA');
+    setFilterDudi('SEMUA');
+    setFilterBulan('SEMUA');
+    setFilterStatus('semua');
+  };
+
+  // Modal DUDI Autocomplete
+  const filteredModalDudi = useMemo(() => {
+    const q = normalizeText(modalDudi);
+    if (!q) return dudiList;
+    return dudiList.filter(
+      (d) => normalizeText(d.nama_dudi).includes(q) || normalizeText(d.kota_dudi).includes(q)
+    );
+  }, [dudiList, modalDudi]);
+
+  // Modal Student Selector Filter (when creating new ploting)
+  const filteredModalSiswa = useMemo(() => {
+    const q = normalizeText(modalSiswaSearch);
+    return siswaList.filter((s) => {
+      const matchKelas =
+        modalSiswaKelas === 'SEMUA' || normalizeText(s.rombel) === normalizeText(modalSiswaKelas);
+      const matchQ =
+        !q ||
+        normalizeText(s.nama_siswa).includes(q) ||
+        normalizeText(s.nipd).includes(q) ||
+        normalizeText(s.jurusan).includes(q);
+      return matchKelas && matchQ;
+    });
+  }, [siswaList, modalSiswaSearch, modalSiswaKelas]);
+
+  // Real-time Anti-Overlap Check inside Add/Edit Modal
+  const modalCandidates = useMemo(() => {
+    if (editingRecord) {
+      return [
+        {
+          id: editingRecord.siswa_id,
+          nama_siswa: editingRecord.nama_siswa,
+          nipd: editingRecord.nipd,
+        },
+      ];
+    }
+    const idSet = new Set(modalSiswaIds);
+    return siswaList.filter((s) => idSet.has(s.id));
+  }, [editingRecord, modalSiswaIds, siswaList]);
+
+  const modalConflicts: PlotingConflictDetail[] = useMemo(() => {
+    if (!modalOpen || !isPlotingActiveStatus(modalStatus)) return [];
+    return findPlotingConflicts({
+      candidates: modalCandidates,
+      startDate: modalTanggalAwal,
+      endDate: modalTanggalAkhir,
+      plotingList,
+      excludePlotingIds: editingRecord ? new Set([editingRecord.id]) : undefined,
+    });
+  }, [
+    modalOpen,
+    modalStatus,
+    modalCandidates,
+    modalTanggalAwal,
+    modalTanggalAkhir,
+    plotingList,
+    editingRecord,
+  ]);
+
+  // Conflict map across all siswa in Add Modal so user sees warnings beside checkboxes too
+  const modalStudentConflictMap = useMemo(() => {
+    if (!modalOpen || editingRecord || !isPlotingActiveStatus(modalStatus)) {
+      return new Map<string, PlotingConflictDetail[]>();
+    }
+    const all = findPlotingConflicts({
+      candidates: siswaList,
+      startDate: modalTanggalAwal,
+      endDate: modalTanggalAkhir,
+      plotingList,
+    });
+    const map = new Map<string, PlotingConflictDetail[]>();
+    all.forEach((c) => {
+      if (!c.siswaId) return;
+      const arr = map.get(c.siswaId) || [];
+      arr.push(c);
+      map.set(c.siswaId, arr);
+    });
+    return map;
+  }, [modalOpen, editingRecord, modalStatus, siswaList, modalTanggalAwal, modalTanggalAkhir, plotingList]);
+
+  const openAddModal = (preselectedSiswaId?: string, clickedMonthIdx?: number) => {
+    setEditingRecord(null);
+    setModalSiswaIds(preselectedSiswaId ? [preselectedSiswaId] : []);
+    setModalSiswaSearch('');
+    setModalSiswaKelas('SEMUA');
+
+    const defaultDudi =
+      filterDudi !== 'SEMUA'
+        ? dudiList.find((d) => normalizeText(d.nama_dudi) === normalizeText(filterDudi)) ||
+          dudiList[0]
+        : dudiList[0];
+
+    setModalDudi(defaultDudi?.nama_dudi || '');
+    setModalKotaDudi(defaultDudi?.kota_dudi || '');
+    setModalCqJabatan(defaultDudi?.cq_jabatan || 'HRD Manager');
+
+    const targetSiswa = preselectedSiswaId
+      ? siswaList.find((s) => s.id === preselectedSiswaId)
+      : undefined;
+    setModalProgramKeahlian(
+      targetSiswa?.jurusan || programKeahlianList[0]?.program_keahlian || 'Teknik Kimia Industri'
+    );
+
+    const monthStart = clickedMonthIdx !== undefined ? clickedMonthIdx : 0;
+    const { start, end } = getDefaultDatesForMonth(selectedYear, monthStart);
+    setModalTanggalAwal(start);
+    setModalTanggalAkhir(end);
+    setModalPeriodePkl(estimatePeriodeFromDates(start, end) || 'Periode 3 (tiga) bulan');
+    setModalGelPkl('Gel 1');
+    setModalStatus('rencana');
+    setModalCatatan('');
+    setModalOpen(true);
+  };
+
+  const openEditModal = (record: PlotingRecord) => {
+    setEditingRecord(record);
+    setModalSiswaIds(record.siswa_id ? [record.siswa_id] : []);
+    setModalDudi(record.dudi);
+    setModalKotaDudi(record.kota_dudi);
+    setModalCqJabatan(record.cq_jabatan || 'HRD Manager');
+    setModalProgramKeahlian(record.program_keahlian || record.jurusan || '');
+    setModalGelPkl(record.gel_pkl || 'Gel 1');
+    setModalTanggalAwal(record.tanggal_awal_pkl);
+    setModalTanggalAkhir(record.tanggal_akhir_pkl);
+    setModalPeriodePkl(
+      record.periode_pkl ||
+        estimatePeriodeFromDates(record.tanggal_awal_pkl, record.tanggal_akhir_pkl) ||
+        'Periode 3 (tiga) bulan'
+    );
+    setModalStatus(record.status);
+    setModalCatatan(record.catatan || '');
+    setModalOpen(true);
+  };
+
+  const handleModalDateChange = (field: 'awal' | 'akhir', val: string) => {
+    const nextAwal = field === 'awal' ? val : modalTanggalAwal;
+    const nextAkhir = field === 'akhir' ? val : modalTanggalAkhir;
+    if (field === 'awal') setModalTanggalAwal(val);
+    else setModalTanggalAkhir(val);
+    const est = estimatePeriodeFromDates(nextAwal, nextAkhir);
+    if (est) setModalPeriodePkl(est);
+  };
+
+  const handleMarkConflictRecordAsPindah = (conflictRecordId: string) => {
+    const target = plotingList.find((p) => p.id === conflictRecordId);
+    if (!target) return;
+    const next = plotingList.map((p) =>
+      p.id === conflictRecordId
+        ? {
+            ...p,
+            status: 'pindah' as PlotingStatus,
+            catatan: p.catatan || 'Dipindahkan ke penempatan PKL baru',
+            updated_at: Date.now(),
+          }
+        : p
+    );
+    onSavePlotingList(
+      next,
+      `Menandai ploting ${target.nama_siswa} (${target.dudi}) sebagai Pindah Tempat`,
+      `Jadwal lama ${target.tanggal_awal_pkl} s/d ${target.tanggal_akhir_pkl} dinonaktifkan agar siswa dapat diplot ke tempat baru.`,
+      'UPDATE'
+    );
+    onNotify(`Status jadwal lama ${target.nama_siswa} diubah ke "Pindah Tempat".`, 'success');
+  };
+
+  const handleSaveModal = () => {
+    if (!modalDudi.trim()) {
+      onNotify('Nama DUDI tujuan wajib diisi.', 'error');
+      return;
+    }
+    const startParsed = parseIndoDate(modalTanggalAwal);
+    const endParsed = parseIndoDate(modalTanggalAkhir);
+    if (!startParsed || !endParsed) {
+      onNotify('Tanggal Mulai dan Tanggal Selesai PKL wajib diisi dengan format valid.', 'error');
+      return;
+    }
+    if (endParsed < startParsed) {
+      onNotify('Tanggal Selesai PKL tidak boleh lebih awal dari Tanggal Mulai PKL.', 'error');
+      return;
+    }
+
+    if (!editingRecord && modalSiswaIds.length === 0) {
+      onNotify('Pilih minimal 1 siswa untuk diplot ke jadwal ini.', 'error');
+      return;
+    }
+
+    if (modalConflicts.length > 0) {
+      const first = modalConflicts[0];
+      onNotify(
+        `Gagal menyimpan! ${first.siswaName} bentrok jadwal di ${first.existingRecord.dudi} pada ${first.overlapRangeText}.`,
+        'error'
+      );
+      return;
+    }
+
+    const now = Date.now();
+
+    if (editingRecord) {
+      const updated: PlotingRecord = {
+        ...editingRecord,
+        dudi: modalDudi.trim(),
+        kota_dudi: modalKotaDudi.trim().toUpperCase(),
+        cq_jabatan: modalCqJabatan.trim() || 'HRD Manager',
+        program_keahlian: modalProgramKeahlian.trim() || editingRecord.jurusan,
+        gel_pkl: modalGelPkl.trim() || 'Gel 1',
+        tanggal_awal_pkl: modalTanggalAwal.trim(),
+        tanggal_akhir_pkl: modalTanggalAkhir.trim(),
+        periode_pkl:
+          modalPeriodePkl.trim() ||
+          estimatePeriodeFromDates(modalTanggalAwal, modalTanggalAkhir),
+        status: modalStatus,
+        catatan: modalCatatan.trim(),
+        updated_at: now,
+      };
+      const next = plotingList.map((p) => (p.id === editingRecord.id ? updated : p));
+      onSavePlotingList(
+        renumberSequential(next),
+        `Memperbarui ploting ${updated.nama_siswa} → ${updated.dudi}`,
+        `Jadwal: ${updated.tanggal_awal_pkl} s/d ${updated.tanggal_akhir_pkl} · Status: ${getPlotingStatusMeta(updated.status).label}`,
+        'UPDATE'
+      );
+      setModalOpen(false);
+      onNotify(`Ploting ${updated.nama_siswa} berhasil diperbarui.`, 'success');
+      return;
+    }
+
+    const startNo = getNextNumber(plotingList);
+    const selectedSiswa = siswaList.filter((s) => modalSiswaIds.includes(s.id));
+    const newRecords: PlotingRecord[] = selectedSiswa.map((s, idx) => ({
+      id: generateUid('plot'),
+      no: startNo + idx,
+      siswa_id: s.id,
+      nama_siswa: s.nama_siswa,
+      nipd: s.nipd,
+      rombel: s.rombel,
+      jurusan: s.jurusan,
+      dudi: modalDudi.trim(),
+      kota_dudi: modalKotaDudi.trim().toUpperCase(),
+      cq_jabatan: modalCqJabatan.trim() || 'HRD Manager',
+      program_keahlian: modalProgramKeahlian.trim() || s.jurusan,
+      tanggal_awal_pkl: modalTanggalAwal.trim(),
+      tanggal_akhir_pkl: modalTanggalAkhir.trim(),
+      periode_pkl:
+        modalPeriodePkl.trim() ||
+        estimatePeriodeFromDates(modalTanggalAwal, modalTanggalAkhir),
+      gel_pkl: modalGelPkl.trim() || 'Gel 1',
+      status: modalStatus,
+      catatan: modalCatatan.trim(),
+      updated_at: now,
+    }));
+
+    onSavePlotingList(
+      renumberSequential([...plotingList, ...newRecords]),
+      `Menambahkan ${newRecords.length} ploting PKL ke ${modalDudi.trim()}`,
+      `Jadwal: ${modalTanggalAwal} s/d ${modalTanggalAkhir} · Siswa: ${newRecords
+        .map((r) => r.nama_siswa)
+        .slice(0, 4)
+        .join(', ')}${newRecords.length > 4 ? ` (+${newRecords.length - 4} lainnya)` : ''}`,
+      'CREATE'
+    );
+    setModalOpen(false);
+    onNotify(
+      `${newRecords.length} siswa berhasil diplot ke ${modalDudi.trim()} (${formatShortIndoRange(
+        modalTanggalAwal,
+        modalTanggalAkhir
+      )}).`,
+      'success'
+    );
+  };
+
+  const handleConfirmDelete = () => {
+    if (!deleteTarget) return;
+    const next = renumberSequential(plotingList.filter((p) => p.id !== deleteTarget.id));
+    onSavePlotingList(
+      next,
+      `Menghapus ploting ${deleteTarget.nama_siswa} (${deleteTarget.dudi})`,
+      `Rentang jadwal: ${deleteTarget.tanggal_awal_pkl} s/d ${deleteTarget.tanggal_akhir_pkl}`,
+      'DELETE'
+    );
+    onNotify(`Ploting ${deleteTarget.nama_siswa} di ${deleteTarget.dudi} dihapus.`, 'success');
+    setDeleteTarget(null);
+    if (editingRecord?.id === deleteTarget.id) {
+      setModalOpen(false);
+    }
+  };
+
+  const handleRunAudit = () => {
+    const issues = auditAllPlotingConflicts(plotingList);
+    setAuditIssues(issues);
+    if (issues.length === 0) {
+      onNotify(
+        'Audit Bentrok Jadwal selesai: 0 bentrokan ditemukan. Seluruh jadwal aktif aman.',
+        'success'
+      );
+    } else {
+      onNotify(
+        `Audit menemukan ${issues.length} jadwal PKL aktif yang saling bertabrakan!`,
+        'error'
+      );
+    }
+  };
+
+  const handleTriggerLetterFromGroup = (
+    group: DudiDateGroupSummary,
+    jenisSurat: JenisSurat
+  ) => {
+    const matchedIds = group.siswaIds.length
+      ? group.siswaIds
+      : group.records
+          .map(
+            (r) =>
+              siswaList.find((s) => matchesStudentIdentity(s, r))?.id || ''
+          )
+          .filter(Boolean);
+
+    onCreateLetterFromPloting({
+      jenisSurat,
+      dudi: group.dudi,
+      kotaDudi: group.kotaDudi,
+      cqJabatan: group.cqJabatan,
+      programKeahlian: group.programKeahlian,
+      tanggalAwal: group.tanggalAwal,
+      tanggalAkhir: group.tanggalAkhir,
+      periodePkl: group.periodePkl,
+      gelPkl: group.gelPkl,
+      siswaIds: matchedIds,
+    });
+  };
+
+  const handleTriggerLetterFromSingleRecord = (
+    record: PlotingRecord,
+    jenisSurat: JenisSurat
+  ) => {
+    // Automatically gather ALL active peers plotted to the exact same DUDI & exact date range
+    const peers = plotingList.filter(
+      (p) =>
+        isPlotingActiveStatus(p.status) &&
+        normalizeText(p.dudi) === normalizeText(record.dudi) &&
+        normalizeIndoDateKey(p.tanggal_awal_pkl) ===
+          normalizeIndoDateKey(record.tanggal_awal_pkl) &&
+        normalizeIndoDateKey(p.tanggal_akhir_pkl) ===
+          normalizeIndoDateKey(record.tanggal_akhir_pkl)
+    );
+
+    const matchedIds: string[] = [];
+    peers.forEach((p) => {
+      const s = siswaList.find(
+        (cand) => cand.id === p.siswa_id || matchesStudentIdentity(cand, p)
+      );
+      if (s && !matchedIds.includes(s.id)) matchedIds.push(s.id);
+    });
+
+    const masterDudi = dudiList.find(
+      (d) => normalizeText(d.nama_dudi) === normalizeText(record.dudi)
+    );
+
+    onCreateLetterFromPloting({
+      jenisSurat,
+      dudi: record.dudi,
+      kotaDudi: record.kota_dudi || masterDudi?.kota_dudi || '',
+      cqJabatan: record.cq_jabatan || masterDudi?.cq_jabatan || 'HRD Manager',
+      programKeahlian: record.program_keahlian || record.jurusan || '',
+      tanggalAwal: record.tanggal_awal_pkl,
+      tanggalAkhir: record.tanggal_akhir_pkl,
+      periodePkl:
+        record.periode_pkl ||
+        estimatePeriodeFromDates(record.tanggal_awal_pkl, record.tanggal_akhir_pkl) ||
+        'Periode 3 (tiga) bulan',
+      gelPkl: record.gel_pkl || 'Gel 1',
+      siswaIds: matchedIds,
+    });
+    setModalOpen(false);
+  };
+
+  const handlePickImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = await parsePlotingExcelFile(
+        file,
+        siswaList,
+        dudiList,
+        getNextNumber(plotingList)
+      );
+      if (parsed.length === 0) {
+        onNotify(
+          'Tidak ditemukan baris ploting yang valid pada file Excel. Gunakan Template Ploting atau sheet Detail_Ploting.',
+          'error'
+        );
+        return;
+      }
+      setImportRows(parsed);
+      setImportMode('merge');
+      setImportModalOpen(true);
+    } catch (err) {
+      onNotify(
+        err instanceof Error
+          ? `Gagal membaca file Excel: ${err.message}`
+          : 'Gagal membaca file Excel Ploting.',
+        'error'
+      );
+    }
+  };
+
+  const importValidation = useMemo(() => {
+    if (!importModalOpen || importRows.length === 0) {
+      return { validRows: [] as PlotingRecord[], rejected: [] as Array<{ row: PlotingRecord; reason: string }> };
+    }
+    const baseList: PlotingRecord[] = importMode === 'replace' ? [] : [...plotingList];
+    const validRows: PlotingRecord[] = [];
+    const rejected: Array<{ row: PlotingRecord; reason: string }> = [];
+
+    importRows.forEach((row) => {
+      if (!isPlotingActiveStatus(row.status)) {
+        validRows.push(row);
+        baseList.push(row);
+        return;
+      }
+      const conflicts = findPlotingConflicts({
+        candidates: [{ id: row.siswa_id, nama_siswa: row.nama_siswa, nipd: row.nipd }],
+        startDate: row.tanggal_awal_pkl,
+        endDate: row.tanggal_akhir_pkl,
+        plotingList: baseList,
+      });
+      if (conflicts.length > 0) {
+        rejected.push({
+          row,
+          reason: `Bentrok dengan ${conflicts[0].existingRecord.dudi} (${conflicts[0].overlapRangeText})`,
+        });
+      } else {
+        validRows.push(row);
+        baseList.push(row);
+      }
+    });
+
+    return { validRows, rejected };
+  }, [importModalOpen, importRows, importMode, plotingList]);
+
+  const handleConfirmImport = () => {
+    const { validRows, rejected } = importValidation;
+    if (validRows.length === 0) {
+      onNotify(
+        'Seluruh baris pada file import memiliki bentrokan tanggal aktif sehingga tidak ada yang dapat disimpan.',
+        'error'
+      );
+      return;
+    }
+
+    const nextList =
+      importMode === 'replace'
+        ? renumberSequential(validRows)
+        : renumberSequential([...plotingList, ...validRows]);
+
+    onSavePlotingList(
+      nextList,
+      `Import Excel Ploting (${importMode === 'replace' ? 'Ganti Data' : 'Gabung'}): ${validRows.length} jadwal tersimpan`,
+      `Baris valid: ${validRows.length} · Ditolak karena bentrok: ${rejected.length}`,
+      'IMPORT'
+    );
+    setImportModalOpen(false);
+    onNotify(
+      `Import selesai: ${validRows.length} jadwal ploting berhasil disimpan${
+        rejected.length > 0 ? ` (${rejected.length} baris bentrok dilewati)` : ''
+      }.`,
+      rejected.length > 0 ? 'info' : 'success'
+    );
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Top Action & Toolbar Header */}
+      <section className="bg-white border border-slate-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+              Matriks Ploting &amp; Timetable PKL ({selectedYear})
+            </h2>
+            <div className="flex items-center gap-1.5 text-xs text-slate-500">
+              <CalendarRange className="w-3.5 h-3.5 text-blue-700" />
+              <span>Rentang tanggal eksak lintas bulan · Sinkron 2 arah dengan Surat</span>
+            </div>
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-blue-600 inline-block" />
+              Rencana
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-amber-600 inline-block" />
+              Permohonan
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600 inline-block" />
+              Aktif / Pengantar
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-xs bg-slate-400 inline-block" />
+              Pindah / Dibatalkan
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-md px-2.5 py-1.5">
+            <span className="text-xs font-medium text-slate-600 whitespace-nowrap">Tahun:</span>
+            <select
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(Number(e.target.value))}
+              className="text-xs font-semibold font-mono-tabular text-slate-900 bg-transparent focus:outline-none cursor-pointer"
+            >
+              {availableYears.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleRunAudit}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              allActiveAuditIssues.length > 0
+                ? 'bg-red-50 text-red-800 border-red-300 hover:bg-red-100'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            {allActiveAuditIssues.length > 0 ? (
+              <ShieldAlert className="w-3.5 h-3.5 text-red-600" />
+            ) : (
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            )}
+            Audit Bentrok Jadwal
+            {allActiveAuditIssues.length > 0 && (
+              <span className="font-mono-tabular text-red-700">
+                ({allActiveAuditIssues.length})
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => downloadPlotingTemplateExcel()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            Template Excel
+          </button>
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            Import Excel Ploting
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls"
+            onChange={handlePickImportFile}
+            className="hidden"
+          />
+
+          <button
+            type="button"
+            onClick={() => {
+              exportPlotingMatrixToExcel({
+                siswaList: filteredStudentRows.map((r) => r.siswa),
+                plotingList,
+                year: selectedYear,
+              });
+              onNotify(
+                `Matriks Ploting ${selectedYear} berhasil diekspor ke Excel (.xlsx).`,
+                'success'
+              );
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export Excel Ploting
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openAddModal()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Plot Siswa Baru
+          </button>
+        </div>
+      </section>
+
+      {/* Audit Conflict Banner (Visible when user runs audit or active conflicts exist) */}
+      {(auditIssues !== null || allActiveAuditIssues.length > 0) &&
+        (auditIssues ?? allActiveAuditIssues).length > 0 && (
+          <section className="bg-red-50 border border-red-300 rounded-lg p-4 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+                <div>
+                  <h3 className="text-xs font-bold text-red-900">
+                    Ditemukan {(auditIssues ?? allActiveAuditIssues).length} Bentrokan Jadwal PKL Aktif
+                  </h3>
+                  <p className="text-[11px] text-red-800 mt-0.5">
+                    Siswa di bawah ini memiliki 2 jadwal PKL aktif yang tanggalnya bertabrakan. Ubah jadwal lama menjadi <strong>Pindah Tempat</strong> atau edit rentang tanggalnya.
+                  </p>
+                </div>
+              </div>
+              {auditIssues !== null && (
+                <button
+                  type="button"
+                  onClick={() => setAuditIssues(null)}
+                  className="text-red-700 hover:text-red-950 p-1 cursor-pointer"
+                  aria-label="Tutup banner audit"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+            <div className="space-y-2 max-h-64 overflow-y-auto">
+              {(auditIssues ?? allActiveAuditIssues).map((issue, idx) => (
+                <div
+                  key={`${issue.recordA.id}_${issue.recordB.id}_${idx}`}
+                  className="bg-white border border-red-200 rounded-md px-3 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-semibold text-slate-900">
+                      {issue.siswaName}{' '}
+                      <span className="font-normal text-slate-500 font-mono-tabular">
+                        ({issue.rombel || '-'} · {issue.nipd || '-'})
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-red-800 mt-0.5">
+                      Bentrok tanggal <strong className="font-mono-tabular">{issue.overlapRangeText}</strong> antara{' '}
+                      <strong>{issue.recordA.dudi}</strong> ({formatShortIndoRange(issue.recordA.tanggal_awal_pkl, issue.recordA.tanggal_akhir_pkl)}) dan{' '}
+                      <strong>{issue.recordB.dudi}</strong> ({formatShortIndoRange(issue.recordB.tanggal_awal_pkl, issue.recordB.tanggal_akhir_pkl)}).
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleMarkConflictRecordAsPindah(issue.recordA.id)}
+                      className="px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      Tandai {issue.recordA.dudi.slice(0, 18)} Pindah
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(issue.recordB)}
+                      className="px-2.5 py-1 text-[11px] font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      Edit Jadwal
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+      {/* Real-Time Summary Cards */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Total Siswa</span>
+            <Users className="w-4 h-4 text-slate-400" />
+          </div>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-slate-900 font-mono-tabular">
+              {summaryStats.totalSiswa}
+            </span>
+            {hasActiveFilters && (
+              <span className="text-xs text-slate-500 font-mono-tabular">
+                / {unifiedStudentRows.length} total
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Sudah Terplot</span>
+            <FileCheck2 className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-emerald-700 font-mono-tabular">
+              {summaryStats.sudahTerplot}
+            </span>
+            <span className="text-xs text-slate-500 font-mono-tabular">
+              (
+              {summaryStats.totalSiswa > 0
+                ? Math.round((summaryStats.sudahTerplot / summaryStats.totalSiswa) * 100)
+                : 0}
+              %)
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Belum Terplot</span>
+            <AlertTriangle className="w-4 h-4 text-amber-600" />
+          </div>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-amber-700 font-mono-tabular">
+              {summaryStats.belumTerplot}
+            </span>
+            <span className="text-xs text-slate-500">siswa menunggu plot</span>
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Total DUDI Terisi</span>
+            <Building2 className="w-4 h-4 text-blue-700" />
+          </div>
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-blue-800 font-mono-tabular">
+              {summaryStats.uniqueDudiCount}
+            </span>
+            <span className="text-xs text-slate-500 font-mono-tabular">
+              {summaryStats.dudiGroups.length} kelompok jadwal
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* Multi-Criteria Filter Bar */}
+      <section className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+            Filter Multi-Kriteria Timetable
+          </h3>
+          <div className="flex items-center gap-3">
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showInactiveHistory}
+                onChange={(e) => setShowInactiveHistory(e.target.checked)}
+                className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+              />
+              Tampilkan riwayat Pindah/Batal
+            </label>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+              >
+                <FilterX className="w-3.5 h-3.5" />
+                Reset Filter
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari Nama / NIPD..."
+              className="w-full pl-8 pr-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+            />
+          </div>
+
+          <select
+            value={filterKelas}
+            onChange={(e) => setFilterKelas(e.target.value)}
+            className="px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
+          >
+            <option value="SEMUA">Semua Kelas</option>
+            {kelasOptions.map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={filterJurusan}
+            onChange={(e) => setFilterJurusan(e.target.value)}
+            className="px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
+          >
+            <option value="SEMUA">Semua Program Keahlian</option>
+            {jurusanOptions.map((j) => (
+              <option key={j} value={j}>
+                {j}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={filterDudi}
+            onChange={(e) => setFilterDudi(e.target.value)}
+            className="px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
+          >
+            <option value="SEMUA">Semua Industri / DUDI</option>
+            {dudiFilterOptions.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={filterBulan}
+            onChange={(e) => setFilterBulan(e.target.value)}
+            className="px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
+          >
+            <option value="SEMUA">Semua Bulan ({selectedYear})</option>
+            {MONTH_FULL_LABELS.map((m, idx) => (
+              <option key={m} value={String(idx)}>
+                Bulan {m}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value as 'semua' | 'sudah' | 'belum')}
+            className="px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
+          >
+            <option value="semua">Semua Status Ploting</option>
+            <option value="sudah">Sudah Terplot</option>
+            <option value="belum">Belum Terplot</option>
+          </select>
+        </div>
+      </section>
+
+      {/* Rekap per DUDI & Rentang Tanggal with 1-Click Buat / Cetak Surat */}
+      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowDudiRekap((v) => !v)}
+          className="w-full px-4 py-3 flex items-center justify-between gap-2 bg-slate-50/70 hover:bg-slate-50 border-b border-slate-200 text-left cursor-pointer"
+        >
+          <div>
+            <h3 className="text-xs font-bold text-slate-900">
+              Rekap Penempatan per DUDI &amp; Rentang Tanggal ({summaryStats.dudiGroups.length} Kelompok)
+            </h3>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Klik 1 tombol untuk membuat Surat Permohonan atau Surat Pengantar PKL otomatis beserta daftar siswanya.
+            </p>
+          </div>
+          {showDudiRekap ? (
+            <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+          )}
+        </button>
+
+        {showDudiRekap && (
+          <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+            {summaryStats.dudiGroups.length === 0 ? (
+              <div className="px-4 py-6 text-center text-xs text-slate-500">
+                Belum ada kelompok DUDI aktif yang sesuai filter saat ini.
+              </div>
+            ) : (
+              summaryStats.dudiGroups.map((group) => (
+                <div
+                  key={group.key}
+                  className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold text-slate-900">{group.dudi}</span>
+                      {group.kotaDudi && (
+                        <span className="text-[11px] text-slate-500">· {group.kotaDudi}</span>
+                      )}
+                      <span className="text-[11px] font-mono-tabular text-blue-800 font-semibold">
+                        · {group.records.length} siswa
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 mt-0.5 flex flex-wrap items-center gap-2 font-mono-tabular">
+                      <span>
+                        {group.tanggalAwal} s/d {group.tanggalAkhir}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{group.gelPkl}</span>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        className={
+                          group.hasPengantar
+                            ? 'text-emerald-700 font-semibold font-sans'
+                            : group.hasPermohonan
+                              ? 'text-amber-700 font-semibold font-sans'
+                              : 'text-blue-700 font-semibold font-sans'
+                        }
+                      >
+                        {group.hasPengantar
+                          ? 'Status: Aktif / Pengantar'
+                          : group.hasPermohonan
+                            ? 'Status: Permohonan'
+                            : 'Status: Rencana'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerLetterFromGroup(group, 'permohonan')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <FilePlus2 className="w-3 h-3" />
+                      Buat Surat Permohonan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerLetterFromGroup(group, 'pengantar')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <FilePlus2 className="w-3 h-3" />
+                      Buat Surat Pengantar
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* 12-Month Timetable Matrix Table with Sticky Columns */}
+      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className="overflow-x-auto">
+          <table
+            className="border-collapse text-left"
+            style={{ tableLayout: 'fixed', width: '1464px', minWidth: '1464px' }}
+          >
+            <colgroup>
+              <col style={{ width: '48px' }} />
+              <col style={{ width: '210px' }} />
+              <col style={{ width: '102px' }} />
+              {MONTH_SHORT_LABELS.map((m) => (
+                <col key={m} style={{ width: '92px' }} />
+              ))}
+            </colgroup>
+
+            <thead>
+              <tr className="bg-slate-100 border-b border-slate-300 text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                <th className="sticky left-0 z-30 bg-slate-100 px-2.5 py-3 text-center border-r border-slate-200">
+                  NO
+                </th>
+                <th className="sticky left-[48px] z-30 bg-slate-100 px-3 py-3 border-r border-slate-200">
+                  NAMA SISWA
+                </th>
+                <th className="sticky left-[258px] z-30 bg-slate-100 px-2.5 py-3 border-r border-slate-300 shadow-[2px_0_5px_-2px_rgba(15,23,42,0.08)]">
+                  KELAS
+                </th>
+                {MONTH_SHORT_LABELS.map((m, mIdx) => {
+                  const isHighlighted = filterBulan !== 'SEMUA' && Number(filterBulan) === mIdx;
+                  return (
+                    <th
+                      key={m}
+                      className={`px-2 py-3 text-center border-l border-slate-200 ${
+                        isHighlighted ? 'bg-blue-100 text-blue-900' : ''
+                      }`}
+                    >
+                      {m}
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+
+            <tbody className="divide-y divide-slate-200 text-xs">
+              {filteredStudentRows.length === 0 ? (
+                <tr>
+                  <td colSpan={15} className="px-6 py-12 text-center text-sm text-slate-500">
+                    Tidak ada siswa atau jadwal ploting yang sesuai dengan kriteria filter.
+                  </td>
+                </tr>
+              ) : (
+                filteredStudentRows.map((row, idx) => {
+                  const visiblePlacements = (
+                    showInactiveHistory ? row.allPlacements : row.activePlacements
+                  ).filter((p) => {
+                    if (
+                      filterDudi !== 'SEMUA' &&
+                      normalizeText(p.dudi) !== normalizeText(filterDudi)
+                    ) {
+                      return false;
+                    }
+                    return true;
+                  });
+
+                  const yearSpans = visiblePlacements
+                    .map((record) => {
+                      const span = getPlotingMonthSpanForYear(
+                        record.tanggal_awal_pkl,
+                        record.tanggal_akhir_pkl,
+                        selectedYear
+                      );
+                      return span ? { record, span } : null;
+                    })
+                    .filter(
+                      (
+                        x
+                      ): x is {
+                        record: PlotingRecord;
+                        span: NonNullable<ReturnType<typeof getPlotingMonthSpanForYear>>;
+                      } => x !== null
+                    );
+
+                  const lanedItems = assignPlotingLanesForYear(yearSpans);
+                  const stickyRowBg = row.hasConflict
+                    ? 'bg-red-50'
+                    : row.activePlacements.length === 0
+                      ? 'bg-white'
+                      : 'bg-white';
+
+                  return (
+                    <tr key={row.rowKey} className="group hover:bg-slate-50/60">
+                      {/* Sticky Col 1: NO */}
+                      <td
+                        className={`sticky left-0 z-10 ${stickyRowBg} group-hover:bg-slate-50 px-2.5 py-2.5 text-center font-mono-tabular text-slate-600 border-r border-slate-200 align-top`}
+                      >
+                        {idx + 1}
+                      </td>
+
+                      {/* Sticky Col 2: NAMA SISWA */}
+                      <td
+                        className={`sticky left-[48px] z-10 ${stickyRowBg} group-hover:bg-slate-50 px-3 py-2 border-r border-slate-200 align-top`}
+                      >
+                        <div className="flex items-start justify-between gap-1.5">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 truncate" title={row.siswa.nama_siswa}>
+                              {row.siswa.nama_siswa}
+                            </div>
+                            <div className="text-[10.5px] text-slate-500 font-mono-tabular truncate">
+                              {row.siswa.nipd || '-'}
+                            </div>
+                          </div>
+                          {row.hasConflict ? (
+                            <span
+                              title="Siswa memiliki bentrok jadwal aktif!"
+                              className="shrink-0 text-red-600 mt-0.5"
+                            >
+                              <AlertTriangle className="w-3.5 h-3.5" />
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openAddModal(row.siswa.id)}
+                              title={`Tambah ploting untuk ${row.siswa.nama_siswa}`}
+                              className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-blue-700 hover:bg-blue-50 rounded transition-opacity cursor-pointer shrink-0"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Sticky Col 3: KELAS */}
+                      <td
+                        className={`sticky left-[258px] z-10 ${stickyRowBg} group-hover:bg-slate-50 px-2.5 py-2.5 border-r border-slate-300 shadow-[2px_0_5px_-2px_rgba(15,23,42,0.08)] align-top`}
+                      >
+                        <div className="font-medium text-slate-800 truncate">
+                          {row.siswa.rombel || '-'}
+                        </div>
+                        <div className="text-[10px] text-slate-500 truncate">
+                          {row.siswa.jurusan || ''}
+                        </div>
+                      </td>
+
+                      {/* 12 Month Timeline Grid Track */}
+                      <td colSpan={12} className="p-0 align-middle relative">
+                        <div
+                          className="relative w-full min-h-[54px]"
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(12, 92px)',
+                          }}
+                        >
+                          {/* Background Month Grid Cells (clickable to quick-add starting at that month) */}
+                          <div
+                            className="absolute inset-0 grid pointer-events-auto"
+                            style={{ gridTemplateColumns: 'repeat(12, 92px)' }}
+                          >
+                            {MONTH_SHORT_LABELS.map((m, mIdx) => {
+                              const isMonthFiltered =
+                                filterBulan !== 'SEMUA' && Number(filterBulan) === mIdx;
+                              return (
+                                <button
+                                  key={m}
+                                  type="button"
+                                  onClick={() => openAddModal(row.siswa.id, mIdx)}
+                                  title={`Klik untuk plot ${row.siswa.nama_siswa} mulai bulan ${MONTH_FULL_LABELS[mIdx]} ${selectedYear}`}
+                                  className={`h-full border-l border-slate-200/80 transition-colors flex items-center justify-center group/cell cursor-pointer ${
+                                    isMonthFiltered ? 'bg-blue-50/40' : 'hover:bg-blue-50/40'
+                                  }`}
+                                >
+                                  <Plus className="w-3.5 h-3.5 text-blue-500 opacity-0 group-hover/cell:opacity-70 transition-opacity" />
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {/* Foreground Spanning Placement Blocks */}
+                          {lanedItems.length > 0 && (
+                            <div
+                              className="relative z-10 w-full py-1.5 px-1 pointer-events-none"
+                              style={{
+                                gridColumn: '1 / span 12',
+                                display: 'grid',
+                                gridTemplateColumns: 'repeat(12, 92px)',
+                                rowGap: '4px',
+                              }}
+                            >
+                              {lanedItems.map(({ record, span, lane }) => {
+                                const meta = getPlotingStatusMeta(record.status);
+                                const shortRange = formatShortIndoRange(
+                                  record.tanggal_awal_pkl,
+                                  record.tanggal_akhir_pkl,
+                                  selectedYear
+                                );
+                                return (
+                                  <button
+                                    key={record.id}
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      openEditModal(record);
+                                    }}
+                                    title={`${record.dudi} (${record.tanggal_awal_pkl} s/d ${record.tanggal_akhir_pkl}) · ${meta.label}. Klik untuk edit / pindah / cetak surat.`}
+                                    style={{
+                                      gridColumn: `${span.startMonthIdx + 1} / span ${span.spanMonths}`,
+                                      gridRow: lane + 1,
+                                    }}
+                                    className={`pointer-events-auto mx-0.5 px-2 py-1 rounded border text-left transition-colors cursor-pointer shadow-2xs flex items-center justify-between gap-2 min-w-0 ${meta.containerClass}`}
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="text-[11px] font-bold truncate leading-tight">
+                                        {span.clippedStart ? '← ' : ''}
+                                        {record.dudi}
+                                        {span.clippedEnd ? ' →' : ''}
+                                      </div>
+                                      <div className="text-[10px] font-mono-tabular truncate opacity-85 mt-0.5">
+                                        {shortRange}
+                                      </div>
+                                    </div>
+                                    <span
+                                      className={`shrink-0 px-1.5 py-0.5 rounded text-[9.5px] font-semibold whitespace-nowrap ${meta.badgeClass}`}
+                                    >
+                                      {meta.shortLabel}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* ADD / EDIT / TRANSFER PLOTING MODAL */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
+          <div className="bg-white border border-slate-200 rounded-lg shadow-xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+            {/* Modal Header */}
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  {editingRecord
+                    ? `Edit / Kelola Ploting — ${editingRecord.nama_siswa}`
+                    : 'Plot Jadwal PKL Siswa (Tanggal Fleksibel)'}
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {editingRecord
+                    ? `${editingRecord.rombel || '-'} · NIPD ${editingRecord.nipd || '-'}`
+                    : 'Pilih 1 atau banyak siswa sekaligus, tentukan DUDI dan rentang tanggal mulai–selesai.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="p-1.5 text-slate-500 hover:text-slate-900 rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-5 overflow-y-auto space-y-4">
+              {/* Student Picker (only in Add Mode) */}
+              {!editingRecord && (
+                <div className="border border-slate-200 rounded-lg overflow-hidden">
+                  <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-800">
+                      Pilih Siswa ({modalSiswaIds.length} Terpilih)
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={modalSiswaKelas}
+                        onChange={(e) => setModalSiswaKelas(e.target.value)}
+                        className="px-2 py-1 text-xs bg-white border border-slate-300 rounded"
+                      >
+                        <option value="SEMUA">Semua Kelas</option>
+                        {kelasOptions.map((k) => (
+                          <option key={k} value={k}>
+                            {k}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="relative">
+                        <Search className="w-3 h-3 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={modalSiswaSearch}
+                          onChange={(e) => setModalSiswaSearch(e.target.value)}
+                          placeholder="Cari siswa..."
+                          className="pl-7 pr-2 py-1 text-xs bg-white border border-slate-300 rounded w-40"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="max-h-44 overflow-y-auto divide-y divide-slate-100">
+                    {filteredModalSiswa.map((s) => {
+                      const checked = modalSiswaIds.includes(s.id);
+                      const rowConflicts = modalStudentConflictMap.get(s.id);
+                      return (
+                        <label
+                          key={s.id}
+                          className={`flex items-center gap-2.5 px-3.5 py-2 text-xs cursor-pointer ${
+                            checked
+                              ? rowConflicts
+                                ? 'bg-red-50'
+                                : 'bg-blue-50/70'
+                              : 'hover:bg-slate-50'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setModalSiswaIds((prev) =>
+                                prev.includes(s.id)
+                                  ? prev.filter((id) => id !== s.id)
+                                  : [...prev, s.id]
+                              )
+                            }
+                            className="sr-only"
+                          />
+                          {checked ? (
+                            <CheckSquare className="w-4 h-4 text-blue-700 shrink-0" />
+                          ) : (
+                            <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="font-semibold text-slate-900 truncate flex items-center gap-2">
+                              <span className="truncate">{s.nama_siswa}</span>
+                              {rowConflicts && rowConflicts.length > 0 && (
+                                <span className="text-[10px] font-semibold text-red-700 shrink-0">
+                                  Bentrok: {rowConflicts[0].existingRecord.dudi} (
+                                  {rowConflicts[0].overlapRangeText})
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 font-mono-tabular truncate">
+                              {s.rombel} · {s.nipd}
+                            </div>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* DUDI & Dates Form */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-8 relative">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Industri / DUDI Tujuan
+                  </label>
+                  <input
+                    type="text"
+                    value={modalDudi}
+                    onFocus={() => setShowModalDudiDropdown(true)}
+                    onBlur={() => setTimeout(() => setShowModalDudiDropdown(false), 180)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setModalDudi(val);
+                      setShowModalDudiDropdown(true);
+                      const exact = dudiList.find(
+                        (d) => normalizeText(d.nama_dudi) === normalizeText(val)
+                      );
+                      if (exact) {
+                        setModalKotaDudi(exact.kota_dudi);
+                        if (exact.cq_jabatan) setModalCqJabatan(exact.cq_jabatan);
+                      }
+                    }}
+                    placeholder="Ketik atau pilih nama DUDI..."
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  />
+                  {showModalDudiDropdown && filteredModalDudi.length > 0 && (
+                    <div className="absolute z-30 left-0 right-0 mt-1 max-h-44 overflow-y-auto bg-white border border-slate-300 rounded-md shadow-lg divide-y divide-slate-100">
+                      {filteredModalDudi.map((d) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setModalDudi(d.nama_dudi);
+                            setModalKotaDudi(d.kota_dudi);
+                            if (d.cq_jabatan) setModalCqJabatan(d.cq_jabatan);
+                            setShowModalDudiDropdown(false);
+                          }}
+                          className="w-full text-left px-3 py-2 hover:bg-blue-50 cursor-pointer"
+                        >
+                          <div className="text-xs font-semibold text-slate-900">
+                            {d.nama_dudi}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {d.kota_dudi} · {d.cq_jabatan}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="sm:col-span-4">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Kota DUDI
+                  </label>
+                  <input
+                    type="text"
+                    value={modalKotaDudi}
+                    onChange={(e) => setModalKotaDudi(e.target.value.toUpperCase())}
+                    placeholder="MADIUN / SURABAYA"
+                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-md uppercase"
+                  />
+                </div>
+
+                <div className="sm:col-span-6">
+                  <IndoDateInput
+                    label="Tanggal Mulai PKL"
+                    value={modalTanggalAwal}
+                    onChange={(val) => handleModalDateChange('awal', val)}
+                  />
+                </div>
+
+                <div className="sm:col-span-6">
+                  <IndoDateInput
+                    label="Tanggal Selesai PKL"
+                    value={modalTanggalAkhir}
+                    onChange={(val) => handleModalDateChange('akhir', val)}
+                  />
+                </div>
+
+                <div className="sm:col-span-4">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Status Penempatan
+                  </label>
+                  <select
+                    value={modalStatus}
+                    onChange={(e) => setModalStatus(e.target.value as PlotingStatus)}
+                    className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md font-medium"
+                  >
+                    {STATUS_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-4">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Gelombang / Label
+                  </label>
+                  <select
+                    value={modalGelPkl}
+                    onChange={(e) => setModalGelPkl(e.target.value)}
+                    className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
+                  >
+                    {GELOMBANG_OPTIONS.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-4">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Estimasi Durasi
+                  </label>
+                  <input
+                    type="text"
+                    value={modalPeriodePkl}
+                    onChange={(e) => setModalPeriodePkl(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+
+                <div className="sm:col-span-12">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Catatan / Alasan Pindah (Opsional)
+                  </label>
+                  <input
+                    type="text"
+                    value={modalCatatan}
+                    onChange={(e) => setModalCatatan(e.target.value)}
+                    placeholder="Contoh: Pindah ke DUDI lain / penyesuaian jadwal industri..."
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+              </div>
+
+              {/* Strict Date-Range Overlap Error Alert */}
+              {modalConflicts.length > 0 && (
+                <div className="bg-red-50 border border-red-300 rounded-lg p-3.5 space-y-2">
+                  <div className="flex items-start gap-2 text-xs font-bold text-red-900">
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <span>
+                      Peringatan Bentrok Jadwal Aktif ({modalConflicts.length} konflik terdeteksi)
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-red-800">
+                    Penyimpanan diblokir selama jadwal masih beririsan. Ubah tanggal, hapus centang siswa yang bentrok, atau tandai jadwal lama sebagai <strong>Pindah Tempat</strong>.
+                  </p>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                    {modalConflicts.map((c, idx) => (
+                      <div
+                        key={`${c.existingRecord.id}_${idx}`}
+                        className="bg-white border border-red-200 rounded px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                      >
+                        <div className="text-red-950">
+                          <strong>{c.siswaName}</strong> sudah terplot di{' '}
+                          <strong>{c.existingRecord.dudi}</strong> (beririsan pada{' '}
+                          <strong className="font-mono-tabular">{c.overlapRangeText}</strong>)
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleMarkConflictRecordAsPindah(c.existingRecord.id)}
+                          className="px-2 py-1 text-[10.5px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                        >
+                          Tandai Jadwal Lama Pindah
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Quick 1-Click Print/Create Letter from Existing Record */}
+              {editingRecord && isPlotingActiveStatus(editingRecord.status) && (
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-slate-600">
+                    Buat / cetak surat untuk seluruh siswa di <strong>{editingRecord.dudi}</strong> ({formatShortIndoRange(editingRecord.tanggal_awal_pkl, editingRecord.tanggal_akhir_pkl)}):
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerLetterFromSingleRecord(editingRecord, 'permohonan')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FilePlus2 className="w-3 h-3" />
+                      Buat Permohonan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleTriggerLetterFromSingleRecord(editingRecord, 'pengantar')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded cursor-pointer whitespace-nowrap"
+                    >
+                      <FilePlus2 className="w-3 h-3" />
+                      Buat Pengantar
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                {editingRecord && (
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(editingRecord)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus Jadwal
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveModal}
+                  disabled={modalConflicts.length > 0}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-md cursor-pointer"
+                >
+                  {editingRecord ? 'Simpan Perubahan' : 'Simpan Ploting'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* IMPORT EXCEL PREVIEW MODAL */}
+      {importModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
+          <div className="bg-white border border-slate-200 rounded-lg shadow-xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Konfirmasi Import Excel Ploting ({importRows.length} Baris)
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Otomatis memvalidasi bentrokan tanggal sebelum menyimpan ke Cloud &amp; Lokal.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(false)}
+                className="p-1.5 text-slate-500 hover:text-slate-900 rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4 text-xs">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    checked={importMode === 'merge'}
+                    onChange={() => setImportMode('merge')}
+                  />
+                  <span>Gabungkan dengan ploting yang sudah ada</span>
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    checked={importMode === 'replace'}
+                    onChange={() => setImportMode('replace')}
+                  />
+                  <span>Ganti seluruh data ploting saat ini</span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-md p-3">
+                  <div className="text-[11px] text-emerald-800">Siap Diimpor (Valid)</div>
+                  <div className="text-lg font-bold text-emerald-900 font-mono-tabular">
+                    {importValidation.validRows.length} jadwal
+                  </div>
+                </div>
+                <div className="bg-red-50 border border-red-200 rounded-md p-3">
+                  <div className="text-[11px] text-red-800">Dilewati (Bentrok Jadwal)</div>
+                  <div className="text-lg font-bold text-red-900 font-mono-tabular">
+                    {importValidation.rejected.length} jadwal
+                  </div>
+                </div>
+              </div>
+
+              {importValidation.rejected.length > 0 && (
+                <div className="border border-red-200 rounded-md divide-y divide-red-100 max-h-44 overflow-y-auto">
+                  {importValidation.rejected.map((item, idx) => (
+                    <div key={idx} className="px-3 py-2 bg-red-50/60 text-[11px] text-red-900">
+                      <strong>{item.row.nama_siswa}</strong> ({item.row.dudi}) — {item.reason}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(false)}
+                className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmImport}
+                disabled={importValidation.validRows.length === 0}
+                className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 rounded-md cursor-pointer"
+              >
+                Simpan {importValidation.validRows.length} Jadwal Valid
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        title="Hapus Jadwal Ploting PKL?"
+        message={
+          deleteTarget
+            ? `Jadwal PKL ${deleteTarget.nama_siswa} di ${deleteTarget.dudi} (${deleteTarget.tanggal_awal_pkl} s/d ${deleteTarget.tanggal_akhir_pkl}) akan dihapus dari Timetable. Gunakan status "Pindah Tempat" jika ingin menyimpan riwayat perpindahan.`
+            : ''
+        }
+        confirmLabel="Hapus Jadwal"
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
+  );
+};

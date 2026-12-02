@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   AlertCircle,
+  CalendarRange,
   CheckCircle2,
   Cloud,
   CloudOff,
@@ -24,6 +25,7 @@ import { ChangeLogTab } from './components/ChangeLogTab';
 import { DatabaseLampiranTab } from './components/DatabaseLampiranTab';
 import { DatabaseSuratTab } from './components/DatabaseSuratTab';
 import { MasterDataExcelTab } from './components/MasterDataExcelTab';
+import { PlotingTimetableTab } from './components/PlotingTimetableTab';
 import { PrintPreviewTab } from './components/PrintPreviewTab';
 import { SettingsModal } from './components/SettingsModal';
 import { UnifiedInputPreviewTab } from './components/UnifiedInputPreviewTab';
@@ -36,6 +38,8 @@ import {
   Dudi,
   LampiranRecord,
   LastUpdatedMap,
+  PlotingDraftPrefill,
+  PlotingRecord,
   ProgramKeahlianItem,
   SchoolSettings,
   Siswa,
@@ -64,6 +68,10 @@ import {
   normalizeText,
   renumberSequential,
 } from './utils/formatters';
+import {
+  deriveInitialPlotingFromDatabase,
+  syncPlotingFromSuratBatch,
+} from './utils/plotingSync';
 import { loadDatabase, resetDatabaseToSeed, saveDatabase } from './utils/storage';
 
 interface ToastState {
@@ -83,6 +91,12 @@ const NAV_ITEMS: Array<{
     label: 'Input Terpadu & Preview',
     shortDesc: 'Buat Surat & Lampiran Langsung',
     icon: FilePlus2,
+  },
+  {
+    id: 'ploting',
+    label: 'Ploting & Timetable PKL',
+    shortDesc: 'Matriks Jadwal 12 Bulan',
+    icon: CalendarRange,
   },
   {
     id: 'master',
@@ -112,6 +126,7 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editingSurat, setEditingSurat] = useState<SuratRecord | null>(null);
+  const [plotingPrefill, setPlotingPrefill] = useState<PlotingDraftPrefill | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   // Cloud Sync State
@@ -340,11 +355,18 @@ export default function App() {
     }
   };
 
-  // Unified Batch Save (adds SuratRecord + selected LampiranRecord items)
+  // Unified Batch Save (adds SuratRecord + selected LampiranRecord items + syncs to Ploting PKL)
   const handleSaveBatch = (suratRecord: SuratRecord, lampiranRecords: LampiranRecord[]) => {
-    mutateDb(['surat', 'lampiran', 'changeLogs'], (prev) => {
+    mutateDb(['surat', 'lampiran', 'ploting', 'changeLogs'], (prev) => {
       const nextSurat = renumberSequential([...prev.surat, suratRecord]);
       const nextLampiran = renumberSequential([...prev.lampiran, ...lampiranRecords]);
+      const nextPloting = syncPlotingFromSuratBatch({
+        currentPloting: prev.ploting,
+        suratRecord,
+        lampiranRecords,
+        siswaList: prev.siswa,
+        dudiList: prev.dudi,
+      });
       const studentNames = lampiranRecords.map((l) => l.nama_siswa).slice(0, 4).join(', ');
       const extraCount = lampiranRecords.length > 4 ? ` (+${lampiranRecords.length - 4} lainnya)` : '';
       const entry = createChangeLogEntry({
@@ -358,22 +380,31 @@ export default function App() {
         ...prev,
         surat: nextSurat,
         lampiran: nextLampiran,
+        ploting: nextPloting,
         changeLogs: prependChangeLog(prev.changeLogs, entry),
       };
     });
   };
 
-  // Unified Batch Update (updates SuratRecord + replaces ONLY its own stage-linked LampiranRecord items)
+  // Unified Batch Update (updates SuratRecord + replaces ONLY its own stage-linked LampiranRecord items + syncs Ploting PKL)
   const handleUpdateBatch = (
     oldSurat: SuratRecord,
     updatedSurat: SuratRecord,
     newLampiranRecords: LampiranRecord[]
   ) => {
-    mutateDb(['surat', 'lampiran', 'changeLogs'], (prev) => {
+    mutateDb(['surat', 'lampiran', 'ploting', 'changeLogs'], (prev) => {
       const linkedRows = getLampiranForSuratRow(oldSurat, prev.lampiran);
       const linkedIds = new Set(linkedRows.map((l) => l.id));
       const removedCount = linkedIds.size;
       const remainingLampiran = prev.lampiran.filter((l) => !linkedIds.has(l.id));
+      const nextPloting = syncPlotingFromSuratBatch({
+        currentPloting: prev.ploting,
+        suratRecord: updatedSurat,
+        lampiranRecords: newLampiranRecords,
+        siswaList: prev.siswa,
+        dudiList: prev.dudi,
+        oldSurat,
+      });
 
       const diffText = describeSuratDiff(oldSurat, updatedSurat);
       const entry = createChangeLogEntry({
@@ -390,6 +421,7 @@ export default function App() {
           prev.surat.map((s) => (s.id === updatedSurat.id ? updatedSurat : s))
         ),
         lampiran: renumberSequential([...remainingLampiran, ...newLampiranRecords]),
+        ploting: nextPloting,
         changeLogs: prependChangeLog(prev.changeLogs, entry),
       };
     });
@@ -574,7 +606,9 @@ export default function App() {
     if (result.programKeahlianList.length > 0) touchedSlices.push('programKeahlianList');
     if (result.surat.length > 0) touchedSlices.push('surat');
     if (result.lampiran.length > 0) touchedSlices.push('lampiran');
-    if (result.surat.length > 0 || result.lampiran.length > 0) touchedSlices.push('changeLogs');
+    if (result.surat.length > 0 || result.lampiran.length > 0) {
+      touchedSlices.push('ploting', 'changeLogs');
+    }
 
     mutateDb(touchedSlices, (prev) => {
       const hasSuratOrLampiranImport = result.surat.length > 0 || result.lampiran.length > 0;
@@ -589,18 +623,32 @@ export default function App() {
         : null;
 
       if (mode === 'replace') {
+        const nextSiswa = result.siswa.length > 0 ? renumberSequential(result.siswa) : prev.siswa;
+        const nextDudi = result.dudi.length > 0 ? renumberSequential(result.dudi) : prev.dudi;
+        const nextSurat = result.surat.length > 0 ? renumberSequential(result.surat) : prev.surat;
+        const nextLampiran =
+          result.lampiran.length > 0 ? renumberSequential(result.lampiran) : prev.lampiran;
+        const nextPloting = hasSuratOrLampiranImport
+          ? deriveInitialPlotingFromDatabase({
+              siswaList: nextSiswa,
+              dudiList: nextDudi,
+              suratList: nextSurat,
+              lampiranList: nextLampiran,
+            })
+          : prev.ploting;
+
         return {
           ...prev,
-          siswa: result.siswa.length > 0 ? renumberSequential(result.siswa) : prev.siswa,
-          dudi: result.dudi.length > 0 ? renumberSequential(result.dudi) : prev.dudi,
+          siswa: nextSiswa,
+          dudi: nextDudi,
           cqList: result.cqList.length > 0 ? renumberSequential(result.cqList) : prev.cqList,
           programKeahlianList:
             result.programKeahlianList.length > 0
               ? renumberSequential(result.programKeahlianList)
               : prev.programKeahlianList,
-          surat: result.surat.length > 0 ? renumberSequential(result.surat) : prev.surat,
-          lampiran:
-            result.lampiran.length > 0 ? renumberSequential(result.lampiran) : prev.lampiran,
+          surat: nextSurat,
+          lampiran: nextLampiran,
+          ploting: nextPloting,
           changeLogs: importLog ? prependChangeLog(prev.changeLogs, importLog) : prev.changeLogs,
         };
       }
@@ -633,6 +681,37 @@ export default function App() {
         ),
       ]);
 
+      let mergedPloting = prev.ploting;
+      if (hasSuratOrLampiranImport) {
+        const importedPloting = deriveInitialPlotingFromDatabase({
+          siswaList: mergedSiswa,
+          dudiList: mergedDudi,
+          suratList: result.surat,
+          lampiranList: result.lampiran,
+        });
+        const existingPlotKeys = new Set(
+          prev.ploting.map(
+            (p) =>
+              `${normalizeText(p.nipd) || normalizeText(p.nama_siswa)}|${normalizeText(
+                p.dudi
+              )}|${normalizeIndoDateKey(p.tanggal_awal_pkl)}|${normalizeIndoDateKey(
+                p.tanggal_akhir_pkl
+              )}`
+          )
+        );
+        mergedPloting = renumberSequential([
+          ...prev.ploting,
+          ...importedPloting.filter((p) => {
+            const k = `${normalizeText(p.nipd) || normalizeText(p.nama_siswa)}|${normalizeText(
+              p.dudi
+            )}|${normalizeIndoDateKey(p.tanggal_awal_pkl)}|${normalizeIndoDateKey(
+              p.tanggal_akhir_pkl
+            )}`;
+            return !existingPlotKeys.has(k);
+          }),
+        ]);
+      }
+
       return {
         ...prev,
         siswa: mergedSiswa,
@@ -641,9 +720,50 @@ export default function App() {
         programKeahlianList: mergedPks,
         surat: renumberSequential([...prev.surat, ...result.surat]),
         lampiran: renumberSequential([...prev.lampiran, ...result.lampiran]),
+        ploting: mergedPloting,
         changeLogs: importLog ? prependChangeLog(prev.changeLogs, importLog) : prev.changeLogs,
       };
     });
+  };
+
+  // Ploting & Timetable handlers (two-way sync Ploting <-> Surat)
+  const handleSavePlotingList = (
+    nextList: PlotingRecord[],
+    logSummary?: string,
+    logDetail?: string,
+    action: 'CREATE' | 'UPDATE' | 'DELETE' | 'IMPORT' = 'UPDATE'
+  ) => {
+    const slices: SyncSliceKey[] = logSummary ? ['ploting', 'changeLogs'] : ['ploting'];
+    mutateDb(slices, (prev) => {
+      let nextLogs = prev.changeLogs;
+      if (logSummary) {
+        const entry = createChangeLogEntry({
+          entity: 'ploting',
+          action,
+          source: 'Ploting & Timetable PKL',
+          summary: logSummary,
+          detail: logDetail || `${nextList.length} jadwal ploting tersimpan`,
+        });
+        nextLogs = prependChangeLog(prev.changeLogs, entry);
+      }
+      return {
+        ...prev,
+        ploting: renumberSequential(nextList),
+        changeLogs: nextLogs,
+      };
+    });
+  };
+
+  const handleCreateLetterFromPloting = (prefill: Omit<PlotingDraftPrefill, 'nonce'>) => {
+    setEditingSurat(null);
+    setPlotingPrefill({ ...prefill, nonce: Date.now() });
+    setActiveTab('terpadu');
+    notify(
+      `Membuka Formulir Surat ${
+        prefill.jenisSurat === 'permohonan' ? 'Permohonan' : 'Pengantar'
+      } untuk ${prefill.dudi} (${prefill.siswaIds.length} siswa dari Ploting).`,
+      'info'
+    );
   };
 
   const handleResetToSeed = async () => {
@@ -656,6 +776,7 @@ export default function App() {
       programKeahlianList: ts,
       surat: ts,
       lampiran: ts,
+      ploting: ts,
       changeLogs: ts,
       settings: ts,
       assets: ts,
@@ -664,7 +785,18 @@ export default function App() {
     setDb(nextDb);
     dbRef.current = nextDb;
     syncSlicesInBackground(
-      ['siswa', 'dudi', 'cqList', 'programKeahlianList', 'surat', 'lampiran', 'changeLogs', 'settings', 'assets'],
+      [
+        'siswa',
+        'dudi',
+        'cqList',
+        'programKeahlianList',
+        'surat',
+        'lampiran',
+        'ploting',
+        'changeLogs',
+        'settings',
+        'assets',
+      ],
       nextDb,
       ts
     );
@@ -954,14 +1086,29 @@ export default function App() {
               lampiranList={db.lampiran}
               settings={db.settings}
               editingSurat={editingSurat}
+              plotingPrefill={plotingPrefill}
               onSaveBatch={handleSaveBatch}
               onUpdateBatch={handleUpdateBatch}
               onCancelEdit={() => {
                 setEditingSurat(null);
                 notify('Mode edit dibatalkan.', 'info');
               }}
+              onClearPlotingPrefill={() => setPlotingPrefill(null)}
               onOpenSettings={() => setSettingsOpen(true)}
               onUpdateLogoOffset={handleUpdateLogoOffset}
+              onNotify={notify}
+            />
+          )}
+
+          {activeTab === 'ploting' && (
+            <PlotingTimetableTab
+              siswaList={db.siswa}
+              dudiList={db.dudi}
+              programKeahlianList={db.programKeahlianList}
+              plotingList={db.ploting}
+              settings={db.settings}
+              onSavePlotingList={handleSavePlotingList}
+              onCreateLetterFromPloting={handleCreateLetterFromPloting}
               onNotify={notify}
             />
           )}
@@ -1030,6 +1177,7 @@ export default function App() {
                   onUpdate={handleUpdateSurat}
                   onSaveAll={handleSaveAllSurat}
                   onOpenInUnifiedForm={(surat) => {
+                    setPlotingPrefill(null);
                     setEditingSurat(surat);
                     setActiveTab('terpadu');
                     notify(

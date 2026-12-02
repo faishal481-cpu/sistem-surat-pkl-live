@@ -19,6 +19,7 @@ export const DATASET_KEYS: DatasetKey[] = [
   'programKeahlianList',
   'surat',
   'lampiran',
+  'ploting',
   'changeLogs',
 ];
 
@@ -264,6 +265,16 @@ export async function pushSliceToCloud(params: {
       });
     }
   } catch (error) {
+    const errMsg = error instanceof Error ? error.message : String(error);
+    if (
+      datasetKey === 'ploting' &&
+      (errMsg.includes('Missing or insufficient permissions') || errMsg.includes('permission-denied'))
+    ) {
+      console.warn(
+        'Dataset "ploting" belum diizinkan oleh firestore.rules live project. Data ploting tetap tersimpan secara lokal & tersinkronisasi via Surat/Lampiran.'
+      );
+      return;
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
@@ -282,6 +293,7 @@ export async function pushAllLocalToCloud(params: {
     programKeahlianList: dbState.lastUpdatedMap?.programKeahlianList || now,
     surat: dbState.lastUpdatedMap?.surat || now,
     lampiran: dbState.lastUpdatedMap?.lampiran || now,
+    ploting: dbState.lastUpdatedMap?.ploting || now,
     changeLogs: dbState.lastUpdatedMap?.changeLogs || now,
     settings: dbState.lastUpdatedMap?.settings || now,
     assets: dbState.lastUpdatedMap?.assets || now,

@@ -73,6 +73,7 @@ service cloud.firestore {
         'programKeahlianList',
         'surat',
         'lampiran',
+        'ploting',
         'changeLogs'
       ];
     }

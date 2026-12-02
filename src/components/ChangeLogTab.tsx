@@ -30,6 +30,7 @@ const ENTITY_LABELS: Record<ChangeLogEntity, string> = {
   surat: 'Database Surat',
   lampiran: 'Database Lampiran',
   batch: 'Surat & Lampiran',
+  ploting: 'Ploting & Timetable PKL',
 };
 
 export const ChangeLogTab: React.FC<ChangeLogTabProps> = ({
@@ -163,6 +164,7 @@ export const ChangeLogTab: React.FC<ChangeLogTabProps> = ({
                 <option value="surat">Database Surat</option>
                 <option value="lampiran">Database Lampiran</option>
                 <option value="batch">Surat &amp; Lampiran</option>
+                <option value="ploting">Ploting &amp; Timetable PKL</option>
               </select>
             </div>
 

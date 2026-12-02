@@ -6,7 +6,7 @@
 3. **Verified Identity for Writes**: All write operations require `request.auth != null && request.auth.token.email_verified == true`.
 4. **Immutable Ownership & Creation Time**: `ownerId` and `createdAt` are immutable after creation; `createdAt` must equal `request.time` on creation, and `updatedAt` must equal `request.time` on creation and update.
 5. **Strict Schema & No Ghost Fields**: Every entity enforces `keys().hasAll(...) && keys().hasOnly(...)` on creation and `affectedKeys().hasOnly(...)` on update, plus string `.size()` bounds and ID regex `^[a-zA-Z0-9_\-]+$`.
-6. **Dataset Key Integrity & Bounded Arrays**: `datasets/{datasetId}` permits only known dataset keys (`siswa`, `dudi`, `cqList`, `programKeahlianList`, `surat`, `lampiran`, `changeLogs`), requires `datasetKey == datasetId`, and bounds `items` to `<= 5000` map elements.
+6. **Dataset Key Integrity & Bounded Arrays**: `datasets/{datasetId}` permits only known dataset keys (`siswa`, `dudi`, `cqList`, `programKeahlianList`, `surat`, `lampiran`, `ploting`, `changeLogs`), requires `datasetKey == datasetId`, and bounds `items` to `<= 5000` map elements.
 7. **Secure List Queries**: `allow list` on subcollections explicitly validates `resource.data.ownerId == request.auth.uid` without `get()` lookups.
 
 ## 2. The "Dirty Dozen" Payloads (All Must Return PERMISSION_DENIED)

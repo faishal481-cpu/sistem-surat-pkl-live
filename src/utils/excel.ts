@@ -5,11 +5,25 @@ import {
   Dudi,
   Gender,
   LampiranRecord,
+  PlotingRecord,
+  PlotingStatus,
   ProgramKeahlianItem,
   Siswa,
   SuratRecord,
 } from '../types';
-import { generateUid } from './formatters';
+import {
+  estimatePeriodeFromDates,
+  generateUid,
+  isoDateToIndo,
+  normalizeText,
+  parseIndoDate,
+} from './formatters';
+import {
+  formatShortIndoRange,
+  getPlotingMonthSpanForYear,
+  getPlotingStatusMeta,
+  MONTH_SHORT_LABELS,
+} from './plotingSync';
 
 function pickField(row: Record<string, unknown>, candidates: string[]): string {
   const keys = Object.keys(row);
@@ -671,4 +685,310 @@ export async function parseMasterExcelFile(file: File): Promise<ImportedExcelRes
   }
 
   return { siswa, dudi, cqList, programKeahlianList, surat, lampiran, sheetsFound };
+}
+
+// =========================================================================
+// PLOTING & TIMETABLE PKL (12-MONTH MATRIX + STRUCTURED DETAIL) EXPORT/IMPORT
+// =========================================================================
+
+function normalizeExcelDateValue(raw: unknown): string {
+  if (raw === undefined || raw === null || raw === '') return '';
+  if (typeof raw === 'number' && !isNaN(raw)) {
+    const parsed = XLSX.SSF.parse_date_code(raw);
+    if (parsed && parsed.y && parsed.m && parsed.d) {
+      const iso = `${parsed.y}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`;
+      return isoDateToIndo(iso);
+    }
+  }
+  const str = String(raw).trim();
+  if (!str) return '';
+
+  // ISO YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    return isoDateToIndo(str);
+  }
+  // DD/MM/YYYY or DD-MM-YYYY
+  const dmy = str.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (dmy) {
+    const iso = `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+    return isoDateToIndo(iso);
+  }
+  // Indonesian date (e.g. "15 Mei 2027")
+  const parsedIndo = parseIndoDate(str);
+  if (parsedIndo) {
+    const iso = `${parsedIndo.getFullYear()}-${String(parsedIndo.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(parsedIndo.getDate()).padStart(2, '0')}`;
+    return isoDateToIndo(iso);
+  }
+  return str;
+}
+
+function parsePlotingStatus(raw: string): PlotingStatus {
+  const norm = raw.trim().toLowerCase();
+  if (!norm) return 'rencana';
+  if (norm.includes('pengantar') || norm.includes('aktif')) return 'pengantar';
+  if (norm.includes('permohonan')) return 'permohonan';
+  if (norm.includes('pindah')) return 'pindah';
+  if (norm.includes('batal')) return 'dibatalkan';
+  return 'rencana';
+}
+
+export function exportPlotingMatrixToExcel(params: {
+  siswaList: Siswa[];
+  plotingList: PlotingRecord[];
+  year: number;
+  filename?: string;
+}): void {
+  const { siswaList, plotingList, year, filename } = params;
+  const wb = XLSX.utils.book_new();
+
+  // Sheet 1: Matriks 12 Bulan (Jan - Des)
+  const matrixRows = siswaList.map((siswa, idx) => {
+    const studentPlots = plotingList.filter((p) => {
+      const idMatch = p.siswa_id && p.siswa_id === siswa.id;
+      const nipdMatch =
+        normalizeText(siswa.nipd) &&
+        normalizeText(p.nipd) &&
+        normalizeText(siswa.nipd) === normalizeText(p.nipd);
+      const nameMatch = normalizeText(p.nama_siswa) === normalizeText(siswa.nama_siswa);
+      return Boolean(idMatch || nipdMatch || nameMatch);
+    });
+
+    const row: Record<string, string | number> = {
+      NO: idx + 1,
+      'NAMA SISWA': siswa.nama_siswa,
+      NIPD: siswa.nipd,
+      KELAS: siswa.rombel,
+      JURUSAN: siswa.jurusan,
+    };
+
+    MONTH_SHORT_LABELS.forEach((mLabel, mIdx) => {
+      const hits = studentPlots.filter((p) => {
+        const span = getPlotingMonthSpanForYear(p.tanggal_awal_pkl, p.tanggal_akhir_pkl, year);
+        return span ? mIdx >= span.startMonthIdx && mIdx <= span.endMonthIdx : false;
+      });
+      if (hits.length === 0) {
+        row[mLabel] = '';
+      } else {
+        row[mLabel] = hits
+          .map(
+            (h) =>
+              `${h.dudi} (${formatShortIndoRange(h.tanggal_awal_pkl, h.tanggal_akhir_pkl, year)}) [${
+                getPlotingStatusMeta(h.status).shortLabel
+              }]`
+          )
+          .join(' | ');
+      }
+    });
+
+    const hasActive = studentPlots.some((p) => p.status !== 'pindah' && p.status !== 'dibatalkan');
+    row['STATUS PLOTING'] = hasActive ? 'Sudah Terplot' : 'Belum Terplot';
+    return row;
+  });
+
+  const wsMatrix = XLSX.utils.json_to_sheet(
+    matrixRows.length > 0
+      ? matrixRows
+      : [{ NO: '', 'NAMA SISWA': '', NIPD: '', KELAS: '', JURUSAN: '', 'STATUS PLOTING': '' }]
+  );
+  wsMatrix['!cols'] = [
+    { wch: 5 },
+    { wch: 28 },
+    { wch: 20 },
+    { wch: 12 },
+    { wch: 22 },
+    ...MONTH_SHORT_LABELS.map(() => ({ wch: 24 })),
+    { wch: 16 },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsMatrix, `Matriks_Ploting_${year}`);
+
+  // Sheet 2: Detail_Ploting (untuk round-trip Import & Audit)
+  const detailRows = plotingList.map((p, idx) => ({
+    no: p.no || idx + 1,
+    nama_siswa: p.nama_siswa,
+    nipd: p.nipd,
+    kelas: p.rombel,
+    jurusan: p.jurusan,
+    dudi: p.dudi,
+    kota_dudi: p.kota_dudi,
+    cq_jabatan: p.cq_jabatan || 'HRD Manager',
+    program_keahlian: p.program_keahlian || p.jurusan,
+    tanggal_awal_pkl: p.tanggal_awal_pkl,
+    tanggal_akhir_pkl: p.tanggal_akhir_pkl,
+    periode_pkl: p.periode_pkl || estimatePeriodeFromDates(p.tanggal_awal_pkl, p.tanggal_akhir_pkl),
+    gel_pkl: p.gel_pkl || 'Gel 1',
+    status: p.status,
+    catatan: p.catatan || '',
+  }));
+
+  const wsDetail = XLSX.utils.json_to_sheet(
+    detailRows.length > 0
+      ? detailRows
+      : [
+          {
+            no: '',
+            nama_siswa: '',
+            nipd: '',
+            kelas: '',
+            jurusan: '',
+            dudi: '',
+            kota_dudi: '',
+            cq_jabatan: '',
+            program_keahlian: '',
+            tanggal_awal_pkl: '',
+            tanggal_akhir_pkl: '',
+            periode_pkl: '',
+            gel_pkl: '',
+            status: '',
+            catatan: '',
+          },
+        ]
+  );
+  wsDetail['!cols'] = [
+    { wch: 6 },
+    { wch: 28 },
+    { wch: 20 },
+    { wch: 12 },
+    { wch: 22 },
+    { wch: 34 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 22 },
+    { wch: 20 },
+    { wch: 20 },
+    { wch: 24 },
+    { wch: 10 },
+    { wch: 14 },
+    { wch: 28 },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsDetail, 'Detail_Ploting');
+
+  const dateTag = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(wb, filename || `Ploting_Timetable_PKL_${year}_${dateTag}.xlsx`);
+}
+
+export function downloadPlotingTemplateExcel(): void {
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.json_to_sheet([
+    {
+      no: 1,
+      nama_siswa: 'Riyan Diki Saputra',
+      nipd: '13791/11749.2.9.1',
+      kelas: 'XI TKI 2',
+      jurusan: 'TEKNIK KIMIA INDUSTRI',
+      dudi: 'PT. KENINDO GRAND SEJAHTERA',
+      kota_dudi: 'KARANGANYAR',
+      cq_jabatan: 'HRD Manager',
+      program_keahlian: 'Teknik Kimia Industri',
+      tanggal_awal_pkl: '15 Mei 2027',
+      tanggal_akhir_pkl: '14 Agustus 2027',
+      gel_pkl: 'Gel 2',
+      status: 'rencana',
+      catatan: 'Contoh ploting lintas bulan fleksibel',
+    },
+  ]);
+  ws['!cols'] = [
+    { wch: 6 },
+    { wch: 28 },
+    { wch: 20 },
+    { wch: 12 },
+    { wch: 22 },
+    { wch: 34 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 22 },
+    { wch: 20 },
+    { wch: 20 },
+    { wch: 10 },
+    { wch: 14 },
+    { wch: 28 },
+  ];
+  XLSX.utils.book_append_sheet(wb, ws, 'Detail_Ploting');
+  XLSX.writeFile(wb, 'Template_Ploting_PKL_SMKN3_Madiun.xlsx');
+}
+
+export async function parsePlotingExcelFile(
+  file: File,
+  siswaList: Siswa[],
+  dudiList: Dudi[],
+  startNo: number
+): Promise<PlotingRecord[]> {
+  const rows = await readWorkbookRows(file, [
+    'Detail_Ploting',
+    'DetailPloting',
+    'Ploting_PKL',
+    'Ploting',
+    'Data_Ploting',
+  ]);
+  let seq = startNo;
+  const now = Date.now();
+  const results: PlotingRecord[] = [];
+
+  rows.forEach((row) => {
+    const namaSiswa = pickField(row, ['nama_siswa', 'nama siswa', 'nama']);
+    const dudiName = pickField(row, ['dudi', 'nama_dudi', 'du_di', 'industri', 'perusahaan']);
+    if (!namaSiswa || !dudiName) return;
+
+    const rawStart =
+      row['tanggal_awal_pkl'] ??
+      row['tanggal_mulai'] ??
+      row['Tanggal Mulai'] ??
+      row['tgl_awal'] ??
+      pickField(row, ['tanggal_awal_pkl', 'tanggal_mulai', 'tgl_awal', 'awal', 'mulai']);
+    const rawEnd =
+      row['tanggal_akhir_pkl'] ??
+      row['tanggal_selesai'] ??
+      row['Tanggal Selesai'] ??
+      row['tgl_akhir'] ??
+      pickField(row, ['tanggal_akhir_pkl', 'tanggal_selesai', 'tgl_akhir', 'akhir', 'selesai']);
+
+    const tglAwal = normalizeExcelDateValue(rawStart);
+    const tglAkhir = normalizeExcelDateValue(rawEnd);
+    if (!tglAwal || !tglAkhir) return;
+
+    const nipd = pickField(row, ['nipd', 'nis']);
+    const matchedSiswa = siswaList.find(
+      (s) =>
+        (nipd && normalizeText(s.nipd) === normalizeText(nipd)) ||
+        normalizeText(s.nama_siswa) === normalizeText(namaSiswa)
+    );
+    const matchedDudi = dudiList.find(
+      (d) => normalizeText(d.nama_dudi) === normalizeText(dudiName)
+    );
+
+    const status = parsePlotingStatus(pickField(row, ['status', 'status_ploting']));
+
+    results.push({
+      id: generateUid('plot'),
+      no: seq++,
+      siswa_id: matchedSiswa?.id,
+      nama_siswa: matchedSiswa?.nama_siswa || namaSiswa,
+      nipd: matchedSiswa?.nipd || nipd,
+      rombel: pickField(row, ['kelas', 'rombel', 'rombel_saat_ini']) || matchedSiswa?.rombel || '',
+      jurusan: pickField(row, ['jurusan']) || matchedSiswa?.jurusan || '',
+      dudi: matchedDudi?.nama_dudi || dudiName,
+      kota_dudi:
+        pickField(row, ['kota_dudi', 'kota']).toUpperCase() || matchedDudi?.kota_dudi || '',
+      cq_jabatan:
+        pickField(row, ['cq_jabatan', 'cq', 'jabatan']) ||
+        matchedDudi?.cq_jabatan ||
+        'HRD Manager',
+      program_keahlian:
+        pickField(row, ['program_keahlian', 'jurusan']) || matchedSiswa?.jurusan || '',
+      tanggal_awal_pkl: tglAwal,
+      tanggal_akhir_pkl: tglAkhir,
+      periode_pkl:
+        pickField(row, ['periode_pkl', 'periode']) ||
+        estimatePeriodeFromDates(tglAwal, tglAkhir) ||
+        '',
+      gel_pkl: pickField(row, ['gel_pkl', 'gel', 'gelombang']) || 'Gel 1',
+      status,
+      catatan: pickField(row, ['catatan', 'keterangan']),
+      updated_at: now,
+    });
+  });
+
+  return results;
 }

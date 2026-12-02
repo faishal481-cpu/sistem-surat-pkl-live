@@ -24,6 +24,7 @@ import {
   LampiranOrientation,
   LampiranRecord,
   PaperSize,
+  PlotingDraftPrefill,
   ProgramKeahlianItem,
   SchoolSettings,
   Siswa,
@@ -65,6 +66,7 @@ interface UnifiedInputPreviewTabProps {
   lampiranList: LampiranRecord[];
   settings: SchoolSettings;
   editingSurat: SuratRecord | null;
+  plotingPrefill?: PlotingDraftPrefill | null;
   onSaveBatch: (suratRecord: SuratRecord, lampiranRecords: LampiranRecord[]) => void;
   onUpdateBatch: (
     oldSurat: SuratRecord,
@@ -72,6 +74,7 @@ interface UnifiedInputPreviewTabProps {
     newLampiranRecords: LampiranRecord[]
   ) => void;
   onCancelEdit: () => void;
+  onClearPlotingPrefill?: () => void;
   onOpenSettings: () => void;
   onUpdateLogoOffset?: (offsetX: number, offsetY: number) => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
@@ -101,9 +104,11 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   lampiranList,
   settings,
   editingSurat,
+  plotingPrefill,
   onSaveBatch,
   onUpdateBatch,
   onCancelEdit,
+  onClearPlotingPrefill,
   onOpenSettings,
   onUpdateLogoOffset,
   onNotify,
@@ -268,6 +273,35 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     setPreviewMode('draft');
     setLayoutView('split');
   }, [editingSurat, lampiranList, suratList, siswaList, settings.tempatSurat]);
+
+  // Hydrate form from 1-click "Buat Surat Permohonan / Pengantar" trigger inside Ploting & Timetable PKL
+  useEffect(() => {
+    if (!plotingPrefill) return;
+
+    skipAutoSyncOnceRef.current = true;
+    lastAutoSyncKeyRef.current = `${plotingPrefill.jenisSurat}|${normalizeText(
+      plotingPrefill.dudi
+    )}|${normalizeText(plotingPrefill.gelPkl)}`;
+
+    setJenisSurat(plotingPrefill.jenisSurat);
+    setDudiInput(plotingPrefill.dudi || '');
+    setKotaDudi(plotingPrefill.kotaDudi || '');
+    setCqJabatan(plotingPrefill.cqJabatan || 'HRD Manager');
+    if (plotingPrefill.programKeahlian) {
+      setProgramKeahlian(plotingPrefill.programKeahlian);
+    }
+    setGelPkl(plotingPrefill.gelPkl || 'Gel 1');
+    setTanggalAwal(plotingPrefill.tanggalAwal || '');
+    setTanggalAkhir(plotingPrefill.tanggalAkhir || '');
+    setPeriodePkl(
+      plotingPrefill.periodePkl ||
+        estimatePeriodeFromDates(plotingPrefill.tanggalAwal, plotingPrefill.tanggalAkhir) ||
+        'Periode 3 (tiga) bulan'
+    );
+    setSelectedSiswaIds(plotingPrefill.siswaIds || []);
+    setPreviewMode('draft');
+    setLayoutView('split');
+  }, [plotingPrefill]);
 
   // Auto-populate Surat Pengantar PKL from saved Surat Permohonan PKL when selecting Pengantar / DUDI / Gelombang
   useEffect(() => {
@@ -744,6 +778,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     if (isPromotingPermohonanToNewPengantar) {
       onCancelEdit();
     }
+    onClearPlotingPrefill?.();
     onNotify(
       `Surat ${jenisSurat === 'permohonan' ? 'Permohonan' : 'Pengantar'} (${gelPkl}) & ${newLampiran.length} peserta untuk ${dudiInput} disimpan terpisah tanpa mengubah arsip Permohonan.`,
       'success'
@@ -793,6 +828,32 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
   return (
     <div className="space-y-4">
+      {/* Ploting Prefill Banner */}
+      {!editingSurat && plotingPrefill && (
+        <div className="no-print bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-blue-950">
+            <span className="font-semibold">
+              Draf Terisi Otomatis dari Ploting &amp; Timetable PKL
+            </span>
+            <span className="mx-1.5 text-blue-400">·</span>
+            <span>
+              {plotingPrefill.dudi} ({plotingPrefill.tanggalAwal} s/d {plotingPrefill.tanggalAkhir} ·{' '}
+              {selectedSiswaIds.length} peserta)
+            </span>
+          </div>
+          {onClearPlotingPrefill && (
+            <button
+              type="button"
+              onClick={onClearPlotingPrefill}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-800 bg-white hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer whitespace-nowrap"
+            >
+              <X className="w-3.5 h-3.5" />
+              Tutup Info
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Edit Mode Banner */}
       {editingSurat && (
         <div className="no-print bg-amber-50 border border-amber-300 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">

@@ -61,7 +61,7 @@
     },
     "DatasetListDoc": {
       "title": "DatasetListDoc",
-      "description": "Synchronized list dataset (siswa, dudi, cqList, programKeahlianList, surat, lampiran, or changeLogs) with last_updated epoch timestamp.",
+      "description": "Synchronized list dataset (siswa, dudi, cqList, programKeahlianList, surat, lampiran, ploting, or changeLogs) with last_updated epoch timestamp.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -79,6 +79,7 @@
             "programKeahlianList",
             "surat",
             "lampiran",
+            "ploting",
             "changeLogs"
           ],
           "description": "Identifier matching the dataset document ID."

@@ -8,6 +8,7 @@ import {
   Siswa,
   SuratRecord,
 } from '../types';
+import { deriveInitialPlotingFromDatabase } from '../utils/plotingSync';
 
 export const DEFAULT_SETTINGS: SchoolSettings = {
   provinsi: 'PEMERINTAH PROVINSI JAWA TIMUR',
@@ -502,13 +503,27 @@ export const SEED_PROGRAM_KEAHLIAN: ProgramKeahlianItem[] = [
 ];
 
 export function getSeedDatabase(): AppDatabase {
+  const siswa = SEED_SISWA.map((s) => ({ ...s }));
+  const dudi = SEED_DUDI.map((d) => ({ ...d }));
+  const cqList = SEED_CQ.map((c) => ({ ...c }));
+  const programKeahlianList = SEED_PROGRAM_KEAHLIAN.map((p) => ({ ...p }));
+  const surat = SEED_SURAT.map((s) => ({ ...s }));
+  const lampiran = SEED_LAMPIRAN.map((l) => ({ ...l }));
+  const ploting = deriveInitialPlotingFromDatabase({
+    siswaList: siswa,
+    dudiList: dudi,
+    suratList: surat,
+    lampiranList: lampiran,
+  });
+
   return {
-    siswa: SEED_SISWA.map((s) => ({ ...s })),
-    dudi: SEED_DUDI.map((d) => ({ ...d })),
-    cqList: SEED_CQ.map((c) => ({ ...c })),
-    programKeahlianList: SEED_PROGRAM_KEAHLIAN.map((p) => ({ ...p })),
-    surat: SEED_SURAT.map((s) => ({ ...s })),
-    lampiran: SEED_LAMPIRAN.map((l) => ({ ...l })),
+    siswa,
+    dudi,
+    cqList,
+    programKeahlianList,
+    surat,
+    lampiran,
+    ploting,
     changeLogs: [],
     settings: { ...DEFAULT_SETTINGS },
   };

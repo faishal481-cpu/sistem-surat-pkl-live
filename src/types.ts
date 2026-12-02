@@ -96,7 +96,7 @@ export interface SchoolSettings {
 }
 
 export type ChangeLogAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'IMPORT';
-export type ChangeLogEntity = 'surat' | 'lampiran' | 'batch';
+export type ChangeLogEntity = 'surat' | 'lampiran' | 'batch' | 'ploting';
 
 export interface ChangeLogEntry {
   id: string;
@@ -108,6 +108,49 @@ export interface ChangeLogEntry {
   source: string;
 }
 
+export type PlotingStatus =
+  | 'rencana'
+  | 'permohonan'
+  | 'pengantar'
+  | 'pindah'
+  | 'dibatalkan';
+
+export interface PlotingRecord {
+  id: string;
+  no: number;
+  siswa_id?: string;
+  nama_siswa: string;
+  nipd: string;
+  rombel: string;
+  jurusan: string;
+  dudi: string;
+  kota_dudi: string;
+  cq_jabatan?: string;
+  program_keahlian?: string;
+  tanggal_awal_pkl: string;
+  tanggal_akhir_pkl: string;
+  periode_pkl?: string;
+  gel_pkl?: string;
+  status: PlotingStatus;
+  surat_id?: string;
+  catatan?: string;
+  updated_at?: number;
+}
+
+export interface PlotingDraftPrefill {
+  nonce: number;
+  jenisSurat: JenisSurat;
+  dudi: string;
+  kotaDudi: string;
+  cqJabatan: string;
+  programKeahlian: string;
+  tanggalAwal: string;
+  tanggalAkhir: string;
+  periodePkl: string;
+  gelPkl: string;
+  siswaIds: string[];
+}
+
 export type DatasetKey =
   | 'siswa'
   | 'dudi'
@@ -115,6 +158,7 @@ export type DatasetKey =
   | 'programKeahlianList'
   | 'surat'
   | 'lampiran'
+  | 'ploting'
   | 'changeLogs';
 
 export type SyncSliceKey = DatasetKey | 'settings' | 'assets';
@@ -128,12 +172,13 @@ export interface AppDatabase {
   programKeahlianList: ProgramKeahlianItem[];
   surat: SuratRecord[];
   lampiran: LampiranRecord[];
+  ploting: PlotingRecord[];
   changeLogs: ChangeLogEntry[];
   settings: SchoolSettings;
   lastUpdatedMap?: LastUpdatedMap;
 }
 
-export type ActiveTab = 'terpadu' | 'database_arsip' | 'master' | 'cetak';
+export type ActiveTab = 'terpadu' | 'ploting' | 'database_arsip' | 'master' | 'cetak';
 
 export type JenisSurat = 'permohonan' | 'pengantar';
 export type PaperSize = 'F4' | 'A4';
