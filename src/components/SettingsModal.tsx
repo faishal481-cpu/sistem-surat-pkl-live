@@ -719,17 +719,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               {/* Custom Stamp */}
               <div className="border border-slate-200 rounded-md p-3 space-y-2">
-                <div className="text-xs font-medium text-slate-700">Stempel Sekolah</div>
-                <div className="h-16 bg-slate-50 border border-dashed border-slate-300 rounded flex items-center justify-center overflow-hidden">
+                <div className="text-xs font-medium text-slate-700">Stempel Sekolah (Opsional)</div>
+                <div className="h-16 bg-slate-50 border border-dashed border-slate-300 rounded flex items-center justify-center overflow-hidden relative">
                   {form.stempelDataUrl ? (
-                    <img
-                      src={form.stempelDataUrl}
-                      alt="Stempel Sekolah"
-                      className="max-h-14 object-contain"
-                    />
+                    <>
+                      <img
+                        src={form.stempelDataUrl}
+                        alt="Stempel Sekolah"
+                        className={`max-h-14 object-contain transition-opacity ${
+                          form.showBuiltInStamp ? 'opacity-100' : 'opacity-35'
+                        }`}
+                      />
+                      {!form.showBuiltInStamp && (
+                        <span className="absolute bottom-1 right-1 px-1.5 py-0.5 text-[9px] font-semibold bg-slate-200 text-slate-700 rounded">
+                          Nonaktif
+                        </span>
+                      )}
+                    </>
                   ) : (
                     <span className="text-[11px] text-slate-500">
-                      {form.showBuiltInStamp ? 'Stempel Digital Aktif' : 'Tanpa Stempel'}
+                      {form.showBuiltInStamp ? 'Stempel Digital Aktif' : 'Nonaktif (Opsional)'}
                     </span>
                   )}
                 </div>
@@ -758,19 +767,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
 
-            {!form.stempelDataUrl && (
-              <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.showBuiltInStamp}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, showBuiltInStamp: e.target.checked }))
-                  }
-                  className="rounded border-slate-300 text-blue-700"
-                />
-                Tampilkan stempel digital SMKN 3 Kota Madiun bawaan (jika tidak mengunggah gambar stempel)
-              </label>
-            )}
+            <label className="inline-flex items-start gap-2 text-xs text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={form.showBuiltInStamp}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, showBuiltInStamp: e.target.checked }))
+                }
+                className="mt-0.5 rounded border-slate-300 text-blue-700 cursor-pointer"
+              />
+              <span>
+                <span className="font-medium text-slate-800">Tampilkan Stempel Resmi</span>{' '}
+                <span className="text-slate-500">
+                  (opsional — default nonaktif; aktifkan jika ingin stempel muncul otomatis di pratinjau &amp; Download PDF)
+                </span>
+              </span>
+            </label>
           </div>
 
           {/* Cloud Sync & Multi-Device Workspace Settings */}

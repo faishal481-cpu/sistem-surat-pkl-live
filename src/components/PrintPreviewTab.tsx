@@ -103,8 +103,14 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
   const [paperSize, setPaperSize] = useState<PaperSize>('F4');
   const [lampiranOrientation, setLampiranOrientation] =
     useState<LampiranOrientation>('landscape');
-  const [showStampOnPreview, setShowStampOnPreview] = useState<boolean>(false);
+  const [showStampOnPreview, setShowStampOnPreview] = useState<boolean>(() =>
+    Boolean(settings.showBuiltInStamp)
+  );
   const [zoom, setZoom] = useState<number>(85);
+
+  useEffect(() => {
+    setShowStampOnPreview(Boolean(settings.showBuiltInStamp));
+  }, [settings.showBuiltInStamp]);
 
   const activeDudiKey = useMemo(() => {
     if (uniqueDudis.some((d) => normalizeText(d.dudi) === selectedDudiKey)) {
@@ -449,18 +455,22 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                   <option value={100}>Zoom 100%</option>
                 </select>
 
-                <button
-                  type="button"
-                  onClick={() => setShowStampOnPreview((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                <label
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-md border transition-colors cursor-pointer select-none whitespace-nowrap ${
                     showStampOnPreview
                       ? 'bg-blue-50 text-blue-800 border-blue-200'
                       : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
                   }`}
                 >
+                  <input
+                    type="checkbox"
+                    checked={showStampOnPreview}
+                    onChange={(e) => setShowStampOnPreview(e.target.checked)}
+                    className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                  />
                   <Stamp className="w-3.5 h-3.5" />
-                  Stempel
-                </button>
+                  <span>Tampilkan Stempel Resmi</span>
+                </label>
               </div>
             </div>
           </div>

@@ -58,12 +58,15 @@ import {
 } from './utils/changeLog';
 import {
   AppUpdateInfo,
+  checkBuildVersionOnce,
+  checkFirebaseAppVersionOnce,
   startBuildVersionPoller,
   subscribeFirebaseAppVersion,
 } from './utils/appVersionMonitor';
 import {
   CloudSyncPatch,
   CloudSyncState,
+  DATASET_KEYS,
   pushAllLocalToCloud,
   pushSliceToCloud,
   reconcileCloudOnConnect,
@@ -207,6 +210,7 @@ export default function App() {
   const [cloudSyncState, setCloudSyncState] = useState<CloudSyncState>('offline');
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [googleMenuOpen, setGoogleMenuOpen] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [appUpdateInfo, setAppUpdateInfo] = useState<AppUpdateInfo | null>(null);
 
   useEffect(() => {
@@ -510,6 +514,7 @@ export default function App() {
         user: cloudUser,
         getLocalDb: () => dbRef.current,
         onApplyCloudPatch: applyCloudPatch,
+        forceFromServer: true,
       });
       setCloudSyncState('synced');
       setLastSyncedAt(Date.now());
@@ -517,6 +522,85 @@ export default function App() {
     } catch {
       setCloudSyncState('error');
       notify('Gagal melakukan sinkronisasi dengan Cloud Firestore.', 'error');
+    }
+  };
+
+  const handleInPlaceRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      const [deployUpdate, fbUpdate] = await Promise.all([
+        checkBuildVersionOnce(),
+        checkFirebaseAppVersionOnce(),
+      ]);
+      const detectedUpdate = deployUpdate || fbUpdate;
+      if (detectedUpdate) {
+        setAppUpdateInfo((prev) => prev ?? detectedUpdate);
+      }
+
+      const activeUser = cloudUserRef.current;
+      if (activeUser) {
+        setCloudSyncState('syncing');
+        const result = await reconcileCloudOnConnect({
+          user: activeUser,
+          getLocalDb: () => dbRef.current,
+          onApplyCloudPatch: applyCloudPatch,
+          forceFromServer: true,
+        });
+        setCloudSyncState('synced');
+        setLastSyncedAt(Date.now());
+        if (!detectedUpdate) {
+          notify(
+            result.pulledSlices.length > 0
+              ? `Data terbaru berhasil dimuat ulang dari Cloud Firestore (${result.pulledSlices.length} bagian diperbarui).`
+              : 'Refresh selesai: data sudah paling baru dan tersinkron.',
+            'success'
+          );
+        }
+      } else {
+        const freshLocal = await loadDatabase();
+        setDb((prev) => {
+          let changed = false;
+          const nextDb: AppDatabase = { ...prev };
+          const nextMap: LastUpdatedMap = { ...(prev.lastUpdatedMap || {}) };
+
+          for (const key of DATASET_KEYS) {
+            const memTs = Number(prev.lastUpdatedMap?.[key] || 0);
+            const diskTs = Number(freshLocal.lastUpdatedMap?.[key] || 0);
+            if (diskTs > memTs) {
+              (nextDb as unknown as Record<string, unknown>)[key] = freshLocal[key];
+              nextMap[key] = diskTs;
+              changed = true;
+            }
+          }
+
+          const memSettingsTs = Number(prev.lastUpdatedMap?.settings || 0);
+          const diskSettingsTs = Number(freshLocal.lastUpdatedMap?.settings || 0);
+          if (diskSettingsTs > memSettingsTs) {
+            nextDb.settings = { ...nextDb.settings, ...freshLocal.settings };
+            nextMap.settings = diskSettingsTs;
+            changed = true;
+          }
+
+          if (!changed) return prev;
+          nextDb.lastUpdatedMap = nextMap;
+          dbRef.current = nextDb;
+          return nextDb;
+        });
+
+        if (!detectedUpdate) {
+          notify(
+            'Refresh lokal & pemeriksaan pembaruan selesai. Login Akun Google untuk sinkronisasi Cloud Firestore.',
+            'info'
+          );
+        }
+      }
+    } catch (err) {
+      console.error('In-place refresh error:', err);
+      if (cloudUserRef.current) setCloudSyncState('error');
+      notify('Gagal memuat ulang data terbaru. Periksa koneksi internet Anda.', 'error');
+    } finally {
+      setIsRefreshing(false);
     }
   };
 
@@ -2026,6 +2110,22 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleInPlaceRefresh}
+              disabled={isRefreshing}
+              title="Muat ulang data terbaru dari Cloud Firestore & cek pembaruan tanpa mengubah halaman atau filter aktif"
+              aria-label="Refresh data terbaru"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 shadow-xs"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-blue-700 shrink-0 ${
+                  isRefreshing ? 'animate-spin' : ''
+                }`}
+              />
+              <span>Refresh</span>
+            </button>
+
             {cloudUser ? (
               <div ref={googleMenuRef} className="relative">
                 <button

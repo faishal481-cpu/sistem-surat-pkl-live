@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Building2,
   CalendarRange,
+  Check,
   CheckSquare,
   ChevronDown,
   ChevronUp,
@@ -253,6 +254,10 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   // Unregistered DUDI Mapping Modal State
   const [remapTarget, setRemapTarget] = useState<UnregisteredPlotingDudiSummary | null>(null);
   const [remapMasterDudiId, setRemapMasterDudiId] = useState<string>('');
+  const [remapSearchQuery, setRemapSearchQuery] = useState<string>('');
+  const [remapDropdownOpen, setRemapDropdownOpen] = useState<boolean>(false);
+  const [remapHighlightedIdx, setRemapHighlightedIdx] = useState<number>(0);
+  const remapComboboxRef = useRef<HTMLDivElement | null>(null);
 
   // Copy & Paste Kotak Penempatan DUDI State
   const [copiedPloting, setCopiedPloting] = useState<PlotingRecord | null>(null);
@@ -304,6 +309,39 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     () => [...dudiList].sort((a, b) => compareIndoAlpha(a.nama_dudi, b.nama_dudi)),
     [dudiList]
   );
+
+  const filteredRemapDudiList = useMemo(() => {
+    const q = normalizeText(remapSearchQuery);
+    if (!q) return sortedMasterDudiList;
+    return sortedMasterDudiList.filter(
+      (d) =>
+        normalizeText(d.nama_dudi).includes(q) ||
+        normalizeText(d.kota_dudi).includes(q) ||
+        normalizeText(d.id_dudi).includes(q) ||
+        normalizeText(d.cq_jabatan).includes(q)
+    );
+  }, [sortedMasterDudiList, remapSearchQuery]);
+
+  const selectedRemapDudi = useMemo(
+    () => sortedMasterDudiList.find((d) => d.id === remapMasterDudiId) || null,
+    [sortedMasterDudiList, remapMasterDudiId]
+  );
+
+  useEffect(() => {
+    setRemapHighlightedIdx(0);
+  }, [remapSearchQuery, remapDropdownOpen]);
+
+  useEffect(() => {
+    if (!remapDropdownOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (remapComboboxRef.current && !remapComboboxRef.current.contains(e.target as Node)) {
+        setRemapDropdownOpen(false);
+        setRemapSearchQuery('');
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [remapDropdownOpen]);
 
   const dudiFilterOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -1943,6 +1981,9 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                         setRemapMasterDudiId(
                           item.suggestedMaster?.id || sortedMasterDudiList[0]?.id || ''
                         );
+                        setRemapSearchQuery('');
+                        setRemapDropdownOpen(false);
+                        setRemapHighlightedIdx(0);
                       }}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap"
                     >
@@ -3341,55 +3382,203 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       {/* REMAP UNREGISTERED DUDI TO MASTER DUDI MODAL */}
       {remapTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
-          <div className="bg-white border border-slate-200 rounded-lg shadow-xl max-w-md w-full overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <div className="bg-white border border-slate-200 rounded-lg shadow-xl max-w-lg w-full overflow-visible">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 rounded-t-lg">
               <h3 className="text-sm font-bold text-slate-900">Samakan dengan Master DUDI</h3>
               <button
                 type="button"
-                onClick={() => setRemapTarget(null)}
+                onClick={() => {
+                  setRemapDropdownOpen(false);
+                  setRemapSearchQuery('');
+                  setRemapTarget(null);
+                }}
                 className="p-1 text-slate-500 hover:text-slate-900 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-3 text-xs">
+            <div className="p-5 space-y-3.5 text-xs">
               <div className="bg-amber-50 border border-amber-200 rounded p-2.5 text-amber-950">
                 Nama DUDI saat ini di Ploting: <strong>{remapTarget.rawName}</strong> ({remapTarget.recordCount} jadwal siswa)
               </div>
-              <div>
+
+              <div ref={remapComboboxRef} className="relative">
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Pilih DUDI Resmi dari Master Database:
+                  Cari &amp; Pilih DUDI Resmi dari Master Database (A–Z):
                 </label>
-                <select
-                  value={remapMasterDudiId}
-                  onChange={(e) => setRemapMasterDudiId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
-                >
-                  {sortedMasterDudiList.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.nama_dudi} ({d.kota_dudi || '-'})
-                    </option>
-                  ))}
-                </select>
+                <div className="relative flex items-center">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+                  <input
+                    type="text"
+                    role="combobox"
+                    aria-expanded={remapDropdownOpen}
+                    aria-autocomplete="list"
+                    value={
+                      remapDropdownOpen
+                        ? remapSearchQuery
+                        : selectedRemapDudi
+                          ? `${selectedRemapDudi.nama_dudi} (${selectedRemapDudi.kota_dudi || '-'})`
+                          : ''
+                    }
+                    onFocus={() => {
+                      setRemapDropdownOpen(true);
+                      setRemapSearchQuery('');
+                    }}
+                    onChange={(e) => {
+                      setRemapSearchQuery(e.target.value);
+                      if (!remapDropdownOpen) setRemapDropdownOpen(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (!remapDropdownOpen && (e.key === 'ArrowDown' || e.key === 'Enter')) {
+                        e.preventDefault();
+                        setRemapDropdownOpen(true);
+                        return;
+                      }
+                      if (!remapDropdownOpen) return;
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        setRemapHighlightedIdx((i) =>
+                          Math.min(Math.max(0, filteredRemapDudiList.length - 1), i + 1)
+                        );
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        setRemapHighlightedIdx((i) => Math.max(0, i - 1));
+                      } else if (e.key === 'Enter') {
+                        e.preventDefault();
+                        const picked = filteredRemapDudiList[remapHighlightedIdx];
+                        if (picked) {
+                          setRemapMasterDudiId(picked.id);
+                          setRemapDropdownOpen(false);
+                          setRemapSearchQuery('');
+                        }
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setRemapDropdownOpen(false);
+                        setRemapSearchQuery('');
+                      }
+                    }}
+                    placeholder="Ketik nama DUDI, kota, atau kode (misal: koni, sari, wima)..."
+                    className="w-full pl-8 pr-14 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-slate-900"
+                  />
+                  {remapDropdownOpen && remapSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setRemapSearchQuery('')}
+                      className="absolute right-7 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      aria-label="Hapus pencarian Master DUDI"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (remapDropdownOpen) {
+                        setRemapDropdownOpen(false);
+                        setRemapSearchQuery('');
+                      } else {
+                        setRemapDropdownOpen(true);
+                        setRemapSearchQuery('');
+                      }
+                    }}
+                    className="absolute right-1.5 p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
+                    aria-label="Tampilkan daftar Master DUDI"
+                  >
+                    <ChevronDown
+                      className={`w-4 h-4 transition-transform ${
+                        remapDropdownOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {remapDropdownOpen && (
+                  <div className="absolute left-0 right-0 z-50 mt-1 bg-white border border-slate-300 rounded-md shadow-xl overflow-hidden">
+                    <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[10.5px] text-slate-500">
+                      <span>
+                        Menampilkan {filteredRemapDudiList.length} dari {sortedMasterDudiList.length} Master DUDI
+                      </span>
+                      <span>Urut A–Z</span>
+                    </div>
+                    <div className="max-h-60 overflow-y-auto divide-y divide-slate-100">
+                      {filteredRemapDudiList.length === 0 ? (
+                        <div className="px-3 py-4 text-xs text-slate-500 text-center">
+                          Tidak ada DUDI di Master Database yang cocok dengan &ldquo;{remapSearchQuery}&rdquo;.
+                        </div>
+                      ) : (
+                        filteredRemapDudiList.map((d, idx) => {
+                          const isSelected = d.id === remapMasterDudiId;
+                          const isHighlighted = idx === remapHighlightedIdx;
+                          return (
+                            <button
+                              key={d.id}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                setRemapMasterDudiId(d.id);
+                                setRemapDropdownOpen(false);
+                                setRemapSearchQuery('');
+                              }}
+                              className={`w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                isSelected
+                                  ? 'bg-blue-50 text-blue-950'
+                                  : isHighlighted
+                                    ? 'bg-slate-100 text-slate-900'
+                                    : 'hover:bg-slate-50 text-slate-800'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold truncate">{d.nama_dudi}</div>
+                                <div className="text-[11px] text-slate-500 truncate">
+                                  {d.kota_dudi || '-'} · {d.cq_jabatan || 'HRD Manager'}
+                                  {d.id_dudi ? ` · ${d.id_dudi}` : ''}
+                                </div>
+                              </div>
+                              {isSelected && <Check className="w-3.5 h-3.5 text-blue-700 shrink-0" />}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
+
+              {selectedRemapDudi && (
+                <div className="bg-blue-50/70 border border-blue-200 rounded-md px-3 py-2 text-[11px] text-blue-950">
+                  <div className="font-semibold truncate">
+                    Target Master DUDI: {selectedRemapDudi.nama_dudi}
+                  </div>
+                  <div className="text-blue-800 truncate mt-0.5">
+                    Kota: {selectedRemapDudi.kota_dudi || '-'} · CQ: {selectedRemapDudi.cq_jabatan || 'HRD Manager'}
+                  </div>
+                </div>
+              )}
             </div>
-            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 rounded-b-lg flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setRemapTarget(null)}
+                onClick={() => {
+                  setRemapDropdownOpen(false);
+                  setRemapSearchQuery('');
+                  setRemapTarget(null);
+                }}
                 className="px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="button"
+                disabled={!selectedRemapDudi}
                 onClick={() => {
-                  const chosen = dudiList.find((d) => d.id === remapMasterDudiId);
-                  if (!chosen) return;
-                  onRemapPlotingDudiToMaster(remapTarget.rawName, chosen);
+                  if (!selectedRemapDudi) return;
+                  onRemapPlotingDudiToMaster(remapTarget.rawName, selectedRemapDudi);
+                  setRemapDropdownOpen(false);
+                  setRemapSearchQuery('');
                   setRemapTarget(null);
                 }}
-                className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 rounded-md cursor-pointer"
               >
                 Terapkan &amp; Sinkronkan
               </button>

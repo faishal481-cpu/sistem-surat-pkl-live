@@ -1,4 +1,4 @@
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, getDocFromServer, onSnapshot } from 'firebase/firestore';
 import { db, OperationType, reportFirestoreError } from '../firebase';
 
 export const APP_BUILD_ID: string =
@@ -62,6 +62,113 @@ function isPermissionDeniedError(error: unknown): boolean {
   return msg.includes('Missing or insufficient permissions') || msg.includes('permission-denied');
 }
 
+function evaluateFirebaseVersionData(
+  data: Record<string, unknown> | undefined
+): AppUpdateInfo | null {
+  if (!data) return null;
+
+  const minVersionMs = parseTimestampMs(data.minVersion);
+  const forceReloadMs = parseTimestampMs(
+    data.forceReloadTimestamp ?? data.forceReloadAt
+  );
+  const flagUpdatedMs =
+    data.forceReload === true ? parseTimestampMs(data.updatedAt) : 0;
+
+  const requiredAfterMs = Math.max(minVersionMs, forceReloadMs, flagUpdatedMs);
+  if (requiredAfterMs > SESSION_OPENED_AT) {
+    return {
+      source: 'firebase',
+      minVersion: requiredAfterMs,
+      detectedAt: Date.now(),
+    };
+  }
+
+  const remoteBuildId =
+    typeof data.requiredBuildId === 'string'
+      ? data.requiredBuildId.trim()
+      : typeof data.latestBuildId === 'string'
+        ? data.latestBuildId.trim()
+        : typeof data.buildId === 'string'
+          ? data.buildId.trim()
+          : '';
+
+  if (remoteBuildId && APP_BUILD_ID && remoteBuildId !== APP_BUILD_ID) {
+    return {
+      source: 'firebase',
+      serverBuildId: remoteBuildId,
+      detectedAt: Date.now(),
+    };
+  }
+
+  return null;
+}
+
+export async function checkBuildVersionOnce(): Promise<AppUpdateInfo | null> {
+  if (typeof window === 'undefined' || !APP_BUILD_ID) {
+    return null;
+  }
+
+  const now = Date.now();
+  try {
+    const res = await fetch(`/version.json?t=${now}`, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        Pragma: 'no-cache',
+      },
+    });
+    if (!res.ok) return null;
+
+    const contentType = res.headers.get('content-type') || '';
+    let serverBuildId = '';
+    if (!contentType.includes('application/json') && !contentType.includes('text/plain')) {
+      const text = await res.text();
+      try {
+        const parsed = JSON.parse(text) as { buildId?: unknown };
+        serverBuildId = typeof parsed?.buildId === 'string' ? parsed.buildId.trim() : '';
+      } catch {
+        return null;
+      }
+    } else {
+      const data = (await res.json()) as { buildId?: unknown };
+      serverBuildId = typeof data?.buildId === 'string' ? data.buildId.trim() : '';
+    }
+
+    if (serverBuildId && serverBuildId !== APP_BUILD_ID) {
+      return {
+        source: 'deploy',
+        serverBuildId,
+        detectedAt: Date.now(),
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function checkFirebaseAppVersionOnce(): Promise<AppUpdateInfo | null> {
+  const docPath = 'system_metadata/app_version';
+  const versionRef = doc(db, 'system_metadata', 'app_version');
+  try {
+    let docSnap;
+    try {
+      docSnap = await getDocFromServer(versionRef);
+    } catch {
+      docSnap = await getDoc(versionRef);
+    }
+    if (!docSnap.exists() || docSnap.metadata.hasPendingWrites) return null;
+    return evaluateFirebaseVersionData(docSnap.data() as Record<string, unknown>);
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      return null;
+    }
+    reportFirestoreError(error, OperationType.GET, docPath);
+    return null;
+  }
+}
+
 export function startBuildVersionPoller(
   onUpdateRequired: (info: AppUpdateInfo) => void
 ): () => void {
@@ -82,50 +189,11 @@ export function startBuildVersionPoller(
     inFlight = true;
     lastCheckedAt = now;
     try {
-      const res = await fetch(`/version.json?t=${now}`, {
-        method: 'GET',
-        cache: 'no-store',
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          Pragma: 'no-cache',
-        },
-      });
-      if (!res.ok) return;
-
-      const contentType = res.headers.get('content-type') || '';
-      if (!contentType.includes('application/json') && !contentType.includes('text/plain')) {
-        // Ignore HTML fallback responses (e.g., SPA 404 rewrite)
-        const text = await res.text();
-        try {
-          const parsed = JSON.parse(text) as { buildId?: unknown };
-          const serverBuildId =
-            typeof parsed?.buildId === 'string' ? parsed.buildId.trim() : '';
-          if (serverBuildId && serverBuildId !== APP_BUILD_ID) {
-            triggered = true;
-            onUpdateRequired({
-              source: 'deploy',
-              serverBuildId,
-              detectedAt: Date.now(),
-            });
-          }
-        } catch {
-          return;
-        }
-        return;
-      }
-
-      const data = (await res.json()) as { buildId?: unknown };
-      const serverBuildId = typeof data?.buildId === 'string' ? data.buildId.trim() : '';
-      if (serverBuildId && serverBuildId !== APP_BUILD_ID) {
+      const info = await checkBuildVersionOnce();
+      if (info && !disposed && !triggered) {
         triggered = true;
-        onUpdateRequired({
-          source: 'deploy',
-          serverBuildId,
-          detectedAt: Date.now(),
-        });
+        onUpdateRequired(info);
       }
-    } catch {
-      // Network offline or transient fetch failure — wait for next poll/focus
     } finally {
       inFlight = false;
     }
@@ -171,41 +239,11 @@ export function subscribeFirebaseAppVersion(
     versionRef,
     (docSnap) => {
       if (!docSnap.exists() || docSnap.metadata.hasPendingWrites) return;
-      const data = docSnap.data();
-      if (!data) return;
-
-      const minVersionMs = parseTimestampMs(data.minVersion);
-      const forceReloadMs = parseTimestampMs(
-        data.forceReloadTimestamp ?? data.forceReloadAt
+      const update = evaluateFirebaseVersionData(
+        docSnap.data() as Record<string, unknown> | undefined
       );
-      const flagUpdatedMs =
-        data.forceReload === true ? parseTimestampMs(data.updatedAt) : 0;
-
-      const requiredAfterMs = Math.max(minVersionMs, forceReloadMs, flagUpdatedMs);
-      if (requiredAfterMs > SESSION_OPENED_AT) {
-        onUpdateRequired({
-          source: 'firebase',
-          minVersion: requiredAfterMs,
-          detectedAt: Date.now(),
-        });
-        return;
-      }
-
-      const remoteBuildId =
-        typeof data.requiredBuildId === 'string'
-          ? data.requiredBuildId.trim()
-          : typeof data.latestBuildId === 'string'
-            ? data.latestBuildId.trim()
-            : typeof data.buildId === 'string'
-              ? data.buildId.trim()
-              : '';
-
-      if (remoteBuildId && APP_BUILD_ID && remoteBuildId !== APP_BUILD_ID) {
-        onUpdateRequired({
-          source: 'firebase',
-          serverBuildId: remoteBuildId,
-          detectedAt: Date.now(),
-        });
+      if (update) {
+        onUpdateRequired(update);
       }
     },
     (error) => {

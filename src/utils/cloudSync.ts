@@ -1,11 +1,16 @@
 import { signInWithPopup, signOut, User } from 'firebase/auth';
 import {
   collection,
+  CollectionReference,
   doc,
   DocumentData,
+  DocumentReference,
   getDoc,
+  getDocFromServer,
   getDocs,
+  getDocsFromServer,
   onSnapshot,
+  QuerySnapshot,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -85,6 +90,42 @@ function getTimestampMillis(val: unknown): number {
 function isPermissionDeniedError(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error);
   return msg.includes('Missing or insufficient permissions') || msg.includes('permission-denied');
+}
+
+function isUnavailableError(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  const msg = error instanceof Error ? error.message : String(error);
+  return code === 'unavailable' || msg.includes('Failed to get document because the client is offline');
+}
+
+async function fetchDocSmart(
+  ref: DocumentReference<DocumentData>,
+  forceFromServer?: boolean
+) {
+  if (!forceFromServer) return getDoc(ref);
+  try {
+    return await getDocFromServer(ref);
+  } catch (error) {
+    if (isUnavailableError(error)) {
+      return getDoc(ref);
+    }
+    throw error;
+  }
+}
+
+async function fetchDocsSmart(
+  colRef: CollectionReference<DocumentData>,
+  forceFromServer?: boolean
+): Promise<QuerySnapshot<DocumentData>> {
+  if (!forceFromServer) return getDocs(colRef);
+  try {
+    return await getDocsFromServer(colRef);
+  } catch (error) {
+    if (isUnavailableError(error)) {
+      return getDocs(colRef);
+    }
+    throw error;
+  }
 }
 
 function stripUndefinedDeep<T>(value: T): T {
@@ -423,12 +464,18 @@ export async function pushAllLocalToCloud(params: {
   return nextMap;
 }
 
+export interface ReconcileCloudResult {
+  pulledSlices: SyncSliceKey[];
+  pushedSlices: SyncSliceKey[];
+}
+
 export async function reconcileCloudOnConnect(params: {
   user: User;
   getLocalDb: () => AppDatabase;
   onApplyCloudPatch: (patch: CloudSyncPatch) => void;
-}): Promise<void> {
-  const { user, getLocalDb, onApplyCloudPatch } = params;
+  forceFromServer?: boolean;
+}): Promise<ReconcileCloudResult> {
+  const { user, getLocalDb, onApplyCloudPatch, forceFromServer } = params;
   const uid = user.uid;
 
   await ensureUserWorkspace(user);
@@ -439,7 +486,7 @@ export async function reconcileCloudOnConnect(params: {
 
   const datasetDocsMap = new Map<string, Record<string, unknown>>();
   try {
-    const snap = await getDocs(collection(db, 'users', uid, 'datasets'));
+    const snap = await fetchDocsSmart(collection(db, 'users', uid, 'datasets'), forceFromServer);
     snap.forEach((d) => {
       datasetDocsMap.set(d.id, d.data() as Record<string, unknown>);
     });
@@ -449,7 +496,10 @@ export async function reconcileCloudOnConnect(params: {
       await Promise.all(
         DATASET_KEYS.map(async (key) => {
           try {
-            const docSnap = await getDoc(doc(db, 'users', uid, 'datasets', key));
+            const docSnap = await fetchDocSmart(
+              doc(db, 'users', uid, 'datasets', key),
+              forceFromServer
+            );
             if (docSnap.exists()) {
               datasetDocsMap.set(key, docSnap.data() as Record<string, unknown>);
             }
@@ -467,7 +517,10 @@ export async function reconcileCloudOnConnect(params: {
 
   let settingsCloud: Record<string, unknown> | null = null;
   try {
-    const sSnap = await getDoc(doc(db, 'users', uid, 'settings', 'school'));
+    const sSnap = await fetchDocSmart(
+      doc(db, 'users', uid, 'settings', 'school'),
+      forceFromServer
+    );
     if (sSnap.exists()) settingsCloud = sSnap.data() as Record<string, unknown>;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, settingsPath);
@@ -475,7 +528,10 @@ export async function reconcileCloudOnConnect(params: {
 
   let assetsCloud: Record<string, unknown> | null = null;
   try {
-    const aSnap = await getDoc(doc(db, 'users', uid, 'assets', 'media'));
+    const aSnap = await fetchDocSmart(
+      doc(db, 'users', uid, 'assets', 'media'),
+      forceFromServer
+    );
     if (aSnap.exists()) assetsCloud = aSnap.data() as Record<string, unknown>;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, assetsPath);
@@ -512,22 +568,29 @@ export async function reconcileCloudOnConnect(params: {
   };
 
   for (const key of DATASET_KEYS) {
+    const k = sliceKey(uid, key);
+    const prevKnownServerMs = lastServerUpdatedAtMap.get(k) || 0;
     const localTs = Number(localDb.lastUpdatedMap?.[key] || 0);
     const cloudDoc = datasetDocsMap.get(key);
     const cloudTs = Number(cloudDoc?.last_updated || 0);
     const cloudServerMs = getTimestampMillis(cloudDoc?.updatedAt);
     trackLatestEdit(key, cloudDoc, user.email || '');
 
+    const serverHasNewerCommit =
+      Boolean(forceFromServer) &&
+      cloudServerMs > prevKnownServerMs &&
+      getInFlightCount(uid, key) === 0;
+
     if (
       cloudDoc &&
       Array.isArray(cloudDoc.items) &&
-      (cloudTs > localTs || (localTs === 0 && cloudServerMs > 0))
+      (cloudTs > localTs || (localTs === 0 && cloudServerMs > 0) || serverHasNewerCommit)
     ) {
-      const appliedTs = Math.max(cloudTs, cloudServerMs, 1);
+      const appliedTs = Math.max(cloudTs, cloudServerMs, localTs + (serverHasNewerCommit ? 1 : 0), 1);
       (datasetsPatch as Record<DatasetKey, unknown[]>)[key] = cloudDoc.items;
       nextTimestamps[key] = appliedTs;
       updatedSlices.push(key);
-    } else if (!cloudDoc || localTs > cloudTs) {
+    } else if (!cloudDoc || (localTs > cloudTs && !serverHasNewerCommit)) {
       const uploadTs = localTs > 0 ? localTs : Date.now();
       nextTimestamps[key] = uploadTs;
       toUpload.push({ slice: key, ts: uploadTs });
@@ -535,36 +598,55 @@ export async function reconcileCloudOnConnect(params: {
   }
 
   // Settings slice
+  const settingsKnownServerMs = lastServerUpdatedAtMap.get(sliceKey(uid, 'settings')) || 0;
   const localSettingsTs = Number(localDb.lastUpdatedMap?.settings || 0);
   const cloudSettingsTs = Number(settingsCloud?.last_updated || 0);
   const cloudSettingsServerMs = getTimestampMillis(settingsCloud?.updatedAt);
   trackLatestEdit('settings', settingsCloud, user.email || '');
+  const settingsServerNewer =
+    Boolean(forceFromServer) &&
+    cloudSettingsServerMs > settingsKnownServerMs &&
+    getInFlightCount(uid, 'settings') === 0;
 
   if (
     settingsCloud &&
-    (cloudSettingsTs > localSettingsTs || (localSettingsTs === 0 && cloudSettingsServerMs > 0))
+    (cloudSettingsTs > localSettingsTs ||
+      (localSettingsTs === 0 && cloudSettingsServerMs > 0) ||
+      settingsServerNewer)
   ) {
     settingsPatch = {
       ...(settingsPatch || {}),
       ...extractSettingsPatch(settingsCloud),
     };
-    nextTimestamps.settings = Math.max(cloudSettingsTs, cloudSettingsServerMs, 1);
+    nextTimestamps.settings = Math.max(
+      cloudSettingsTs,
+      cloudSettingsServerMs,
+      localSettingsTs + (settingsServerNewer ? 1 : 0),
+      1
+    );
     updatedSlices.push('settings');
-  } else if (!settingsCloud || localSettingsTs > cloudSettingsTs) {
+  } else if (!settingsCloud || (localSettingsTs > cloudSettingsTs && !settingsServerNewer)) {
     const uploadTs = localSettingsTs > 0 ? localSettingsTs : Date.now();
     nextTimestamps.settings = uploadTs;
     toUpload.push({ slice: 'settings', ts: uploadTs });
   }
 
   // Assets slice
+  const assetsKnownServerMs = lastServerUpdatedAtMap.get(sliceKey(uid, 'assets')) || 0;
   const localAssetsTs = Number(localDb.lastUpdatedMap?.assets || 0);
   const cloudAssetsTs = Number(assetsCloud?.last_updated || 0);
   const cloudAssetsServerMs = getTimestampMillis(assetsCloud?.updatedAt);
   trackLatestEdit('assets', assetsCloud, user.email || '');
+  const assetsServerNewer =
+    Boolean(forceFromServer) &&
+    cloudAssetsServerMs > assetsKnownServerMs &&
+    getInFlightCount(uid, 'assets') === 0;
 
   if (
     assetsCloud &&
-    (cloudAssetsTs > localAssetsTs || (localAssetsTs === 0 && cloudAssetsServerMs > 0))
+    (cloudAssetsTs > localAssetsTs ||
+      (localAssetsTs === 0 && cloudAssetsServerMs > 0) ||
+      assetsServerNewer)
   ) {
     settingsPatch = {
       ...(settingsPatch || {}),
@@ -572,9 +654,14 @@ export async function reconcileCloudOnConnect(params: {
       ttdDataUrl: String(assetsCloud.ttdDataUrl ?? ''),
       stempelDataUrl: String(assetsCloud.stempelDataUrl ?? ''),
     };
-    nextTimestamps.assets = Math.max(cloudAssetsTs, cloudAssetsServerMs, 1);
+    nextTimestamps.assets = Math.max(
+      cloudAssetsTs,
+      cloudAssetsServerMs,
+      localAssetsTs + (assetsServerNewer ? 1 : 0),
+      1
+    );
     updatedSlices.push('assets');
-  } else if (!assetsCloud || localAssetsTs > cloudAssetsTs) {
+  } else if (!assetsCloud || (localAssetsTs > cloudAssetsTs && !assetsServerNewer)) {
     const uploadTs = localAssetsTs > 0 ? localAssetsTs : Date.now();
     nextTimestamps.assets = uploadTs;
     toUpload.push({ slice: 'assets', ts: uploadTs });
@@ -604,6 +691,11 @@ export async function reconcileCloudOnConnect(params: {
       timestamp: item.ts,
     });
   }
+
+  return {
+    pulledSlices: updatedSlices,
+    pushedSlices: toUpload.map((u) => u.slice),
+  };
 }
 
 export function subscribeCloudWorkspace(params: {

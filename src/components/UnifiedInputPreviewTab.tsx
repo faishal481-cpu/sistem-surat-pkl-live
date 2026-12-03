@@ -170,10 +170,12 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const [lampiranOrientation, setLampiranOrientation] =
     useState<LampiranOrientation>('landscape');
   const [zoom, setZoom] = useState<number>(62);
-  const [showStamp, setShowStamp] = useState<boolean>(
-    settings.showBuiltInStamp || Boolean(settings.stempelDataUrl)
-  );
+  const [showStamp, setShowStamp] = useState<boolean>(() => Boolean(settings.showBuiltInStamp));
   const [conflictModalItems, setConflictModalItems] = useState<ScheduleConflictItem[]>([]);
+
+  useEffect(() => {
+    setShowStamp(Boolean(settings.showBuiltInStamp));
+  }, [settings.showBuiltInStamp]);
   const [showConflictModal, setShowConflictModal] = useState<boolean>(false);
 
   const lastAutoSyncKeyRef = useRef<string>('');
@@ -1602,18 +1604,22 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                 <option value={85}>85%</option>
                 <option value={100}>100%</option>
               </select>
-              <button
-                type="button"
-                onClick={() => setShowStamp((v) => !v)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border cursor-pointer ${
+              <label
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border cursor-pointer select-none transition-colors ${
                   showStamp
                     ? 'bg-blue-50 text-blue-800 border-blue-200'
-                    : 'bg-white text-slate-600 border-slate-300'
+                    : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
                 }`}
               >
+                <input
+                  type="checkbox"
+                  checked={showStamp}
+                  onChange={(e) => setShowStamp(e.target.checked)}
+                  className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                />
                 <Stamp className="w-3.5 h-3.5" />
-                Stempel
-              </button>
+                <span>Tampilkan Stempel Resmi</span>
+              </label>
               <button
                 type="button"
                 onClick={onOpenSettings}

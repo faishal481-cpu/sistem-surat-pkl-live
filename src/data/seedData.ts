@@ -30,7 +30,7 @@ export const DEFAULT_SETTINGS: SchoolSettings = {
   logoLockAspect: true,
   ttdDataUrl: '',
   stempelDataUrl: '',
-  showBuiltInStamp: true,
+  showBuiltInStamp: false,
 };
 
 export const SEED_SISWA: Siswa[] = [
