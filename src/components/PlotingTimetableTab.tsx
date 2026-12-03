@@ -7,7 +7,10 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronUp,
+  ClipboardPaste,
+  Copy,
   Download,
+  Edit2,
   FileCheck2,
   FilePlus2,
   FileSpreadsheet,
@@ -250,6 +253,32 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   // Unregistered DUDI Mapping Modal State
   const [remapTarget, setRemapTarget] = useState<UnregisteredPlotingDudiSummary | null>(null);
   const [remapMasterDudiId, setRemapMasterDudiId] = useState<string>('');
+
+  // Copy & Paste Kotak Penempatan DUDI State
+  const [copiedPloting, setCopiedPloting] = useState<PlotingRecord | null>(null);
+  const [selectedPlotingId, setSelectedPlotingId] = useState<string | null>(null);
+  const [hoveredPlotingRecord, setHoveredPlotingRecord] = useState<PlotingRecord | null>(null);
+  const [hoveredRowKey, setHoveredRowKey] = useState<string | null>(null);
+  const [selectedPasteRowKeys, setSelectedPasteRowKeys] = useState<string[]>([]);
+  const [bulkPasteModalOpen, setBulkPasteModalOpen] = useState(false);
+  const [bulkPasteSearch, setBulkPasteSearch] = useState('');
+  const [bulkPasteKelas, setBulkPasteKelas] = useState('SEMUA');
+  const [pasteConflictReport, setPasteConflictReport] = useState<{
+    dudi: string;
+    rangeText: string;
+    savedCount: number;
+    conflicts: Array<{
+      siswaName: string;
+      rombel: string;
+      existingDudi: string;
+      overlapRangeText: string;
+    }>;
+  } | null>(null);
+  const [blockContextMenu, setBlockContextMenu] = useState<{
+    x: number;
+    y: number;
+    record: PlotingRecord;
+  } | null>(null);
 
   const unregisteredPlotingDudis = useMemo(
     () => findUnregisteredPlotingDudis(plotingList, dudiList),
@@ -1278,6 +1307,392 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     );
   };
 
+  // --- Copy & Paste Kotak Penempatan DUDI Helpers ---
+  const visibleRowKeys = useMemo(
+    () => filteredStudentRows.map((r) => r.rowKey),
+    [filteredStudentRows]
+  );
+
+  const selectedVisiblePasteCount = useMemo(
+    () => visibleRowKeys.filter((k) => selectedPasteRowKeys.includes(k)).length,
+    [visibleRowKeys, selectedPasteRowKeys]
+  );
+
+  const allVisiblePasteSelected =
+    visibleRowKeys.length > 0 && selectedVisiblePasteCount === visibleRowKeys.length;
+
+  const toggleSelectPasteRow = (rowKey: string) => {
+    setSelectedPasteRowKeys((prev) =>
+      prev.includes(rowKey) ? prev.filter((k) => k !== rowKey) : [...prev, rowKey]
+    );
+  };
+
+  const toggleSelectAllVisiblePasteRows = () => {
+    if (allVisiblePasteSelected) {
+      const visibleSet = new Set(visibleRowKeys);
+      setSelectedPasteRowKeys((prev) => prev.filter((k) => !visibleSet.has(k)));
+    } else {
+      setSelectedPasteRowKeys((prev) => {
+        const nextSet = new Set(prev);
+        visibleRowKeys.forEach((k) => nextSet.add(k));
+        return Array.from(nextSet);
+      });
+    }
+  };
+
+  const handleCopyPlotingRecord = (record: PlotingRecord) => {
+    setCopiedPloting(record);
+    setSelectedPlotingId(record.id);
+    setBlockContextMenu(null);
+    setPasteConflictReport(null);
+    onNotify(
+      `Jadwal tersalin: ${record.dudi} (${record.tanggal_awal_pkl} – ${record.tanggal_akhir_pkl}, ${
+        record.gel_pkl || 'Gel 1'
+      }).`,
+      'info'
+    );
+  };
+
+  const handleClearCopiedPloting = () => {
+    setCopiedPloting(null);
+    setBulkPasteModalOpen(false);
+  };
+
+  const handlePasteToTargets = (targetStudents: Siswa[], sourceOverride?: PlotingRecord) => {
+    const source = sourceOverride || copiedPloting;
+    if (!source || targetStudents.length === 0) return;
+
+    const matchedMaster = matchDudiWithMaster(source.dudi, dudiList);
+    const resolvedDudiName = matchedMaster.dudi ? matchedMaster.dudi.nama_dudi : source.dudi.trim();
+    const resolvedKotaDudi =
+      source.kota_dudi?.trim().toUpperCase() || matchedMaster.dudi?.kota_dudi || '';
+    const resolvedCqJabatan =
+      source.cq_jabatan?.trim() || matchedMaster.dudi?.cq_jabatan || 'HRD Manager';
+
+    const now = Date.now();
+    const startNo = getNextNumber(plotingList);
+    const workingList: PlotingRecord[] = [...plotingList];
+    const acceptedRecords: PlotingRecord[] = [];
+    const skippedConflicts: Array<{
+      siswaName: string;
+      rombel: string;
+      existingDudi: string;
+      overlapRangeText: string;
+    }> = [];
+    const succeededStudentIds = new Set<string>();
+
+    targetStudents.forEach((targetSiswa) => {
+      if (isPlotingActiveStatus(source.status)) {
+        const conflicts = findPlotingConflicts({
+          candidates: [
+            {
+              id: targetSiswa.id,
+              nama_siswa: targetSiswa.nama_siswa,
+              nipd: targetSiswa.nipd,
+            },
+          ],
+          startDate: source.tanggal_awal_pkl,
+          endDate: source.tanggal_akhir_pkl,
+          plotingList: workingList,
+        });
+        if (conflicts.length > 0) {
+          skippedConflicts.push({
+            siswaName: targetSiswa.nama_siswa,
+            rombel: targetSiswa.rombel || '-',
+            existingDudi: conflicts[0].existingRecord.dudi,
+            overlapRangeText: conflicts[0].overlapRangeText,
+          });
+          return;
+        }
+      }
+
+      const newRec: PlotingRecord = {
+        id: generateUid('plot'),
+        no: startNo + acceptedRecords.length,
+        siswa_id: targetSiswa.id,
+        nama_siswa: targetSiswa.nama_siswa,
+        nipd: targetSiswa.nipd,
+        rombel: targetSiswa.rombel,
+        jurusan: targetSiswa.jurusan,
+        dudi: resolvedDudiName,
+        kota_dudi: resolvedKotaDudi,
+        cq_jabatan: resolvedCqJabatan,
+        program_keahlian:
+          source.program_keahlian ||
+          detectOfficialJurusansFromStudents([targetSiswa])[0] ||
+          targetSiswa.jurusan,
+        tanggal_awal_pkl: source.tanggal_awal_pkl,
+        tanggal_akhir_pkl: source.tanggal_akhir_pkl,
+        periode_pkl:
+          source.periode_pkl ||
+          estimatePeriodeFromDates(source.tanggal_awal_pkl, source.tanggal_akhir_pkl),
+        gel_pkl: source.gel_pkl || 'Gel 1',
+        status: source.status,
+        catatan: source.catatan || '',
+        updated_at: now,
+        updatedBy: undefined,
+        updatedAt: now,
+      };
+
+      acceptedRecords.push(newRec);
+      workingList.push(newRec);
+      succeededStudentIds.add(targetSiswa.id);
+    });
+
+    if (acceptedRecords.length > 0) {
+      onSavePlotingList(
+        renumberSequential(workingList),
+        `Paste jadwal ${resolvedDudiName} ke ${acceptedRecords.length} siswa`,
+        `Jadwal: ${source.tanggal_awal_pkl} s/d ${source.tanggal_akhir_pkl} (${
+          source.gel_pkl || 'Gel 1'
+        }) · Siswa: ${acceptedRecords
+          .map((r) => r.nama_siswa)
+          .slice(0, 4)
+          .join(', ')}${
+          acceptedRecords.length > 4 ? ` (+${acceptedRecords.length - 4} lainnya)` : ''
+        }${skippedConflicts.length > 0 ? ` · Dilewati bentrok: ${skippedConflicts.length}` : ''}`,
+        'CREATE'
+      );
+
+      setSelectedPasteRowKeys((prev) =>
+        prev.filter((rowKey) => {
+          const matchedRow = unifiedStudentRows.find((r) => r.rowKey === rowKey);
+          return matchedRow ? !succeededStudentIds.has(matchedRow.siswa.id) : true;
+        })
+      );
+    }
+
+    if (skippedConflicts.length > 0) {
+      setPasteConflictReport({
+        dudi: resolvedDudiName,
+        rangeText: `${source.tanggal_awal_pkl} – ${source.tanggal_akhir_pkl}`,
+        savedCount: acceptedRecords.length,
+        conflicts: skippedConflicts,
+      });
+
+      const first = skippedConflicts[0];
+      const summaryNames = skippedConflicts
+        .slice(0, 2)
+        .map((c) => `${c.siswaName} (${c.existingDudi})`)
+        .join(', ');
+      const extraText =
+        skippedConflicts.length > 2 ? ` dan ${skippedConflicts.length - 2} lainnya` : '';
+
+      if (acceptedRecords.length > 0) {
+        onNotify(
+          `${acceptedRecords.length} siswa berhasil di-paste ke ${resolvedDudiName}. ${skippedConflicts.length} siswa dilewati karena bentrok: ${summaryNames}${extraText}.`,
+          'info'
+        );
+      } else {
+        onNotify(
+          `Paste ditolak! ${first.siswaName} bentrok dengan ${first.existingDudi} (${first.overlapRangeText})${
+            skippedConflicts.length > 1 ? ` (+${skippedConflicts.length - 1} siswa lainnya)` : ''
+          }.`,
+          'error'
+        );
+      }
+    } else if (acceptedRecords.length > 0) {
+      setPasteConflictReport(null);
+      onNotify(
+        `Jadwal ${resolvedDudiName} (${source.gel_pkl || 'Gel 1'}) berhasil di-paste ke ${
+          acceptedRecords.length === 1 ? acceptedRecords[0].nama_siswa : `${acceptedRecords.length} siswa`
+        } & tersinkron ke Cloud.`,
+        'success'
+      );
+    }
+  };
+
+  // Bulk Paste Modal filtered rows & live conflict lookup
+  const bulkPasteFilteredRows = useMemo(() => {
+    if (!bulkPasteModalOpen) return [];
+    const q = normalizeText(bulkPasteSearch);
+    return unifiedStudentRows.filter((row) => {
+      const matchKelas =
+        bulkPasteKelas === 'SEMUA' ||
+        normalizeText(row.siswa.rombel) === normalizeText(bulkPasteKelas);
+      const matchQ =
+        !q ||
+        normalizeText(row.siswa.nama_siswa).includes(q) ||
+        normalizeText(row.siswa.nipd).includes(q) ||
+        normalizeText(row.siswa.jurusan).includes(q);
+      return matchKelas && matchQ;
+    });
+  }, [bulkPasteModalOpen, unifiedStudentRows, bulkPasteSearch, bulkPasteKelas]);
+
+  const bulkPasteConflictMap = useMemo(() => {
+    const map = new Map<string, PlotingConflictDetail[]>();
+    if (!bulkPasteModalOpen || !copiedPloting || !isPlotingActiveStatus(copiedPloting.status)) {
+      return map;
+    }
+    const candidates = unifiedStudentRows.map((r) => ({
+      id: r.siswa.id,
+      nama_siswa: r.siswa.nama_siswa,
+      nipd: r.siswa.nipd,
+    }));
+    const conflicts = findPlotingConflicts({
+      candidates,
+      startDate: copiedPloting.tanggal_awal_pkl,
+      endDate: copiedPloting.tanggal_akhir_pkl,
+      plotingList,
+    });
+    conflicts.forEach((c) => {
+      if (!c.siswaId) return;
+      const arr = map.get(c.siswaId) || [];
+      arr.push(c);
+      map.set(c.siswaId, arr);
+    });
+    return map;
+  }, [bulkPasteModalOpen, copiedPloting, unifiedStudentRows, plotingList]);
+
+  // Global keyboard shortcuts (Ctrl+C, Ctrl+V, Esc) & close right-click context menu
+  useEffect(() => {
+    if (!blockContextMenu) return;
+    const closeMenu = () => setBlockContextMenu(null);
+    window.addEventListener('mousedown', closeMenu);
+    window.addEventListener('scroll', closeMenu, true);
+    return () => {
+      window.removeEventListener('mousedown', closeMenu);
+      window.removeEventListener('scroll', closeMenu, true);
+    };
+  }, [blockContextMenu]);
+
+  const latestCopyPasteRef = useRef({
+    copiedPloting,
+    selectedPlotingId,
+    hoveredPlotingRecord,
+    hoveredRowKey,
+    selectedPasteRowKeys,
+    editingRecord,
+    modalOpen,
+    importModalOpen,
+    bulkPasteModalOpen,
+    remapTarget,
+    deleteTarget,
+    blockContextMenu,
+    plotingList,
+    unifiedStudentRows,
+    filteredStudentRows,
+    handleCopyPlotingRecord,
+    handlePasteToTargets,
+    onNotify,
+  });
+  latestCopyPasteRef.current = {
+    copiedPloting,
+    selectedPlotingId,
+    hoveredPlotingRecord,
+    hoveredRowKey,
+    selectedPasteRowKeys,
+    editingRecord,
+    modalOpen,
+    importModalOpen,
+    bulkPasteModalOpen,
+    remapTarget,
+    deleteTarget,
+    blockContextMenu,
+    plotingList,
+    unifiedStudentRows,
+    filteredStudentRows,
+    handleCopyPlotingRecord,
+    handlePasteToTargets,
+    onNotify,
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const state = latestCopyPasteRef.current;
+      const targetEl = e.target as HTMLElement | null;
+      const tag = targetEl?.tagName?.toLowerCase();
+      const isTextField =
+        (tag === 'input' && (targetEl as HTMLInputElement).type !== 'checkbox') ||
+        tag === 'textarea' ||
+        tag === 'select' ||
+        Boolean(targetEl?.isContentEditable);
+
+      if (e.key === 'Escape') {
+        if (state.blockContextMenu) {
+          e.preventDefault();
+          setBlockContextMenu(null);
+          return;
+        }
+        if (state.bulkPasteModalOpen) {
+          e.preventDefault();
+          setBulkPasteModalOpen(false);
+          return;
+        }
+        if (
+          state.copiedPloting &&
+          !state.modalOpen &&
+          !state.importModalOpen &&
+          !state.remapTarget &&
+          !state.deleteTarget
+        ) {
+          e.preventDefault();
+          setCopiedPloting(null);
+          state.onNotify('Salinan jadwal dibersihkan.', 'info');
+        }
+        return;
+      }
+
+      if (isTextField) return;
+      if (state.importModalOpen || state.remapTarget || state.deleteTarget || state.bulkPasteModalOpen) {
+        return;
+      }
+
+      const isMod = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+      if (!isMod) return;
+
+      const keyLower = e.key.toLowerCase();
+      if (keyLower === 'c') {
+        const selectionText = window.getSelection()?.toString();
+        if (selectionText && selectionText.length > 0) return;
+
+        const targetRec =
+          (state.modalOpen && state.editingRecord) ||
+          (state.selectedPlotingId
+            ? state.plotingList.find((p) => p.id === state.selectedPlotingId) || null
+            : null) ||
+          state.hoveredPlotingRecord;
+
+        if (targetRec) {
+          e.preventDefault();
+          state.handleCopyPlotingRecord(targetRec);
+        }
+      } else if (keyLower === 'v') {
+        if (!state.copiedPloting || state.modalOpen) return;
+        e.preventDefault();
+
+        if (state.selectedPasteRowKeys.length > 0) {
+          const keySet = new Set(state.selectedPasteRowKeys);
+          const targets = state.unifiedStudentRows
+            .filter((r) => keySet.has(r.rowKey))
+            .map((r) => r.siswa);
+          if (targets.length > 0) {
+            state.handlePasteToTargets(targets);
+          }
+          return;
+        }
+
+        if (state.hoveredRowKey) {
+          const row =
+            state.filteredStudentRows.find((r) => r.rowKey === state.hoveredRowKey) ||
+            state.unifiedStudentRows.find((r) => r.rowKey === state.hoveredRowKey);
+          if (row) {
+            state.handlePasteToTargets([row.siswa]);
+            return;
+          }
+        }
+
+        state.onNotify(
+          'Arahkan kursor ke baris siswa tujuan atau centang beberapa siswa, lalu tekan Ctrl + V.',
+          'info'
+        );
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   return (
     <div className="space-y-5 min-w-0 w-full">
       {/* Top Action & Toolbar Header */}
@@ -1822,22 +2237,93 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         )}
       </section>
 
+      {/* Paste Conflict Warning Banner */}
+      {pasteConflictReport && pasteConflictReport.conflicts.length > 0 && (
+        <section className="bg-red-50 border border-red-300 rounded-lg p-4 space-y-2.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-xs font-bold text-red-900">
+                  Peringatan Anti-Bentrok saat Paste ke {pasteConflictReport.dudi} ({pasteConflictReport.rangeText})
+                </h3>
+                <p className="text-[11px] text-red-800 mt-0.5">
+                  {pasteConflictReport.savedCount > 0 ? (
+                    <>
+                      <strong>{pasteConflictReport.savedCount} siswa</strong> yang kosong berhasil ditempel.{' '}
+                    </>
+                  ) : null}
+                  <strong>{pasteConflictReport.conflicts.length} siswa</strong> berikut dilewati karena sudah memiliki penempatan PKL aktif pada tanggal yang beririsan:
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPasteConflictReport(null)}
+              className="text-red-700 hover:text-red-950 p-1 cursor-pointer"
+              aria-label="Tutup peringatan paste bentrok"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="space-y-1.5 max-h-44 overflow-y-auto">
+            {pasteConflictReport.conflicts.map((c, idx) => (
+              <div
+                key={`${c.siswaName}_${idx}`}
+                className="bg-white border border-red-200 rounded px-3 py-1.5 text-[11px] text-red-950 flex flex-wrap items-center justify-between gap-2"
+              >
+                <span>
+                  <strong>{c.siswaName}</strong> ({c.rombel})
+                </span>
+                <span className="text-red-800">
+                  Bentrok dengan <strong>{c.existingDudi}</strong> (
+                  <span className="font-mono-tabular">{c.overlapRangeText}</span>)
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* 12-Month Timetable Matrix Table with Sticky Columns */}
       <section className="bg-white border border-slate-200 rounded-lg overflow-hidden min-w-0 w-full">
         <div
           className="w-full max-w-full overflow-x-auto overflow-y-auto max-h-[75vh]"
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
-          <table className="w-full min-w-[1483px] sm:min-w-[1533px] table-fixed border-separate border-spacing-0 text-left">
+          <table className="w-full min-w-[1508px] sm:min-w-[1563px] table-fixed border-separate border-spacing-0 text-left">
             <thead>
               <tr className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-700">
                 <th className="sticky left-0 top-0 z-40 bg-slate-50 w-[48px] min-w-[48px] px-2.5 py-3 text-center border-b border-r border-slate-200">
                   NO
                 </th>
-                <th className="sticky left-[48px] top-0 z-40 bg-slate-50 w-[140px] min-w-[140px] sm:w-[190px] sm:min-w-[190px] px-3 py-3 border-b border-r border-slate-200">
-                  NAMA SISWA
+                <th className="sticky left-[48px] top-0 z-40 bg-slate-50 w-[165px] min-w-[165px] sm:w-[220px] sm:min-w-[220px] px-3 py-3 border-b border-r border-slate-200">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={toggleSelectAllVisiblePasteRows}
+                      title={
+                        allVisiblePasteSelected
+                          ? 'Batal pilih semua siswa tampil'
+                          : 'Pilih semua siswa tampil untuk Paste Massal'
+                      }
+                      className="text-slate-600 hover:text-blue-700 cursor-pointer shrink-0"
+                    >
+                      {allVisiblePasteSelected ? (
+                        <CheckSquare className="w-4 h-4 text-blue-700" />
+                      ) : (
+                        <Square className="w-4 h-4 text-slate-400" />
+                      )}
+                    </button>
+                    <span className="truncate">NAMA SISWA</span>
+                    {selectedVisiblePasteCount > 0 && (
+                      <span className="text-[10px] font-mono-tabular text-blue-700 shrink-0">
+                        ({selectedVisiblePasteCount})
+                      </span>
+                    )}
+                  </div>
                 </th>
-                <th className="sticky left-[188px] sm:left-[238px] top-0 z-40 bg-slate-50 w-[95px] min-w-[95px] px-2.5 py-3 border-b border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">
+                <th className="sticky left-[213px] sm:left-[268px] top-0 z-40 bg-slate-50 w-[95px] min-w-[95px] px-2.5 py-3 border-b border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">
                   KELAS
                 </th>
                 {MONTH_SHORT_LABELS.map((m, mIdx) => {
@@ -1899,13 +2385,29 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                     );
 
                   const lanedItems = assignPlotingLanesForYear(yearSpans);
-                  const stickyRowBg = row.hasConflict ? 'bg-red-50' : 'bg-white';
+                  const isRowSelectedForPaste = selectedPasteRowKeys.includes(row.rowKey);
+                  const stickyRowBg = row.hasConflict
+                    ? 'bg-red-50'
+                    : isRowSelectedForPaste
+                      ? 'bg-blue-50/80'
+                      : 'bg-white';
                   const stickyHoverBg = row.hasConflict
                     ? 'group-hover:bg-red-100'
-                    : 'group-hover:bg-slate-50';
+                    : isRowSelectedForPaste
+                      ? 'group-hover:bg-blue-100/70'
+                      : 'group-hover:bg-slate-50';
 
                   return (
-                    <tr key={row.rowKey} className="group bg-white hover:bg-slate-50">
+                    <tr
+                      key={row.rowKey}
+                      onMouseEnter={() => setHoveredRowKey(row.rowKey)}
+                      onMouseLeave={() =>
+                        setHoveredRowKey((prev) => (prev === row.rowKey ? null : prev))
+                      }
+                      className={`group ${
+                        isRowSelectedForPaste ? 'bg-blue-50/40' : 'bg-white'
+                      } hover:bg-slate-50`}
+                    >
                       {/* Sticky Col 1: NO */}
                       <td
                         className={`sticky left-0 z-20 ${stickyRowBg} ${stickyHoverBg} w-[48px] min-w-[48px] px-2.5 py-2.5 text-center font-mono-tabular text-slate-600 border-b border-r border-slate-200 align-top`}
@@ -1913,42 +2415,82 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                         {idx + 1}
                       </td>
 
-                      {/* Sticky Col 2: NAMA SISWA */}
+                      {/* Sticky Col 2: NAMA SISWA (+ Checkbox Multi-Select) */}
                       <td
-                        className={`sticky left-[48px] z-20 ${stickyRowBg} ${stickyHoverBg} w-[140px] min-w-[140px] sm:w-[190px] sm:min-w-[190px] px-3 py-2 border-b border-r border-slate-200 align-top`}
+                        className={`sticky left-[48px] z-20 ${stickyRowBg} ${stickyHoverBg} w-[165px] min-w-[165px] sm:w-[220px] sm:min-w-[220px] px-3 py-2 border-b border-r border-slate-200 align-top`}
                       >
                         <div className="flex items-start justify-between gap-1.5">
-                          <div className="min-w-0">
-                            <div className="font-semibold text-slate-900 truncate" title={row.siswa.nama_siswa}>
-                              {row.siswa.nama_siswa}
-                            </div>
-                            <div className="text-[10.5px] text-slate-500 font-mono-tabular truncate">
-                              {row.siswa.nipd || '-'}
-                            </div>
-                          </div>
-                          {row.hasConflict ? (
-                            <span
-                              title="Siswa memiliki bentrok jadwal aktif!"
-                              className="shrink-0 text-red-600 mt-0.5"
-                            >
-                              <AlertTriangle className="w-3.5 h-3.5" />
-                            </span>
-                          ) : (
+                          <div className="flex items-start gap-2 min-w-0">
                             <button
                               type="button"
-                              onClick={() => openAddModal(row.siswa.id)}
-                              title={`Tambah ploting untuk ${row.siswa.nama_siswa}`}
-                              className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-blue-700 hover:bg-blue-50 rounded transition-opacity cursor-pointer shrink-0"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleSelectPasteRow(row.rowKey);
+                              }}
+                              title={
+                                isRowSelectedForPaste
+                                  ? `Batal pilih ${row.siswa.nama_siswa}`
+                                  : `Centang ${row.siswa.nama_siswa} untuk Paste Massal`
+                              }
+                              className="mt-0.5 text-slate-400 hover:text-blue-700 cursor-pointer shrink-0"
                             >
-                              <Plus className="w-3.5 h-3.5" />
+                              {isRowSelectedForPaste ? (
+                                <CheckSquare className="w-4 h-4 text-blue-700" />
+                              ) : (
+                                <Square className="w-4 h-4 text-slate-300 group-hover:text-slate-400" />
+                              )}
                             </button>
-                          )}
+                            <div className="min-w-0">
+                              <div
+                                className="font-semibold text-slate-900 truncate"
+                                title={row.siswa.nama_siswa}
+                              >
+                                {row.siswa.nama_siswa}
+                              </div>
+                              <div className="text-[10.5px] text-slate-500 font-mono-tabular truncate">
+                                {row.siswa.nipd || '-'}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-0.5 shrink-0">
+                            {copiedPloting && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handlePasteToTargets([row.siswa]);
+                                }}
+                                title={`Paste jadwal ${copiedPloting.dudi} ke ${row.siswa.nama_siswa}`}
+                                className="opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 px-1.5 py-0.5 text-[10px] font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded transition-opacity cursor-pointer inline-flex items-center gap-0.5"
+                              >
+                                <ClipboardPaste className="w-3 h-3" />
+                                <span className="hidden sm:inline">Paste</span>
+                              </button>
+                            )}
+                            {row.hasConflict ? (
+                              <span
+                                title="Siswa memiliki bentrok jadwal aktif!"
+                                className="shrink-0 text-red-600 mt-0.5"
+                              >
+                                <AlertTriangle className="w-3.5 h-3.5" />
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => openAddModal(row.siswa.id)}
+                                title={`Tambah ploting untuk ${row.siswa.nama_siswa}`}
+                                className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-blue-700 hover:bg-blue-50 rounded transition-opacity cursor-pointer shrink-0"
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </td>
 
                       {/* Sticky Col 3: KELAS */}
                       <td
-                        className={`sticky left-[188px] sm:left-[238px] z-20 ${stickyRowBg} ${stickyHoverBg} w-[95px] min-w-[95px] px-2.5 py-2.5 border-b border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)] align-top`}
+                        className={`sticky left-[213px] sm:left-[268px] z-20 ${stickyRowBg} ${stickyHoverBg} w-[95px] min-w-[95px] px-2.5 py-2.5 border-b border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)] align-top`}
                       >
                         <div className="font-medium text-slate-800 truncate">
                           {row.siswa.rombel || '-'}
@@ -1976,7 +2518,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                             gridTemplateColumns: 'repeat(12, minmax(100px, 1fr))',
                           }}
                         >
-                          {/* Background Month Grid Cells (clickable to quick-add starting at that month, highlighted during drag) */}
+                          {/* Background Month Grid Cells (clickable to Paste when clipboard active, or quick-add otherwise) */}
                           <div
                             className="absolute inset-0 grid pointer-events-auto"
                             style={{ gridTemplateColumns: 'repeat(12, minmax(100px, 1fr))' }}
@@ -2002,8 +2544,18 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                                 <button
                                   key={m}
                                   type="button"
-                                  onClick={() => openAddModal(row.siswa.id, mIdx)}
-                                  title={`Klik untuk plot ${row.siswa.nama_siswa} mulai bulan ${MONTH_FULL_LABELS[mIdx]} ${selectedYear}`}
+                                  onClick={() => {
+                                    if (copiedPloting) {
+                                      handlePasteToTargets([row.siswa]);
+                                    } else {
+                                      openAddModal(row.siswa.id, mIdx);
+                                    }
+                                  }}
+                                  title={
+                                    copiedPloting
+                                      ? `Klik untuk Paste jadwal ${copiedPloting.dudi} (${copiedPloting.tanggal_awal_pkl} – ${copiedPloting.tanggal_akhir_pkl}) ke ${row.siswa.nama_siswa}`
+                                      : `Klik untuk plot ${row.siswa.nama_siswa} mulai bulan ${MONTH_FULL_LABELS[mIdx]} ${selectedYear}`
+                                  }
                                   className={`relative h-full border-l border-slate-200/80 transition-colors flex items-center justify-center group/cell cursor-pointer ${
                                     isDropSpanCell
                                       ? dragHover?.hasConflict
@@ -2011,7 +2563,9 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                                         : 'bg-blue-100/80 ring-2 ring-inset ring-blue-500 border-dashed z-10'
                                       : isMonthFiltered
                                         ? 'bg-blue-50/40'
-                                        : 'hover:bg-blue-50/40'
+                                        : copiedPloting
+                                          ? 'hover:bg-blue-50/80'
+                                          : 'hover:bg-blue-50/40'
                                   }`}
                                 >
                                   {isDropAnchorCell && dragHover ? (
@@ -2025,6 +2579,11 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                                       {dragHover.hasConflict
                                         ? 'Bentrok!'
                                         : `→ ${dragHover.previewRangeText}`}
+                                    </span>
+                                  ) : copiedPloting ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-700 text-white text-[10px] font-semibold shadow-xs opacity-0 group-hover/cell:opacity-100 transition-opacity whitespace-nowrap">
+                                      <ClipboardPaste className="w-3 h-3" />
+                                      Paste
                                     </span>
                                   ) : (
                                     <Plus className="w-3.5 h-3.5 text-blue-500 opacity-0 group-hover/cell:opacity-70 transition-opacity" />
@@ -2054,6 +2613,8 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                                 );
                                 const isBeingDragged = dragState?.record.id === record.id;
                                 const isAnyDragging = dragState !== null;
+                                const isCopiedSource = copiedPloting?.id === record.id;
+                                const isSelectedBlock = selectedPlotingId === record.id;
 
                                 return (
                                   <div
@@ -2061,6 +2622,23 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                                     role="button"
                                     tabIndex={0}
                                     draggable
+                                    onMouseEnter={() => setHoveredPlotingRecord(record)}
+                                    onMouseLeave={() =>
+                                      setHoveredPlotingRecord((prev) =>
+                                        prev?.id === record.id ? null : prev
+                                      )
+                                    }
+                                    onFocus={() => setSelectedPlotingId(record.id)}
+                                    onContextMenu={(e) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      setSelectedPlotingId(record.id);
+                                      setBlockContextMenu({
+                                        x: e.clientX,
+                                        y: e.clientY,
+                                        record,
+                                      });
+                                    }}
                                     onDragStart={(e) => {
                                       e.stopPropagation();
                                       e.dataTransfer.effectAllowed = 'move';
@@ -2083,25 +2661,31 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       if (justDraggedRef.current) return;
+                                      setSelectedPlotingId(record.id);
                                       openEditModal(record);
                                     }}
                                     onKeyDown={(e) => {
                                       if (e.key === 'Enter' || e.key === ' ') {
                                         e.preventDefault();
+                                        setSelectedPlotingId(record.id);
                                         openEditModal(record);
                                       }
                                     }}
-                                    title={`${record.dudi} (${record.gel_pkl || 'Gel 1'} · ${record.tanggal_awal_pkl} s/d ${record.tanggal_akhir_pkl}) · ${meta.label}. Seret ke kiri/kanan untuk memindah bulan, atau klik untuk edit.`}
+                                    title={`${record.dudi} (${record.gel_pkl || 'Gel 1'} · ${record.tanggal_awal_pkl} s/d ${record.tanggal_akhir_pkl}) · ${meta.label}. Seret ke kiri/kanan untuk memindah bulan, klik ikon Copy / Ctrl+C untuk menyalin, atau klik untuk edit.`}
                                     style={{
                                       gridColumn: `${span.startMonthIdx + 1} / span ${span.spanMonths}`,
                                       gridRow: lane + 1,
                                     }}
-                                    className={`${
+                                    className={`group/block ${
                                       isAnyDragging ? 'pointer-events-none' : 'pointer-events-auto'
                                     } ${
                                       isBeingDragged
                                         ? 'opacity-45 ring-2 ring-blue-500 cursor-grabbing'
-                                        : 'cursor-grab active:cursor-grabbing'
+                                        : isCopiedSource
+                                          ? 'ring-2 ring-blue-600 ring-offset-1 cursor-grab active:cursor-grabbing'
+                                          : isSelectedBlock
+                                            ? 'ring-1 ring-blue-500 cursor-grab active:cursor-grabbing'
+                                            : 'cursor-grab active:cursor-grabbing'
                                     } mx-0.5 px-2 py-1 rounded border text-left transition-all shadow-2xs flex items-center justify-between gap-1.5 min-w-0 select-none ${meta.containerClass}`}
                                   >
                                     <GripVertical className="w-3 h-3 opacity-40 shrink-0" />
@@ -2115,6 +2699,20 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                                         {record.gel_pkl || 'Gel 1'} · {shortRange}
                                       </div>
                                     </div>
+                                    <button
+                                      type="button"
+                                      draggable={false}
+                                      onMouseDown={(e) => e.stopPropagation()}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleCopyPlotingRecord(record);
+                                      }}
+                                      title="Salin jadwal ini (Ctrl+C)"
+                                      aria-label={`Salin jadwal ${record.dudi}`}
+                                      className="shrink-0 p-1 rounded bg-white/80 hover:bg-white text-blue-700 border border-blue-200/80 shadow-2xs opacity-85 sm:opacity-0 sm:group-hover/block:opacity-100 focus:opacity-100 transition-opacity cursor-pointer"
+                                    >
+                                      <Copy className="w-3 h-3" />
+                                    </button>
                                     <span
                                       className={`shrink-0 px-1.5 py-0.5 rounded text-[9.5px] font-semibold whitespace-nowrap ${meta.badgeClass}`}
                                     >
@@ -2135,6 +2733,78 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           </table>
         </div>
       </section>
+
+      {/* Sticky Floating Clipboard Banner Bar */}
+      {copiedPloting && (
+        <section className="sticky bottom-3 z-30 bg-blue-50/95 backdrop-blur-xs border-2 border-blue-500 rounded-lg px-4 py-3 shadow-lg flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+            <div className="w-8 h-8 rounded-md bg-blue-700 text-white flex items-center justify-center shrink-0">
+              <Copy className="w-4 h-4" />
+            </div>
+            <p className="text-xs text-slate-800 leading-relaxed">
+              Jadwal tersalin: <strong>{copiedPloting.dudi}</strong> (
+              <strong className="font-mono-tabular">
+                {copiedPloting.tanggal_awal_pkl} – {copiedPloting.tanggal_akhir_pkl}
+              </strong>
+              , <strong>{copiedPloting.gel_pkl || 'Gel 1'}</strong>) — Klik tombol{' '}
+              <strong>Paste</strong> pada sel bulan siswa tujuan atau tekan{' '}
+              <kbd className="px-1.5 py-0.5 text-[10.5px] font-mono-tabular font-semibold bg-white border border-blue-300 rounded shadow-2xs">
+                Ctrl + V
+              </kbd>
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {selectedPasteRowKeys.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const keySet = new Set(selectedPasteRowKeys);
+                    const targets = unifiedStudentRows
+                      .filter((r) => keySet.has(r.rowKey))
+                      .map((r) => r.siswa);
+                    handlePasteToTargets(targets);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5" />
+                  Paste ke Siswa Terpilih ({selectedPasteRowKeys.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPasteRowKeys([])}
+                  className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  Bersihkan Pilihan
+                </button>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setBulkPasteSearch('');
+                setBulkPasteKelas(filterKelas !== 'SEMUA' ? filterKelas : 'SEMUA');
+                setBulkPasteModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-900 bg-white hover:bg-blue-100 border border-blue-300 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Users className="w-3.5 h-3.5" />
+              Paste ke Banyak Siswa
+            </button>
+
+            <button
+              type="button"
+              onClick={handleClearCopiedPloting}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <X className="w-3.5 h-3.5" />
+              Batal / Bersihkan Salinan (Esc)
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* ADD / EDIT / TRANSFER PLOTING MODAL */}
       {modalOpen && (
@@ -2502,16 +3172,29 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
             {/* Modal Footer */}
             <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-              <div>
+              <div className="flex items-center gap-2">
                 {editingRecord && (
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(editingRecord)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Hapus Jadwal
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(editingRecord)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Hapus Jadwal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleCopyPlotingRecord(editingRecord);
+                        setModalOpen(false);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      Salin Jadwal (Copy)
+                    </button>
+                  </>
                 )}
               </div>
               <div className="flex items-center gap-2">
@@ -2710,6 +3393,238 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               >
                 Terapkan &amp; Sinkronkan
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Right-Click Context Menu on Placement Block */}
+      {blockContextMenu && (
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          style={{
+            left: Math.min(
+              blockContextMenu.x,
+              typeof window !== 'undefined' ? Math.max(12, window.innerWidth - 230) : blockContextMenu.x
+            ),
+            top: Math.min(
+              blockContextMenu.y,
+              typeof window !== 'undefined' ? Math.max(12, window.innerHeight - 190) : blockContextMenu.y
+            ),
+          }}
+          className="fixed z-50 w-56 bg-white border border-slate-200 rounded-lg shadow-xl py-1.5 text-xs"
+        >
+          <div className="px-3 py-1.5 border-b border-slate-100">
+            <div className="font-bold text-slate-900 truncate">{blockContextMenu.record.dudi}</div>
+            <div className="text-[10.5px] text-slate-500 truncate">
+              {blockContextMenu.record.nama_siswa} · {blockContextMenu.record.gel_pkl || 'Gel 1'}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleCopyPlotingRecord(blockContextMenu.record)}
+            className="w-full px-3 py-2 text-left text-blue-800 hover:bg-blue-50 font-semibold flex items-center gap-2 cursor-pointer"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            Salin Jadwal (Ctrl + C)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const rec = blockContextMenu.record;
+              setBlockContextMenu(null);
+              openEditModal(rec);
+            }}
+            className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+          >
+            <Edit2 className="w-3.5 h-3.5" />
+            Edit / Kelola Jadwal
+          </button>
+          {isPlotingActiveStatus(blockContextMenu.record.status) && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  const rec = blockContextMenu.record;
+                  setBlockContextMenu(null);
+                  handleTriggerLetterFromSingleRecord(rec, 'permohonan');
+                }}
+                className="w-full px-3 py-2 text-left text-amber-800 hover:bg-amber-50 flex items-center gap-2 cursor-pointer"
+              >
+                <FilePlus2 className="w-3.5 h-3.5" />
+                Buat Surat Permohonan
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const rec = blockContextMenu.record;
+                  setBlockContextMenu(null);
+                  handleTriggerLetterFromSingleRecord(rec, 'pengantar');
+                }}
+                className="w-full px-3 py-2 text-left text-emerald-800 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+              >
+                <FilePlus2 className="w-3.5 h-3.5" />
+                Buat Surat Pengantar
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* BULK PASTE MULTI-SELECT MODAL */}
+      {bulkPasteModalOpen && copiedPloting && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
+          <div className="bg-white border border-slate-200 rounded-lg shadow-xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Paste Jadwal ke Banyak Siswa ({selectedPasteRowKeys.length} Terpilih)
+                </h3>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  Sumber: <strong>{copiedPloting.dudi}</strong> ({copiedPloting.tanggal_awal_pkl} –{' '}
+                  {copiedPloting.tanggal_akhir_pkl}, {copiedPloting.gel_pkl || 'Gel 1'})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBulkPasteModalOpen(false)}
+                className="p-1.5 text-slate-500 hover:text-slate-900 rounded cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 border-b border-slate-200 bg-white space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={bulkPasteKelas}
+                  onChange={(e) => setBulkPasteKelas(e.target.value)}
+                  className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                >
+                  <option value="SEMUA">Semua Kelas</option>
+                  {kelasOptions.map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
+                  ))}
+                </select>
+                <div className="relative flex-1 min-w-[160px]">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={bulkPasteSearch}
+                    onChange={(e) => setBulkPasteSearch(e.target.value)}
+                    placeholder="Cari nama siswa / NIPD..."
+                    className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const safeKeys = bulkPasteFilteredRows
+                      .filter((r) => !(bulkPasteConflictMap.get(r.siswa.id)?.length))
+                      .map((r) => r.rowKey);
+                    setSelectedPasteRowKeys((prev) => {
+                      const next = new Set(prev);
+                      safeKeys.forEach((k) => next.add(k));
+                      return Array.from(next);
+                    });
+                  }}
+                  className="px-2.5 py-1.5 text-xs font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer whitespace-nowrap"
+                >
+                  Pilih Semua Aman
+                </button>
+                {selectedPasteRowKeys.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPasteRowKeys([])}
+                    className="px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+                  >
+                    Reset Pilihan
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+              {bulkPasteFilteredRows.length === 0 ? (
+                <div className="px-5 py-10 text-center text-xs text-slate-500">
+                  Tidak ada siswa yang sesuai filter.
+                </div>
+              ) : (
+                bulkPasteFilteredRows.map((row) => {
+                  const checked = selectedPasteRowKeys.includes(row.rowKey);
+                  const conflicts = bulkPasteConflictMap.get(row.siswa.id);
+                  return (
+                    <label
+                      key={row.rowKey}
+                      className={`flex items-center gap-3 px-4 py-2.5 text-xs cursor-pointer ${
+                        checked
+                          ? conflicts
+                            ? 'bg-red-50'
+                            : 'bg-blue-50/70'
+                          : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleSelectPasteRow(row.rowKey)}
+                        className="sr-only"
+                      />
+                      {checked ? (
+                        <CheckSquare className="w-4 h-4 text-blue-700 shrink-0" />
+                      ) : (
+                        <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-2">
+                          <span className="truncate">{row.siswa.nama_siswa}</span>
+                          {conflicts && conflicts.length > 0 && (
+                            <span className="text-[10.5px] font-semibold text-red-700">
+                              · Bentrok: {conflicts[0].existingRecord.dudi} ({conflicts[0].overlapRangeText})
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono-tabular">
+                          {row.siswa.rombel || '-'} · {row.siswa.nipd || '-'}
+                        </div>
+                      </div>
+                    </label>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-600">
+                Siswa yang bentrok tanggal otomatis ditolak/dilewati saat Paste dijalankan.
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBulkPasteModalOpen(false)}
+                  className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedPasteRowKeys.length === 0}
+                  onClick={() => {
+                    const keySet = new Set(selectedPasteRowKeys);
+                    const targets = unifiedStudentRows
+                      .filter((r) => keySet.has(r.rowKey))
+                      .map((r) => r.siswa);
+                    handlePasteToTargets(targets);
+                    setBulkPasteModalOpen(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-md cursor-pointer"
+                >
+                  <ClipboardPaste className="w-3.5 h-3.5" />
+                  Paste ke Siswa Terpilih ({selectedPasteRowKeys.length})
+                </button>
+              </div>
             </div>
           </div>
         </div>
