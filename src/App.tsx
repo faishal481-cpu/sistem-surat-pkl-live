@@ -68,6 +68,7 @@ import {
   CloudSyncState,
   DATASET_KEYS,
   pushAllLocalToCloud,
+  pushSlicesBatchToCloud,
   pushSliceToCloud,
   reconcileCloudOnConnect,
   signInWithGoogle,
@@ -87,11 +88,13 @@ import { canonicalizeDudiName, matchDudiWithMaster } from './utils/dudiMatching'
 import {
   countMatchingLampiran,
   getLampiranForSuratRow,
+  inferSuratStage,
   normalizeIndoDateKey,
   normalizeText,
   renumberSequential,
   sortDudiAlphabetical,
 } from './utils/formatters';
+import { matchesStudentIdentity } from './utils/overlapValidation';
 import {
   deriveInitialPlotingFromDatabase,
   syncPlotingFromSuratBatch,
@@ -423,16 +426,22 @@ export default function App() {
       const user = cloudUserRef.current;
       if (!user || slices.length === 0) return;
       setCloudSyncState('syncing');
-      Promise.all(
-        slices.map((slice) =>
-          pushSliceToCloud({
-            user,
-            slice,
-            dbState: nextDb,
-            timestamp,
-          })
-        )
-      )
+      const syncPromise =
+        slices.length > 1
+          ? pushSlicesBatchToCloud({
+              user,
+              slices,
+              dbState: nextDb,
+              timestamp,
+            })
+          : pushSliceToCloud({
+              user,
+              slice: slices[0],
+              dbState: nextDb,
+              timestamp,
+            });
+
+      syncPromise
         .then(() => {
           setCloudSyncState('synced');
           setLastSyncedAt(Date.now());
@@ -1738,6 +1747,122 @@ export default function App() {
     );
   };
 
+  const handleDeleteStudentCascade = (targetSiswa: Siswa) => {
+    const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+    let removedPlotingCount = 0;
+    let removedMasterCount = 0;
+    let removedDraftLampiranCount = 0;
+
+    mutateDb(['siswa', 'ploting', 'lampiran', 'surat', 'changeLogs'], (prev) => {
+      const nextSiswaRaw = prev.siswa.filter((s) => {
+        const isTarget =
+          s.id === targetSiswa.id ||
+          (Boolean(targetSiswa.nipd) &&
+            Boolean(s.nipd) &&
+            normalizeText(s.nipd) === normalizeText(targetSiswa.nipd) &&
+            normalizeText(s.nama_siswa) === normalizeText(targetSiswa.nama_siswa));
+        if (isTarget) removedMasterCount += 1;
+        return !isTarget;
+      });
+      const nextSiswa = renumberSequential(nextSiswaRaw);
+
+      const deletedPlotingSuratIds = new Set<string>();
+      const nextPlotingRaw = prev.ploting.filter((p) => {
+        const isTarget =
+          (p.siswa_id && p.siswa_id === targetSiswa.id) ||
+          matchesStudentIdentity(targetSiswa, p);
+        if (isTarget) {
+          removedPlotingCount += 1;
+          if (p.status === 'rencana' && p.surat_id) {
+            deletedPlotingSuratIds.add(p.surat_id);
+          }
+        }
+        return !isTarget;
+      });
+      const nextPloting = renumberSequential(nextPlotingRaw);
+
+      const existingSuratIds = new Set(prev.surat.map((s) => s.id));
+      const draftSuratIds = new Set<string>(deletedPlotingSuratIds);
+      prev.surat.forEach((s) => {
+        const stage = inferSuratStage(s);
+        const nomorPermohonan = (s.nomor_surat_permohonan || '').trim();
+        const nomorPengantar = (s.nomor_surat_pengantar || '').trim();
+        const hasRealPermohonan = Boolean(nomorPermohonan) && !nomorPermohonan.includes('...');
+        const hasRealPengantar = Boolean(nomorPengantar) && !nomorPengantar.includes('...');
+        const isDraft =
+          stage === 'permohonan'
+            ? !hasRealPermohonan
+            : stage === 'pengantar'
+              ? !hasRealPengantar
+              : !hasRealPermohonan && !hasRealPengantar;
+        if (isDraft) {
+          draftSuratIds.add(s.id);
+        }
+      });
+
+      const nextLampiranRaw = prev.lampiran.filter((l) => {
+        if (!matchesStudentIdentity(targetSiswa, l)) return true;
+        const isDraftOrUnlinked =
+          !l.surat_id ||
+          draftSuratIds.has(l.surat_id) ||
+          !existingSuratIds.has(l.surat_id);
+        if (isDraftOrUnlinked) {
+          removedDraftLampiranCount += 1;
+          return false;
+        }
+        return true;
+      });
+      const nextLampiran = renumberSequential(nextLampiranRaw);
+
+      const nextSurat = prev.surat.map((s) => {
+        if (!draftSuratIds.has(s.id)) return s;
+        const stage = inferSuratStage(s);
+        const stageArg = stage === 'keduanya' ? undefined : stage;
+        const nextCount = countMatchingLampiran(s, nextLampiran, stageArg);
+        if (nextCount === s.jumlah_siswa_perkelompok) return s;
+        return {
+          ...s,
+          jumlah_siswa_perkelompok: nextCount,
+          updatedBy: editor,
+          updatedAt: nowTs,
+        };
+      });
+
+      const entry = createChangeLogEntry({
+        entity: 'ploting',
+        action: 'DELETE',
+        source: 'Ploting & Timetable PKL',
+        updatedBy: editor,
+        summary: `Menghapus permanen siswa "${targetSiswa.nama_siswa}" (${targetSiswa.rombel || '-'}) dari Master Siswa & ${removedPlotingCount} jadwal Ploting PKL`,
+        detail: `NIPD: ${targetSiswa.nipd || '-'} · Master Siswa terhapus: ${removedMasterCount} · Jadwal ploting terhapus: ${removedPlotingCount} · Draf lampiran dilepas: ${removedDraftLampiranCount}`,
+      });
+
+      return {
+        ...prev,
+        siswa: nextSiswa,
+        ploting: nextPloting,
+        lampiran: nextLampiran,
+        surat: nextSurat,
+        changeLogs: prependChangeLog(prev.changeLogs, entry),
+      };
+    });
+
+    setPlotingPrefill((prev) =>
+      prev
+        ? {
+            ...prev,
+            siswaIds: prev.siswaIds.filter((id) => id !== targetSiswa.id),
+          }
+        : null
+    );
+
+    notify(
+      `Siswa "${targetSiswa.nama_siswa}" beserta ${removedPlotingCount} jadwal ploting berhasil dihapus permanen dari Ploting & Master Database.`,
+      'success'
+    );
+  };
+
   const handleCreateLetterFromPloting = (prefill: Omit<PlotingDraftPrefill, 'nonce'>) => {
     setEditingSurat(null);
     setPlotingPrefill({ ...prefill, nonce: Date.now() });
@@ -2351,6 +2476,7 @@ export default function App() {
               onSavePlotingList={handleSavePlotingList}
               onAddMasterDudiFromPloting={handleAddMasterDudiFromPloting}
               onRemapPlotingDudiToMaster={handleRemapPlotingDudiToMaster}
+              onDeleteStudentCascade={handleDeleteStudentCascade}
               onCreateLetterFromPloting={handleCreateLetterFromPloting}
               onNotify={notify}
             />

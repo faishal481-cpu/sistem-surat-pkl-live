@@ -115,6 +115,7 @@ interface PlotingTimetableTabProps {
     cq_jabatan: string;
   }) => void;
   onRemapPlotingDudiToMaster: (rawDudiName: string, targetMasterDudi: Dudi) => void;
+  onDeleteStudentCascade: (siswa: Siswa) => void;
   onCreateLetterFromPloting: (prefill: Omit<PlotingDraftPrefill, 'nonce'>) => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -188,6 +189,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   onSavePlotingList,
   onAddMasterDudiFromPloting,
   onRemapPlotingDudiToMaster,
+  onDeleteStudentCascade,
   onCreateLetterFromPloting,
   onNotify,
 }) => {
@@ -243,6 +245,12 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
   // Delete Confirmation State
   const [deleteTarget, setDeleteTarget] = useState<PlotingRecord | null>(null);
+  const [deleteStudentTarget, setDeleteStudentTarget] = useState<{
+    rowKey: string;
+    siswa: Siswa;
+    totalPlacements: number;
+    activePlacements: number;
+  } | null>(null);
 
   // Import Excel Preview Modal State
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -1606,6 +1614,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     bulkPasteModalOpen,
     remapTarget,
     deleteTarget,
+    deleteStudentTarget,
     blockContextMenu,
     plotingList,
     unifiedStudentRows,
@@ -1626,6 +1635,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     bulkPasteModalOpen,
     remapTarget,
     deleteTarget,
+    deleteStudentTarget,
     blockContextMenu,
     plotingList,
     unifiedStudentRows,
@@ -1652,6 +1662,11 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           setBlockContextMenu(null);
           return;
         }
+        if (state.deleteStudentTarget) {
+          e.preventDefault();
+          setDeleteStudentTarget(null);
+          return;
+        }
         if (state.bulkPasteModalOpen) {
           e.preventDefault();
           setBulkPasteModalOpen(false);
@@ -1672,7 +1687,13 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       }
 
       if (isTextField) return;
-      if (state.importModalOpen || state.remapTarget || state.deleteTarget || state.bulkPasteModalOpen) {
+      if (
+        state.importModalOpen ||
+        state.remapTarget ||
+        state.deleteTarget ||
+        state.deleteStudentTarget ||
+        state.bulkPasteModalOpen
+      ) {
         return;
       }
 
@@ -2518,13 +2539,33 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => openAddModal(row.siswa.id)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openAddModal(row.siswa.id);
+                                }}
                                 title={`Tambah ploting untuk ${row.siswa.nama_siswa}`}
-                                className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 text-blue-700 hover:bg-blue-50 rounded transition-opacity cursor-pointer shrink-0"
+                                className="opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 p-1 text-blue-700 hover:bg-blue-50 rounded transition-opacity cursor-pointer shrink-0"
                               >
                                 <Plus className="w-3.5 h-3.5" />
                               </button>
                             )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDeleteStudentTarget({
+                                  rowKey: row.rowKey,
+                                  siswa: row.siswa,
+                                  totalPlacements: row.allPlacements.length,
+                                  activePlacements: row.activePlacements.length,
+                                });
+                              }}
+                              title="Hapus Siswa Permanen dari Ploting & Master Database"
+                              aria-label={`Hapus siswa ${row.siswa.nama_siswa}`}
+                              className="opacity-75 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 p-1 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded transition-opacity cursor-pointer shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </div>
                       </td>
@@ -3831,6 +3872,94 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {/* DELETE STUDENT PERMANENT (CASCADE DELETE TO MASTER SISWA & PLOTING) MODAL */}
+      {deleteStudentTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-student-modal-title"
+            className="bg-white border border-slate-200 rounded-lg shadow-xl max-w-md w-full overflow-hidden"
+          >
+            <div className="px-5 py-3.5 border-b border-red-100 bg-red-50 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full bg-red-100 text-red-700 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-4 h-4" />
+                </div>
+                <h3 id="delete-student-modal-title" className="text-sm font-bold text-red-950">
+                  Hapus Siswa Permanen
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteStudentTarget(null)}
+                className="p-1 text-red-700 hover:text-red-950 rounded cursor-pointer"
+                aria-label="Tutup konfirmasi hapus siswa"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3.5 text-xs">
+              <div className="bg-slate-50 border border-slate-200 rounded-md p-3 space-y-1">
+                <div className="font-bold text-slate-900 text-sm">
+                  {deleteStudentTarget.siswa.nama_siswa}
+                </div>
+                <div className="text-slate-600 font-mono-tabular">
+                  NIPD: <strong>{deleteStudentTarget.siswa.nipd || '-'}</strong> · Kelas:{' '}
+                  <strong>{deleteStudentTarget.siswa.rombel || '-'}</strong>
+                </div>
+                {deleteStudentTarget.siswa.jurusan && (
+                  <div className="text-[11px] text-slate-500">
+                    Jurusan: {deleteStudentTarget.siswa.jurusan}
+                  </div>
+                )}
+                <div className="pt-1 text-[11px] font-semibold text-amber-800">
+                  Jadwal Ploting PKL terdaftar: {deleteStudentTarget.totalPlacements} jadwal (
+                  {deleteStudentTarget.activePlacements} aktif)
+                </div>
+              </div>
+
+              <p className="text-slate-700 leading-relaxed">
+                Apakah Anda yakin ingin menghapus siswa{' '}
+                <strong>
+                  {deleteStudentTarget.siswa.nama_siswa} ({deleteStudentTarget.siswa.rombel || '-'})
+                </strong>
+                ? Tindakan ini akan menghapus data siswa dari{' '}
+                <strong>Ploting &amp; Timetable PKL</strong>, seluruh{' '}
+                <strong>jadwal penempatan DUDI</strong> siswa tersebut, serta menghapusnya secara
+                permanen dari <strong>Master Database Siswa</strong>.
+              </p>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteStudentTarget(null)}
+                className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = deleteStudentTarget;
+                  setSelectedPasteRowKeys((prev) =>
+                    prev.filter((key) => key !== target.rowKey)
+                  );
+                  setDeleteStudentTarget(null);
+                  onDeleteStudentCascade(target.siswa);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Hapus Siswa Permanen
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

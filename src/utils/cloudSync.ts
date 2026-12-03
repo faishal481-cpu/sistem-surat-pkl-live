@@ -14,6 +14,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   auth,
@@ -423,6 +424,147 @@ export function pushSliceToCloud(params: {
 
   slicePushQueues.set(key, nextPromise);
   return nextPromise;
+}
+
+async function executePushDatasetsBatch(params: {
+  user: User;
+  datasetSlices: DatasetKey[];
+  dbState: AppDatabase;
+  timestamp: number;
+}): Promise<void> {
+  const { user, datasetSlices, dbState, timestamp } = params;
+  if (datasetSlices.length === 0) return;
+
+  const uid = user.uid;
+  const email = clampString(user.email || '', 254);
+
+  const commitBatchForSlices = async (targetSlices: DatasetKey[]) => {
+    if (targetSlices.length === 0) return;
+    const refs = targetSlices.map((datasetKey) => ({
+      datasetKey,
+      ref: doc(db, 'users', uid, 'datasets', datasetKey),
+    }));
+    const snaps = await Promise.all(refs.map(({ ref }) => getDoc(ref)));
+
+    const batch = writeBatch(db);
+    refs.forEach(({ datasetKey, ref }, idx) => {
+      const rawItems = dbState[datasetKey] || [];
+      const boundedItems = stripUndefinedDeep(rawItems.slice(0, 5000));
+      if (!snaps[idx].exists()) {
+        batch.set(ref, {
+          ownerId: uid,
+          datasetKey,
+          items: boundedItems,
+          last_updated: timestamp,
+          updatedByEmail: email,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.update(ref, {
+          items: boundedItems,
+          last_updated: timestamp,
+          updatedByEmail: email,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+
+    await batch.commit();
+  };
+
+  try {
+    await commitBatchForSlices(datasetSlices);
+  } catch (error) {
+    if (datasetSlices.includes('ploting') && isPermissionDeniedError(error)) {
+      console.warn(
+        'Dataset "ploting" belum diizinkan oleh firestore.rules live project. Melanjutkan batch untuk dataset lainnya.'
+      );
+      const fallbackSlices = datasetSlices.filter((s) => s !== 'ploting');
+      try {
+        await commitBatchForSlices(fallbackSlices);
+        return;
+      } catch (fallbackErr) {
+        handleFirestoreError(fallbackErr, OperationType.WRITE, `users/${uid}/datasets`);
+      }
+    }
+    handleFirestoreError(error, OperationType.WRITE, `users/${uid}/datasets`);
+  }
+}
+
+export function pushSlicesBatchToCloud(params: {
+  user: User;
+  slices: SyncSliceKey[];
+  dbState: AppDatabase;
+  timestamp: number;
+}): Promise<void> {
+  const { user, slices, dbState, timestamp } = params;
+  const uniqueSlices = Array.from(new Set(slices));
+  const datasetSlices = uniqueSlices.filter((s): s is DatasetKey =>
+    DATASET_KEYS.includes(s as DatasetKey)
+  );
+  const nonDatasetSlices = uniqueSlices.filter(
+    (s) => !DATASET_KEYS.includes(s as DatasetKey)
+  );
+
+  const tasks: Promise<void>[] = [];
+
+  if (datasetSlices.length === 1) {
+    tasks.push(
+      pushSliceToCloud({
+        user,
+        slice: datasetSlices[0],
+        dbState,
+        timestamp,
+      })
+    );
+  } else if (datasetSlices.length > 1) {
+    const keys = datasetSlices.map((s) => sliceKey(user.uid, s));
+    keys.forEach((k) => {
+      lastPushedClientTsMap.set(k, timestamp);
+      inFlightPushCountMap.set(k, (inFlightPushCountMap.get(k) || 0) + 1);
+    });
+
+    const prevChain = Promise.all(
+      keys.map((k) => slicePushQueues.get(k) || Promise.resolve())
+    ).catch(() => {
+      // Continue queue even if an earlier write failed
+    });
+
+    const batchPromise = prevChain
+      .then(() =>
+        executePushDatasetsBatch({
+          user,
+          datasetSlices,
+          dbState,
+          timestamp,
+        })
+      )
+      .finally(() => {
+        keys.forEach((k) => {
+          const remaining = Math.max(0, (inFlightPushCountMap.get(k) || 1) - 1);
+          inFlightPushCountMap.set(k, remaining);
+        });
+      });
+
+    keys.forEach((k) => {
+      slicePushQueues.set(k, batchPromise);
+    });
+    tasks.push(batchPromise);
+  }
+
+  nonDatasetSlices.forEach((slice) => {
+    tasks.push(
+      pushSliceToCloud({
+        user,
+        slice,
+        dbState,
+        timestamp,
+      })
+    );
+  });
+
+  return Promise.all(tasks).then(() => undefined);
 }
 
 export async function pushAllLocalToCloud(params: {
