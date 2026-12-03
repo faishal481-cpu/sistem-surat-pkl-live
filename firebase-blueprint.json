@@ -271,6 +271,31 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AppVersionMetadata": {
+      "title": "AppVersionMetadata",
+      "description": "Global application version/force-reload metadata document (system_metadata/app_version) used to lock stale clients.",
+      "type": "object",
+      "properties": {
+        "minVersion": {
+          "type": "number",
+          "description": "Minimum allowed client session timestamp (epoch ms)."
+        },
+        "forceReloadTimestamp": {
+          "type": "number",
+          "description": "Epoch timestamp triggering mandatory reload for older open tabs."
+        },
+        "requiredBuildId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional required frontend __APP_BUILD_ID__ string."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest version metadata update."
+        }
+      }
     }
   },
   "firestore": {
@@ -303,6 +328,12 @@
         "$ref": "#/entities/AssetsDoc"
       },
       "description": "Synchronized school logo, TTD, and stempel image assets (docId = 'media')."
+    },
+    "/system_metadata/{docId}": {
+      "schema": {
+        "$ref": "#/entities/AppVersionMetadata"
+      },
+      "description": "Read-only client version metadata document (docId = 'app_version') for mandatory refresh alerts."
     }
   }
 }

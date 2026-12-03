@@ -23,6 +23,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { BlockingUpdateModal } from './components/BlockingUpdateModal';
 import { ChangeLogTab } from './components/ChangeLogTab';
 import { DatabaseLampiranTab } from './components/DatabaseLampiranTab';
 import { DatabaseSuratTab } from './components/DatabaseSuratTab';
@@ -55,6 +56,11 @@ import {
   describeSuratDiff,
   prependChangeLog,
 } from './utils/changeLog';
+import {
+  AppUpdateInfo,
+  startBuildVersionPoller,
+  subscribeFirebaseAppVersion,
+} from './utils/appVersionMonitor';
 import {
   CloudSyncPatch,
   CloudSyncState,
@@ -201,6 +207,19 @@ export default function App() {
   const [cloudSyncState, setCloudSyncState] = useState<CloudSyncState>('offline');
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [googleMenuOpen, setGoogleMenuOpen] = useState(false);
+  const [appUpdateInfo, setAppUpdateInfo] = useState<AppUpdateInfo | null>(null);
+
+  useEffect(() => {
+    return startBuildVersionPoller((info) => {
+      setAppUpdateInfo((prev) => prev ?? info);
+    });
+  }, []);
+
+  useEffect(() => {
+    return subscribeFirebaseAppVersion((info) => {
+      setAppUpdateInfo((prev) => prev ?? info);
+    });
+  }, [cloudUser?.uid]);
 
   const dbRef = useRef<AppDatabase>(db);
   dbRef.current = db;
@@ -2401,6 +2420,8 @@ export default function App() {
           </button>
         </div>
       )}
+      {/* Blocking App Update Modal (GitHub / Netlify / Firebase) */}
+      <BlockingUpdateModal updateInfo={appUpdateInfo} />
     </div>
   );
 }

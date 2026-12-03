@@ -4,11 +4,60 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({command}) => {
+  const buildTime = Date.now();
+  const buildId = `${buildTime}-${Math.random().toString(36).slice(2, 8)}`;
+  const versionPayload = JSON.stringify(
+    {
+      buildId,
+      builtAt: buildTime,
+      iso: new Date(buildTime).toISOString(),
+    },
+    null,
+    2
+  );
+
+  const writePublicVersionFile = () => {
+    const publicDir = path.resolve(__dirname, 'public');
+    if (!fs.existsSync(publicDir)) {
+      fs.mkdirSync(publicDir, {recursive: true});
+    }
+    fs.writeFileSync(path.join(publicDir, 'version.json'), `${versionPayload}\n`, 'utf8');
+  };
+
+  if (command === 'build') {
+    writePublicVersionFile();
+  }
+
   return {
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(buildId),
+      __APP_BUILD_TIME__: JSON.stringify(buildTime),
+    },
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'app-version-manifest',
+        configureServer(server) {
+          writePublicVersionFile();
+          server.middlewares.use('/version.json', (_req, res, next) => {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
+            next();
+          });
+        },
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const distDir = path.resolve(__dirname, 'dist');
+          if (fs.existsSync(distDir)) {
+            fs.writeFileSync(path.join(distDir, 'version.json'), `${versionPayload}\n`, 'utf8');
+          }
+        },
+      },
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
