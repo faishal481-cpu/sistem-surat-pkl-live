@@ -1,5 +1,11 @@
 import { JenisSurat, LampiranRecord, PlotingRecord, PlotingStatus, SuratRecord } from '../types';
 import { getWaveKey, inferSuratStage, normalizeText, parseIndoDate } from './formatters';
+import {
+  matchesCanonicalStudentIdentity,
+  normalizeStudentClass,
+  normalizeStudentName,
+  normalizeStudentNipd,
+} from './studentDeduplication';
 
 export interface ScheduleConflictItem {
   siswaName: string;
@@ -107,17 +113,10 @@ export function getOverlapRangeIndo(
 }
 
 export function matchesStudentIdentity(
-  student: { nama_siswa: string; nipd?: string },
-  record: { nama_siswa: string; nipd?: string }
+  student: { nama_siswa: string; nipd?: string; rombel?: string },
+  record: { nama_siswa: string; nipd?: string; rombel?: string }
 ): boolean {
-  const sNipd = normalizeText(student.nipd);
-  const rNipd = normalizeText(record.nipd);
-  if (sNipd && rNipd) {
-    return sNipd === rNipd;
-  }
-  const sName = normalizeText(student.nama_siswa);
-  const rName = normalizeText(record.nama_siswa);
-  return Boolean(sName) && sName === rName;
+  return matchesCanonicalStudentIdentity(student, record);
 }
 
 /**
@@ -380,19 +379,35 @@ export function findPlotingConflicts(params: {
  */
 export function auditAllPlotingConflicts(plotingList: PlotingRecord[]): PlotingAuditIssue[] {
   const active = plotingList.filter((p) => isPlotingActiveStatus(p.status));
-  const groups = new Map<string, PlotingRecord[]>();
+  const studentGroups: Array<{ records: PlotingRecord[]; rep: PlotingRecord }> = [];
 
   active.forEach((p) => {
-    const key = normalizeText(p.nipd) || normalizeText(p.nama_siswa) || p.id;
-    const list = groups.get(key) || [];
-    list.push(p);
-    groups.set(key, list);
+    const hit = studentGroups.find(
+      (g) =>
+        g.records.some(
+          (r) =>
+            (p.siswa_id && r.siswa_id && p.siswa_id === r.siswa_id) ||
+            matchesCanonicalStudentIdentity(r, p)
+        ) || matchesCanonicalStudentIdentity(g.rep, p)
+    );
+    if (hit) {
+      hit.records.push(p);
+      if (!normalizeStudentNipd(hit.rep.nipd) && normalizeStudentNipd(p.nipd)) {
+        hit.rep = { ...hit.rep, nipd: p.nipd };
+      }
+    } else {
+      studentGroups.push({ records: [p], rep: p });
+    }
   });
 
   const issues: PlotingAuditIssue[] = [];
 
-  groups.forEach((records, studentKey) => {
+  studentGroups.forEach(({ records, rep }) => {
     if (records.length < 2) return;
+    const studentKey =
+      normalizeStudentNipd(rep.nipd) ||
+      `${normalizeStudentName(rep.nama_siswa)}_${normalizeStudentClass(rep.rombel)}` ||
+      rep.id;
     for (let i = 0; i < records.length; i++) {
       for (let j = i + 1; j < records.length; j++) {
         const a = records[i];

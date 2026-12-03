@@ -13,25 +13,17 @@ import {
   renumberSequential,
   sortDudiAlphabetical,
 } from './formatters';
+import {
+  matchesCanonicalStudentIdentity,
+  normalizeStudentNipd,
+  pickAndEnrichPrimarySiswa,
+} from './studentDeduplication';
 
-function matchesSameSiswa(a: Pick<Siswa, 'nama_siswa' | 'nipd' | 'rombel'>, b: Pick<Siswa, 'nama_siswa' | 'nipd' | 'rombel'>): boolean {
-  const nipdA = normalizeText(a.nipd);
-  const nipdB = normalizeText(b.nipd);
-  if (nipdA && nipdB) {
-    return nipdA === nipdB;
-  }
-
-  const nameA = normalizeText(a.nama_siswa);
-  const nameB = normalizeText(b.nama_siswa);
-  if (!nameA || !nameB || nameA !== nameB) return false;
-
-  const rombelA = normalizeText(a.rombel);
-  const rombelB = normalizeText(b.rombel);
-  if (rombelA && rombelB) {
-    return rombelA === rombelB;
-  }
-
-  return true;
+function matchesSameSiswa(
+  a: Pick<Siswa, 'nama_siswa' | 'nipd' | 'rombel'>,
+  b: Pick<Siswa, 'nama_siswa' | 'nipd' | 'rombel'>
+): boolean {
+  return matchesCanonicalStudentIdentity(a, b);
 }
 
 /**
@@ -46,26 +38,20 @@ export function mergeSiswaLists(
   timestamp?: number
 ): Siswa[] {
   const nowTs = timestamp || Date.now();
-  const base: Siswa[] = mode === 'replace' ? [] : existing.map((s) => ({ ...s }));
+  const base: Siswa[] = [];
 
-  incoming.forEach((inc) => {
+  const upsertIntoBase = (inc: Siswa, markUpdated: boolean) => {
     if (!inc.nama_siswa?.trim()) return;
     const hitIdx = base.findIndex((curr) => matchesSameSiswa(curr, inc));
     if (hitIdx >= 0) {
       const curr = base[hitIdx];
-      const enriched: Siswa = {
-        ...curr,
-        nama_siswa: curr.nama_siswa?.trim() || inc.nama_siswa.trim(),
-        nipd: curr.nipd?.trim() || inc.nipd?.trim() || '',
-        ttl: curr.ttl?.trim() || inc.ttl?.trim() || '',
-        alamat: curr.alamat?.trim() || inc.alamat?.trim() || '',
-        jk: curr.jk || inc.jk || 'L',
-        jurusan: curr.jurusan?.trim() || inc.jurusan?.trim() || '',
-        rombel: curr.rombel?.trim() || inc.rombel?.trim() || '',
-        updatedBy: editor || curr.updatedBy || inc.updatedBy,
-        updatedAt: nowTs,
+      const merged = pickAndEnrichPrimarySiswa([curr, inc]);
+      base[hitIdx] = {
+        ...merged,
+        id: curr.id,
+        updatedBy: markUpdated ? editor || curr.updatedBy || inc.updatedBy : curr.updatedBy,
+        updatedAt: markUpdated ? nowTs : curr.updatedAt || nowTs,
       };
-      base[hitIdx] = enriched;
     } else {
       base.push({
         ...inc,
@@ -74,7 +60,12 @@ export function mergeSiswaLists(
         updatedAt: inc.updatedAt || nowTs,
       });
     }
-  });
+  };
+
+  if (mode === 'merge') {
+    existing.forEach((s) => upsertIntoBase({ ...s }, false));
+  }
+  incoming.forEach((inc) => upsertIntoBase(inc, true));
 
   return renumberSequential(base);
 }
@@ -248,12 +239,22 @@ const STATUS_RANK: Record<PlotingStatus, number> = {
   pengantar: 4,
 };
 
-function getPlotingIdentityKey(p: Pick<PlotingRecord, 'nama_siswa' | 'nipd' | 'dudi' | 'tanggal_awal_pkl' | 'tanggal_akhir_pkl'>): string {
-  const studentKey = normalizeText(p.nipd) || normalizeText(p.nama_siswa);
-  const dudiKey = canonicalizeDudiName(p.dudi) || normalizeText(p.dudi);
-  return `${studentKey}|${dudiKey}|${normalizeIndoDateKey(p.tanggal_awal_pkl)}|${normalizeIndoDateKey(
-    p.tanggal_akhir_pkl
-  )}`;
+function matchesSamePlotingPlacement(
+  a: Pick<PlotingRecord, 'siswa_id' | 'nama_siswa' | 'nipd' | 'rombel' | 'dudi' | 'tanggal_awal_pkl' | 'tanggal_akhir_pkl'>,
+  b: Pick<PlotingRecord, 'siswa_id' | 'nama_siswa' | 'nipd' | 'rombel' | 'dudi' | 'tanggal_awal_pkl' | 'tanggal_akhir_pkl'>
+): boolean {
+  const sameDudi =
+    (canonicalizeDudiName(a.dudi) || normalizeText(a.dudi)) ===
+    (canonicalizeDudiName(b.dudi) || normalizeText(b.dudi));
+  if (!sameDudi) return false;
+  if (
+    normalizeIndoDateKey(a.tanggal_awal_pkl) !== normalizeIndoDateKey(b.tanggal_awal_pkl) ||
+    normalizeIndoDateKey(a.tanggal_akhir_pkl) !== normalizeIndoDateKey(b.tanggal_akhir_pkl)
+  ) {
+    return false;
+  }
+  if (a.siswa_id && b.siswa_id && a.siswa_id === b.siswa_id) return true;
+  return matchesCanonicalStudentIdentity(a, b);
 }
 
 /**
@@ -289,13 +290,17 @@ export function mergePlotingLists(params: {
         ? dudiMatch.dudi.nama_dudi
         : (inc.dudi || '').trim();
 
+    const resolvedNipd = normalizeStudentNipd(matchedSiswa?.nipd)
+      ? matchedSiswa!.nipd
+      : inc.nipd || matchedSiswa?.nipd || '';
+
     const normalizedIncoming: PlotingRecord = {
       ...inc,
-      siswa_id: inc.siswa_id || matchedSiswa?.id,
-      nama_siswa: matchedSiswa?.nama_siswa || inc.nama_siswa,
-      nipd: inc.nipd || matchedSiswa?.nipd || '',
-      rombel: inc.rombel || matchedSiswa?.rombel || '',
-      jurusan: inc.jurusan || matchedSiswa?.jurusan || '',
+      siswa_id: matchedSiswa?.id || inc.siswa_id,
+      nama_siswa: matchedSiswa?.nama_siswa || inc.nama_siswa.trim(),
+      nipd: resolvedNipd,
+      rombel: matchedSiswa?.rombel || inc.rombel || '',
+      jurusan: matchedSiswa?.jurusan || inc.jurusan || '',
       dudi: canonicalDudi,
       kota_dudi: inc.kota_dudi || dudiMatch.dudi?.kota_dudi || '',
       cq_jabatan: inc.cq_jabatan || dudiMatch.dudi?.cq_jabatan || 'HRD Manager',
@@ -304,8 +309,7 @@ export function mergePlotingLists(params: {
       updatedAt: inc.updatedAt || nowTs,
     };
 
-    const incKey = getPlotingIdentityKey(normalizedIncoming);
-    const hitIdx = base.findIndex((curr) => getPlotingIdentityKey(curr) === incKey);
+    const hitIdx = base.findIndex((curr) => matchesSamePlotingPlacement(curr, normalizedIncoming));
 
     if (hitIdx >= 0) {
       const curr = base[hitIdx];
@@ -315,7 +319,8 @@ export function mergePlotingLists(params: {
           : curr.status;
       base[hitIdx] = {
         ...curr,
-        siswa_id: curr.siswa_id || normalizedIncoming.siswa_id,
+        siswa_id: normalizedIncoming.siswa_id || curr.siswa_id,
+        nama_siswa: matchedSiswa?.nama_siswa || curr.nama_siswa || normalizedIncoming.nama_siswa,
         nipd: curr.nipd || normalizedIncoming.nipd,
         rombel: curr.rombel || normalizedIncoming.rombel,
         jurusan: curr.jurusan || normalizedIncoming.jurusan,

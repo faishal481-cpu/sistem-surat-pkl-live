@@ -89,6 +89,11 @@ import {
   recalculateChronologicalGelombangForDudi,
   shiftPlotingDatesToMonth,
 } from '../utils/plotingSync';
+import {
+  analyzeDuplicateStudents,
+  consolidateStudentMatrixGroups,
+  matchesCanonicalStudentIdentity,
+} from '../utils/studentDeduplication';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CqCombobox } from './CqCombobox';
 import { GelombangInput } from './GelombangInput';
@@ -116,6 +121,7 @@ interface PlotingTimetableTabProps {
   }) => void;
   onRemapPlotingDudiToMaster: (rawDudiName: string, targetMasterDudi: Dudi) => void;
   onDeleteStudentCascade: (siswa: Siswa) => void;
+  onDeduplicateStudents: () => void;
   onCreateLetterFromPloting: (prefill: Omit<PlotingDraftPrefill, 'nonce'>) => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -190,6 +196,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   onAddMasterDudiFromPloting,
   onRemapPlotingDudiToMaster,
   onDeleteStudentCascade,
+  onDeduplicateStudents,
   onCreateLetterFromPloting,
   onNotify,
 }) => {
@@ -370,77 +377,45 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     [plotingList]
   );
 
-  const collidingStudentKeys = useMemo(() => {
+  const conflictingPlotingIds = useMemo(() => {
     const set = new Set<string>();
-    allActiveAuditIssues.forEach((issue) => set.add(issue.studentKey));
+    allActiveAuditIssues.forEach((issue) => {
+      set.add(issue.recordA.id);
+      set.add(issue.recordB.id);
+    });
     return set;
   }, [allActiveAuditIssues]);
 
-  // Build unified student roster rows (all Master Siswa + any extra student present only in plotingList)
+  // Detect duplicate student entries across Master Siswa & Ploting PKL
+  const duplicateStudentAnalysis = useMemo(
+    () => analyzeDuplicateStudents(siswaList, plotingList),
+    [siswaList, plotingList]
+  );
+
+  // Build unified student roster rows (automatically consolidates duplicate students into 1 row without losing schedules)
   const unifiedStudentRows = useMemo(() => {
-    const rows: Array<{
-      rowKey: string;
-      siswa: Siswa;
-      allPlacements: PlotingRecord[];
-      activePlacements: PlotingRecord[];
-      hasConflict: boolean;
-    }> = [];
-
-    const matchedPlotingIds = new Set<string>();
-
-    siswaList.forEach((s) => {
-      const studentPlacements = plotingList.filter((p) => {
-        const hit =
-          (p.siswa_id && p.siswa_id === s.id) || matchesStudentIdentity(s, p);
-        if (hit) matchedPlotingIds.add(p.id);
-        return hit;
-      });
-      const activePlacements = studentPlacements.filter((p) =>
+    const groups = consolidateStudentMatrixGroups(siswaList, plotingList);
+    return groups.map((group) => {
+      const activePlacements = group.allPlacements.filter((p) =>
         isPlotingActiveStatus(p.status)
       );
-      const key = normalizeText(s.nipd) || normalizeText(s.nama_siswa);
-      rows.push({
-        rowKey: s.id,
-        siswa: s,
-        allPlacements: studentPlacements,
+      const hasConflict = group.allPlacements.some((p) =>
+        conflictingPlotingIds.has(p.id)
+      );
+      return {
+        rowKey: group.rowKey,
+        siswa: group.primarySiswa,
+        allPlacements: group.allPlacements,
         activePlacements,
-        hasConflict: collidingStudentKeys.has(key),
-      });
+        hasConflict,
+      };
     });
+  }, [siswaList, plotingList, conflictingPlotingIds]);
 
-    // Include orphaned ploting rows whose student is not in Master Siswa
-    const extraGroups = new Map<string, PlotingRecord[]>();
-    plotingList.forEach((p) => {
-      if (matchedPlotingIds.has(p.id)) return;
-      const key = normalizeText(p.nipd) || normalizeText(p.nama_siswa) || p.id;
-      const list = extraGroups.get(key) || [];
-      list.push(p);
-      extraGroups.set(key, list);
-    });
-
-    extraGroups.forEach((group, key) => {
-      const sample = group[0];
-      rows.push({
-        rowKey: `extra_${key}`,
-        siswa: {
-          id: sample.siswa_id || `extra_${key}`,
-          no: sample.no,
-          nama_siswa: sample.nama_siswa,
-          nipd: sample.nipd,
-          ttl: '',
-          alamat: '',
-          jk: 'L',
-          jurusan: sample.jurusan,
-          rombel: sample.rombel,
-        },
-        allPlacements: group,
-        activePlacements: group.filter((p) => isPlotingActiveStatus(p.status)),
-        hasConflict: collidingStudentKeys.has(key),
-      });
-    });
-
-    return rows;
-  }, [siswaList, plotingList, collidingStudentKeys]);
+  const dedupedMasterSiswaList = useMemo(
+    () => unifiedStudentRows.filter((r) => !r.rowKey.startsWith('extra_')).map((r) => r.siswa),
+    [unifiedStudentRows]
+  );
 
   // Apply Multi-Criteria Filters
   const filteredStudentRows = useMemo(() => {
@@ -634,7 +609,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   // Modal Student Selector Filter (when creating new ploting)
   const filteredModalSiswa = useMemo(() => {
     const q = normalizeText(modalSiswaSearch);
-    return siswaList.filter((s) => {
+    return dedupedMasterSiswaList.filter((s) => {
       const matchKelas =
         modalSiswaKelas === 'SEMUA' || normalizeText(s.rombel) === normalizeText(modalSiswaKelas);
       const matchQ =
@@ -644,7 +619,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         normalizeText(s.jurusan).includes(q);
       return matchKelas && matchQ;
     });
-  }, [siswaList, modalSiswaSearch, modalSiswaKelas]);
+  }, [dedupedMasterSiswaList, modalSiswaSearch, modalSiswaKelas]);
 
   // Real-time Anti-Overlap Check inside Add/Edit Modal
   const modalCandidates = useMemo(() => {
@@ -686,7 +661,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       return new Map<string, PlotingConflictDetail[]>();
     }
     const all = findPlotingConflicts({
-      candidates: siswaList,
+      candidates: dedupedMasterSiswaList,
       startDate: modalTanggalAwal,
       endDate: modalTanggalAkhir,
       plotingList,
@@ -699,7 +674,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       map.set(c.siswaId, arr);
     });
     return map;
-  }, [modalOpen, editingRecord, modalStatus, siswaList, modalTanggalAwal, modalTanggalAkhir, plotingList]);
+  }, [modalOpen, editingRecord, modalStatus, dedupedMasterSiswaList, modalTanggalAwal, modalTanggalAkhir, plotingList]);
 
   const programKeahlianExtraOptions = useMemo(() => {
     const set = new Set<string>();
@@ -1288,13 +1263,25 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
   const importValidation = useMemo(() => {
     if (!importModalOpen || importRows.length === 0) {
-      return { validRows: [] as PlotingRecord[], rejected: [] as Array<{ row: PlotingRecord; reason: string }> };
+      return {
+        validRows: [] as PlotingRecord[],
+        rejected: [] as Array<{ row: PlotingRecord; reason: string }>,
+        matchedExistingSiswaCount: 0,
+      };
     }
     const baseList: PlotingRecord[] = importMode === 'replace' ? [] : [...plotingList];
     const validRows: PlotingRecord[] = [];
     const rejected: Array<{ row: PlotingRecord; reason: string }> = [];
+    let matchedExistingSiswaCount = 0;
 
     importRows.forEach((row) => {
+      const matchedMasterSiswa = siswaList.some(
+        (s) =>
+          (row.siswa_id && s.id === row.siswa_id) ||
+          matchesCanonicalStudentIdentity(s, row)
+      );
+      if (matchedMasterSiswa) matchedExistingSiswaCount += 1;
+
       if (!isPlotingActiveStatus(row.status)) {
         validRows.push(row);
         baseList.push(row);
@@ -1317,8 +1304,8 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       }
     });
 
-    return { validRows, rejected };
-  }, [importModalOpen, importRows, importMode, plotingList]);
+    return { validRows, rejected, matchedExistingSiswaCount };
+  }, [importModalOpen, importRows, importMode, plotingList, siswaList]);
 
   const handleConfirmImport = () => {
     const { validRows, rejected } = importValidation;
@@ -1878,6 +1865,65 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           </button>
         </div>
       </section>
+
+      {/* Warning Banner: Duplicate Student Records Detected in Master Siswa / Ploting */}
+      {duplicateStudentAnalysis.hasIssues && (
+        <section className="bg-amber-50 border border-amber-300 rounded-lg p-4 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <h3 className="text-xs font-bold text-amber-950">
+                  Peringatan: Terdeteksi Data Siswa Dobel / Jadwal Terpisah ({duplicateStudentAnalysis.groups.length} Siswa)
+                </h3>
+                <p className="text-[11px] text-amber-900 mt-0.5 leading-relaxed">
+                  Pada tabel di bawah, jadwal sudah otomatis digabung agar tampil dalam 1 baris tanpa menghilangkan gelombang PKL.
+                  {duplicateStudentAnalysis.extraMasterRowCount > 0 && (
+                    <> Ditemukan <strong>{duplicateStudentAnalysis.extraMasterRowCount}</strong> baris duplikat di Master Siswa.</>
+                  )}
+                  {duplicateStudentAnalysis.unlinkedPlotingCount > 0 && (
+                    <> Ditemukan <strong>{duplicateStudentAnalysis.unlinkedPlotingCount}</strong> jadwal ploting yang belum tertaut ke ID siswa utama.</>
+                  )}
+                  {duplicateStudentAnalysis.exactDuplicatePlotingCount > 0 && (
+                    <> Ditemukan <strong>{duplicateStudentAnalysis.exactDuplicatePlotingCount}</strong> jadwal identik ganda.</>
+                  )}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onDeduplicateStudents}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+            >
+              <GitMerge className="w-3.5 h-3.5" />
+              Gabungkan &amp; Rapikan Data Dobel Sekarang
+            </button>
+          </div>
+
+          {duplicateStudentAnalysis.groups.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {duplicateStudentAnalysis.groups.slice(0, 6).map((g, idx) => (
+                <span
+                  key={`${g.namaSiswa}_${idx}`}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white border border-amber-200 text-[11px] text-slate-800"
+                >
+                  <strong className="text-slate-900">{g.namaSiswa}</strong>
+                  <span className="text-slate-500 font-mono-tabular">
+                    ({g.rombel || '-'}
+                    {g.masterRowCount > 1 ? ` · ${g.masterRowCount} data siswa` : ''}
+                    {g.plotingCount > 0 ? ` · ${g.plotingCount} jadwal` : ''})
+                  </span>
+                </span>
+              ))}
+              {duplicateStudentAnalysis.groups.length > 6 && (
+                <span className="inline-flex items-center px-2.5 py-1 text-[11px] font-medium text-amber-900">
+                  +{duplicateStudentAnalysis.groups.length - 6} siswa lainnya
+                </span>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Audit Conflict Banner (Visible when user runs audit or active conflicts exist) */}
       {(auditIssues !== null || allActiveAuditIssues.length > 0) &&
@@ -3357,6 +3403,13 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   </div>
                 </div>
               </div>
+
+              {importValidation.matchedExistingSiswaCount > 0 && (
+                <div className="bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-[11px] text-slate-700">
+                  <strong>Anti-Duplikat Aktif:</strong>{' '}
+                  {importValidation.matchedExistingSiswaCount} dari {importRows.length} baris Excel otomatis dicocokkan ke baris siswa yang sudah ada di Master Siswa (tanpa membuat baris siswa dobel).
+                </div>
+              )}
 
               {importAutoCorrections.length > 0 && (
                 <div className="bg-blue-50 border border-blue-200 rounded-md p-3 space-y-1.5">

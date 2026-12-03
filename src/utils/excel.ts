@@ -17,6 +17,7 @@ import {
   isoDateToIndo,
   normalizeText,
   parseIndoDate,
+  renumberSequential,
 } from './formatters';
 import { matchDudiWithMaster } from './dudiMatching';
 import {
@@ -25,6 +26,12 @@ import {
   getPlotingStatusMeta,
   MONTH_SHORT_LABELS,
 } from './plotingSync';
+import {
+  consolidateStudentMatrixGroups,
+  matchesCanonicalStudentIdentity,
+  normalizeStudentNipd,
+  pickAndEnrichPrimarySiswa,
+} from './studentDeduplication';
 
 function pickField(row: Record<string, unknown>, candidates: string[]): string {
   const keys = Object.keys(row);
@@ -145,25 +152,32 @@ export function downloadProgramKeahlianTemplateExcel(): void {
 
 export async function parseSiswaExcelFile(file: File, startNo = 1): Promise<Siswa[]> {
   const rawRows = await readWorkbookRows(file, ['Data_Siswa', 'DataSiswa', 'Siswa', 'Master_Siswa']);
-  let seq = startNo;
-  return rawRows
-    .map((row): Siswa | null => {
-      const nama = pickField(row, ['nama_siswa', 'nama', 'Nama Siswa']);
-      if (!nama) return null;
-      const currentNo = seq++;
-      return {
-        id: generateUid('siswa'),
-        no: currentNo,
-        nama_siswa: nama,
-        nipd: pickField(row, ['nipd', 'nis', 'nisn']),
-        ttl: pickField(row, ['tempat lahir', 'tempat_lahir', 'ttl', 'tempat tanggal lahir']),
-        alamat: pickField(row, ['alamat', 'alamat_siswa']),
-        jk: parseGender(pickField(row, ['jk', 'lp', 'l/p', 'jenis_kelamin'])),
-        jurusan: pickField(row, ['jurusan', 'program_keahlian', 'kompetensi']),
-        rombel: pickField(row, ['rombel saat ini', 'rombel_saat_ini', 'rombel', 'kelas']),
-      };
-    })
-    .filter((x): x is Siswa => x !== null);
+  const uniqueRows: Siswa[] = [];
+  rawRows.forEach((row) => {
+    const nama = pickField(row, ['nama_siswa', 'nama', 'Nama Siswa']);
+    if (!nama) return;
+    const candidate: Siswa = {
+      id: generateUid('siswa'),
+      no: startNo + uniqueRows.length,
+      nama_siswa: nama,
+      nipd: pickField(row, ['nipd', 'nis', 'nisn']),
+      ttl: pickField(row, ['tempat lahir', 'tempat_lahir', 'ttl', 'tempat tanggal lahir']),
+      alamat: pickField(row, ['alamat', 'alamat_siswa']),
+      jk: parseGender(pickField(row, ['jk', 'lp', 'l/p', 'jenis_kelamin'])),
+      jurusan: pickField(row, ['jurusan', 'program_keahlian', 'kompetensi']),
+      rombel: pickField(row, ['rombel saat ini', 'rombel_saat_ini', 'rombel', 'kelas']),
+    };
+    const hitIdx = uniqueRows.findIndex((existing) =>
+      matchesCanonicalStudentIdentity(existing, candidate)
+    );
+    if (hitIdx >= 0) {
+      const merged = pickAndEnrichPrimarySiswa([uniqueRows[hitIdx], candidate]);
+      uniqueRows[hitIdx] = { ...merged, id: uniqueRows[hitIdx].id };
+    } else {
+      uniqueRows.push(candidate);
+    }
+  });
+  return renumberSequential(uniqueRows, startNo);
 }
 
 export async function parseDudiExcelFile(file: File, startNo = 1): Promise<Dudi[]> {
@@ -532,24 +546,32 @@ export async function parseMasterExcelFile(file: File): Promise<ImportedExcelRes
 
   if (wsSiswa) {
     const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wsSiswa, { defval: '' });
-    let seq = 1;
-    const parsedSiswa = rawRows
-      .map((row): Siswa | null => {
-        const nama = pickField(row, ['nama_siswa', 'nama', 'Nama Siswa']);
-        if (!nama) return null;
-        return {
-          id: generateUid('siswa'),
-          no: seq++,
-          nama_siswa: nama,
-          nipd: pickField(row, ['nipd', 'nis', 'nisn']),
-          ttl: pickField(row, ['tempat lahir', 'tempat_lahir', 'ttl', 'tempat tanggal lahir']),
-          alamat: pickField(row, ['alamat', 'alamat_siswa']),
-          jk: parseGender(pickField(row, ['jk', 'lp', 'l/p', 'jenis_kelamin'])),
-          jurusan: pickField(row, ['jurusan', 'program_keahlian', 'kompetensi']),
-          rombel: pickField(row, ['rombel saat ini', 'rombel_saat_ini', 'rombel', 'kelas']),
-        };
-      })
-      .filter((x): x is Siswa => x !== null);
+    const dedupedSiswa: Siswa[] = [];
+    rawRows.forEach((row) => {
+      const nama = pickField(row, ['nama_siswa', 'nama', 'Nama Siswa']);
+      if (!nama) return;
+      const candidate: Siswa = {
+        id: generateUid('siswa'),
+        no: dedupedSiswa.length + 1,
+        nama_siswa: nama,
+        nipd: pickField(row, ['nipd', 'nis', 'nisn']),
+        ttl: pickField(row, ['tempat lahir', 'tempat_lahir', 'ttl', 'tempat tanggal lahir']),
+        alamat: pickField(row, ['alamat', 'alamat_siswa']),
+        jk: parseGender(pickField(row, ['jk', 'lp', 'l/p', 'jenis_kelamin'])),
+        jurusan: pickField(row, ['jurusan', 'program_keahlian', 'kompetensi']),
+        rombel: pickField(row, ['rombel saat ini', 'rombel_saat_ini', 'rombel', 'kelas']),
+      };
+      const hitIdx = dedupedSiswa.findIndex((existing) =>
+        matchesCanonicalStudentIdentity(existing, candidate)
+      );
+      if (hitIdx >= 0) {
+        const merged = pickAndEnrichPrimarySiswa([dedupedSiswa[hitIdx], candidate]);
+        dedupedSiswa[hitIdx] = { ...merged, id: dedupedSiswa[hitIdx].id };
+      } else {
+        dedupedSiswa.push(candidate);
+      }
+    });
+    const parsedSiswa = renumberSequential(dedupedSiswa);
 
     if (
       parsedSiswa.length > 0 &&
@@ -745,17 +767,11 @@ export function exportPlotingMatrixToExcel(params: {
   const { siswaList, plotingList, year, filename } = params;
   const wb = XLSX.utils.book_new();
 
-  // Sheet 1: Matriks 12 Bulan (Jan - Des)
-  const matrixRows = siswaList.map((siswa, idx) => {
-    const studentPlots = plotingList.filter((p) => {
-      const idMatch = p.siswa_id && p.siswa_id === siswa.id;
-      const nipdMatch =
-        normalizeText(siswa.nipd) &&
-        normalizeText(p.nipd) &&
-        normalizeText(siswa.nipd) === normalizeText(p.nipd);
-      const nameMatch = normalizeText(p.nama_siswa) === normalizeText(siswa.nama_siswa);
-      return Boolean(idMatch || nipdMatch || nameMatch);
-    });
+  // Sheet 1: Matriks 12 Bulan (Jan - Des) - consolidated per unique student
+  const consolidatedGroups = consolidateStudentMatrixGroups(siswaList, plotingList);
+  const matrixRows = consolidatedGroups.map((group, idx) => {
+    const siswa = group.primarySiswa;
+    const studentPlots = group.allPlacements;
 
     const row: Record<string, string | number> = {
       NO: idx + 1,
@@ -940,6 +956,13 @@ export async function parsePlotingExcelFile(
   const records: PlotingRecord[] = [];
   const correctionMap = new Map<string, PlotingExcelAutoCorrection>();
   const unregisteredSet = new Map<string, string>();
+  const orphanStudentPool: Array<{
+    siswa_id: string;
+    nama_siswa: string;
+    nipd: string;
+    rombel: string;
+    jurusan: string;
+  }> = [];
 
   rows.forEach((row) => {
     const namaSiswa = pickField(row, ['nama_siswa', 'nama siswa', 'nama']);
@@ -964,11 +987,66 @@ export async function parsePlotingExcelFile(
     if (!tglAwal || !tglAkhir) return;
 
     const nipd = pickField(row, ['nipd', 'nis']);
-    const matchedSiswa = siswaList.find(
-      (s) =>
-        (nipd && normalizeText(s.nipd) === normalizeText(nipd)) ||
-        normalizeText(s.nama_siswa) === normalizeText(namaSiswa)
-    );
+    const excelRombel = pickField(row, ['kelas', 'rombel', 'rombel_saat_ini']);
+    const excelJurusan = pickField(row, ['jurusan']);
+
+    // Prefer exact NIPD match first, then canonical name + compatible class match against Master Siswa
+    const matchedSiswa =
+      siswaList.find(
+        (s) =>
+          Boolean(normalizeStudentNipd(nipd)) &&
+          normalizeStudentNipd(s.nipd) === normalizeStudentNipd(nipd)
+      ) ||
+      siswaList.find((s) =>
+        matchesCanonicalStudentIdentity(s, {
+          nama_siswa: namaSiswa,
+          nipd,
+          rombel: excelRombel,
+        })
+      );
+
+    // If student isn't in Master Siswa yet, keep multiple waves in the same Excel under 1 identity
+    let resolvedSiswaId = matchedSiswa?.id;
+    let resolvedNama = matchedSiswa?.nama_siswa || namaSiswa;
+    let resolvedNipd = matchedSiswa?.nipd || nipd;
+    let resolvedRombel = matchedSiswa?.rombel || excelRombel || '';
+    let resolvedJurusan = matchedSiswa?.jurusan || excelJurusan || '';
+
+    if (!matchedSiswa) {
+      const existingOrphan = orphanStudentPool.find((o) =>
+        matchesCanonicalStudentIdentity(o, {
+          nama_siswa: namaSiswa,
+          nipd,
+          rombel: excelRombel,
+        })
+      );
+      if (existingOrphan) {
+        if (!normalizeStudentNipd(existingOrphan.nipd) && normalizeStudentNipd(nipd)) {
+          existingOrphan.nipd = nipd;
+        }
+        if (!existingOrphan.rombel && excelRombel) {
+          existingOrphan.rombel = excelRombel;
+        }
+        if (!existingOrphan.jurusan && excelJurusan) {
+          existingOrphan.jurusan = excelJurusan;
+        }
+        resolvedSiswaId = existingOrphan.siswa_id;
+        resolvedNama = existingOrphan.nama_siswa;
+        resolvedNipd = existingOrphan.nipd;
+        resolvedRombel = existingOrphan.rombel;
+        resolvedJurusan = existingOrphan.jurusan;
+      } else {
+        const tempOrphan = {
+          siswa_id: generateUid('siswa_ext'),
+          nama_siswa: namaSiswa,
+          nipd,
+          rombel: excelRombel || '',
+          jurusan: excelJurusan || '',
+        };
+        orphanStudentPool.push(tempOrphan);
+        resolvedSiswaId = tempOrphan.siswa_id;
+      }
+    }
 
     const dudiMatch = matchDudiWithMaster(dudiName, dudiList);
     const matchedDudi = dudiMatch.dudi;
@@ -995,11 +1073,11 @@ export async function parsePlotingExcelFile(
     records.push({
       id: generateUid('plot'),
       no: seq++,
-      siswa_id: matchedSiswa?.id,
-      nama_siswa: matchedSiswa?.nama_siswa || namaSiswa,
-      nipd: matchedSiswa?.nipd || nipd,
-      rombel: pickField(row, ['kelas', 'rombel', 'rombel_saat_ini']) || matchedSiswa?.rombel || '',
-      jurusan: pickField(row, ['jurusan']) || matchedSiswa?.jurusan || '',
+      siswa_id: resolvedSiswaId,
+      nama_siswa: resolvedNama,
+      nipd: resolvedNipd,
+      rombel: resolvedRombel,
+      jurusan: resolvedJurusan,
       dudi: matchedDudi?.nama_dudi || dudiName.trim(),
       kota_dudi:
         pickField(row, ['kota_dudi', 'kota']).toUpperCase() || matchedDudi?.kota_dudi || '',
@@ -1008,7 +1086,7 @@ export async function parsePlotingExcelFile(
         matchedDudi?.cq_jabatan ||
         'HRD Manager',
       program_keahlian:
-        pickField(row, ['program_keahlian', 'jurusan']) || matchedSiswa?.jurusan || '',
+        pickField(row, ['program_keahlian', 'jurusan']) || resolvedJurusan || '',
       tanggal_awal_pkl: tglAwal,
       tanggal_akhir_pkl: tglAkhir,
       periode_pkl:

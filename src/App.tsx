@@ -99,6 +99,10 @@ import {
   deriveInitialPlotingFromDatabase,
   syncPlotingFromSuratBatch,
 } from './utils/plotingSync';
+import {
+  deduplicateStudentDatabase,
+  matchesCanonicalStudentIdentity,
+} from './utils/studentDeduplication';
 import { loadDatabase, resetDatabaseToSeed, saveDatabase } from './utils/storage';
 
 interface ToastState {
@@ -1204,10 +1208,7 @@ export default function App() {
         const hit = changedSiswa.find(
           ({ oldItem }) =>
             (p.siswa_id && p.siswa_id === oldItem.id) ||
-            (oldItem.nipd &&
-              p.nipd &&
-              normalizeText(p.nipd) === normalizeText(oldItem.nipd)) ||
-            normalizeText(p.nama_siswa) === normalizeText(oldItem.nama_siswa)
+            matchesCanonicalStudentIdentity(oldItem, p)
         );
         if (!hit) return p;
         return {
@@ -1223,12 +1224,8 @@ export default function App() {
       });
 
       const nextLampiran = prev.lampiran.map((l) => {
-        const hit = changedSiswa.find(
-          ({ oldItem }) =>
-            (oldItem.nipd &&
-              l.nipd &&
-              normalizeText(l.nipd) === normalizeText(oldItem.nipd)) ||
-            normalizeText(l.nama_siswa) === normalizeText(oldItem.nama_siswa)
+        const hit = changedSiswa.find(({ oldItem }) =>
+          matchesCanonicalStudentIdentity(oldItem, l)
         );
         if (!hit) return l;
         return {
@@ -1758,10 +1755,7 @@ export default function App() {
       const nextSiswaRaw = prev.siswa.filter((s) => {
         const isTarget =
           s.id === targetSiswa.id ||
-          (Boolean(targetSiswa.nipd) &&
-            Boolean(s.nipd) &&
-            normalizeText(s.nipd) === normalizeText(targetSiswa.nipd) &&
-            normalizeText(s.nama_siswa) === normalizeText(targetSiswa.nama_siswa));
+          matchesCanonicalStudentIdentity(s, targetSiswa);
         if (isTarget) removedMasterCount += 1;
         return !isTarget;
       });
@@ -1859,6 +1853,65 @@ export default function App() {
 
     notify(
       `Siswa "${targetSiswa.nama_siswa}" beserta ${removedPlotingCount} jadwal ploting berhasil dihapus permanen dari Ploting & Master Database.`,
+      'success'
+    );
+  };
+
+  const handleDeduplicateStudents = () => {
+    const editor = getActiveEditorEmail();
+    const nowTs = Date.now();
+    const previewRes = deduplicateStudentDatabase({
+      siswaList: dbRef.current.siswa,
+      plotingList: dbRef.current.ploting,
+      lampiranList: dbRef.current.lampiran,
+      editor,
+      timestamp: nowTs,
+    });
+
+    if (
+      previewRes.removedSiswaCount === 0 &&
+      previewRes.relinkedPlotingCount === 0 &&
+      previewRes.removedExactDuplicatePlotingCount === 0
+    ) {
+      notify('Data siswa dan jadwal ploting sudah rapi tanpa duplikat.', 'info');
+      return;
+    }
+
+    mutateDb(['siswa', 'ploting', 'lampiran', 'changeLogs'], (prev) => {
+      const res = deduplicateStudentDatabase({
+        siswaList: prev.siswa,
+        plotingList: prev.ploting,
+        lampiranList: prev.lampiran,
+        editor,
+        timestamp: nowTs,
+      });
+
+      const namePreview = res.affectedStudentNames.slice(0, 4).join(', ');
+      const extraNames =
+        res.affectedStudentNames.length > 4
+          ? ` (+${res.affectedStudentNames.length - 4} lainnya)`
+          : '';
+
+      const entry = createChangeLogEntry({
+        entity: 'ploting',
+        action: 'UPDATE',
+        source: 'Ploting & Timetable PKL',
+        updatedBy: editor,
+        summary: `Gabung otomatis data siswa dobel (${res.mergedMasterGroupCount} grup siswa digabung, ${res.removedSiswaCount} duplikat dibersihkan)`,
+        detail: `Jadwal ploting ditautkan ulang: ${res.relinkedPlotingCount} · Duplikat identik dihapus: ${res.removedExactDuplicatePlotingCount} · Siswa: ${namePreview}${extraNames}`,
+      });
+
+      return {
+        ...prev,
+        siswa: res.nextSiswa,
+        ploting: res.nextPloting,
+        lampiran: res.nextLampiran,
+        changeLogs: prependChangeLog(prev.changeLogs, entry),
+      };
+    });
+
+    notify(
+      `Data siswa dobel berhasil digabung: ${previewRes.removedSiswaCount} baris duplikat dibersihkan & ${previewRes.relinkedPlotingCount} jadwal ditautkan tanpa menghilangkan gelombang PKL.`,
       'success'
     );
   };
@@ -2477,6 +2530,7 @@ export default function App() {
               onAddMasterDudiFromPloting={handleAddMasterDudiFromPloting}
               onRemapPlotingDudiToMaster={handleRemapPlotingDudiToMaster}
               onDeleteStudentCascade={handleDeleteStudentCascade}
+              onDeduplicateStudents={handleDeduplicateStudents}
               onCreateLetterFromPloting={handleCreateLetterFromPloting}
               onNotify={notify}
             />
@@ -2490,6 +2544,7 @@ export default function App() {
               onSaveCqList={handleSaveCqList}
               onSaveProgramKeahlianList={handleSaveProgramKeahlianList}
               onImportExcelResult={handleImportExcelResult}
+              onDeduplicateStudents={handleDeduplicateStudents}
               onResetToSeed={handleResetToSeed}
               onNotify={notify}
             />

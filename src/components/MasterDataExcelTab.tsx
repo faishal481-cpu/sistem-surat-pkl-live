@@ -1,10 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Briefcase,
   Building2,
   Download,
   Eraser,
   FileSpreadsheet,
+  GitMerge,
   GraduationCap,
   Plus,
   RotateCcw,
@@ -52,6 +54,10 @@ import {
   renumberSequential,
   sortDudiAlphabetical,
 } from '../utils/formatters';
+import {
+  analyzeDuplicateStudents,
+  matchesCanonicalStudentIdentity,
+} from '../utils/studentDeduplication';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CqCombobox } from './CqCombobox';
 import { ProgramKeahlianCombobox } from './ProgramKeahlianCombobox';
@@ -63,6 +69,7 @@ interface MasterDataExcelTabProps {
   onSaveCqList: (list: CqJabatanItem[]) => void;
   onSaveProgramKeahlianList: (list: ProgramKeahlianItem[]) => void;
   onImportExcelResult: (result: ImportedExcelResult, mode: 'replace' | 'merge') => void;
+  onDeduplicateStudents?: () => void;
   onResetToSeed: () => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -76,6 +83,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
   onSaveCqList,
   onSaveProgramKeahlianList,
   onImportExcelResult,
+  onDeduplicateStudents,
   onResetToSeed,
   onNotify,
 }) => {
@@ -140,6 +148,12 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
   const [editingPkId, setEditingPkId] = useState<string | null>(null);
   const [pkSearch, setPkSearch] = useState('');
   const [pkInput, setPkInput] = useState('');
+
+  // Duplicate Student Analysis (shared with Ploting PKL)
+  const duplicateStudentAnalysis = useMemo(
+    () => analyzeDuplicateStudents(db.siswa, db.ploting),
+    [db.siswa, db.ploting]
+  );
 
   // Filtered Lists
   const filteredSiswa = useMemo(() => {
@@ -348,24 +362,25 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
       onNotify('Nama siswa wajib diisi.', 'error');
       return;
     }
-    if (siswaForm.nipd.trim()) {
-      const dup = db.siswa.find(
-        (s) => normalizeText(s.nipd) === normalizeText(siswaForm.nipd)
+    const dup = db.siswa.find((s) => matchesCanonicalStudentIdentity(s, siswaForm));
+    if (dup) {
+      onNotify(
+        `Siswa "${dup.nama_siswa}" (${dup.rombel || '-'} · NIPD ${dup.nipd || '-'}) sudah ada di Master Siswa (No. ${dup.no}). Klik barisnya untuk mengedit.`,
+        'info'
       );
-      if (dup) {
-        onNotify(
-          `Siswa dengan NIPD ${siswaForm.nipd} sudah ada di Master Siswa (No. ${dup.no}: ${dup.nama_siswa}).`,
-          'info'
-        );
-        return;
-      }
+      return;
     }
     const nextList = renumberSequential([
       ...db.siswa,
-      { id: generateUid('siswa'), no: getNextNumber(db.siswa), ...siswaForm },
+      {
+        id: generateUid('siswa'),
+        no: getNextNumber(db.siswa),
+        ...siswaForm,
+        nama_siswa: siswaForm.nama_siswa.trim(),
+      },
     ]);
     onSaveSiswaList(nextList);
-    onNotify(`Siswa ${siswaForm.nama_siswa} ditambahkan (No. ${nextList.length}).`, 'success');
+    onNotify(`Siswa ${siswaForm.nama_siswa.trim()} ditambahkan (No. ${nextList.length}).`, 'success');
     clearSiswaForm();
   };
 
@@ -817,6 +832,50 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
       {/* TAB 1: DATABASE SISWA */}
       {subView === 'siswa' && (
         <div className="space-y-5">
+          {duplicateStudentAnalysis.hasIssues && onDeduplicateStudents && (
+            <section className="bg-amber-50 border border-amber-300 rounded-lg p-4 space-y-2.5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-bold text-amber-950">
+                      Peringatan: Terdeteksi Data Siswa Dobel ({duplicateStudentAnalysis.groups.length} Siswa)
+                    </h3>
+                    <p className="text-[11px] text-amber-900 mt-0.5 leading-relaxed">
+                      Ditemukan {duplicateStudentAnalysis.extraMasterRowCount} baris siswa ganda di Master Siswa
+                      {duplicateStudentAnalysis.unlinkedPlotingCount > 0
+                        ? ` dan ${duplicateStudentAnalysis.unlinkedPlotingCount} jadwal ploting terpisah`
+                        : ''}
+                      . Gabungkan sekarang agar Master Siswa &amp; Ploting PKL rapi menjadi 1 baris per siswa tanpa menghapus gelombang jadwal PKL.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onDeduplicateStudents}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                >
+                  <GitMerge className="w-3.5 h-3.5" />
+                  Gabungkan &amp; Rapikan Data Dobel Sekarang
+                </button>
+              </div>
+              {duplicateStudentAnalysis.groups.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {duplicateStudentAnalysis.groups.slice(0, 6).map((g, idx) => (
+                    <span
+                      key={`${g.namaSiswa}_${idx}`}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-amber-200 text-[11px] text-slate-800"
+                    >
+                      <strong>{g.namaSiswa}</strong>
+                      <span className="text-slate-500 font-mono-tabular">
+                        ({g.rombel || '-'}{g.masterRowCount > 1 ? ` · ${g.masterRowCount} baris` : ''})
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
           <section className="bg-white border border-slate-200 rounded-lg p-5">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-200">
               <div>
