@@ -1,9 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Calculator, Edit3, Eraser, Plus, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
-import { CqJabatanItem, Dudi, LampiranRecord, SuratRecord } from '../types';
+import {
+  CqJabatanItem,
+  Dudi,
+  LampiranRecord,
+  PlotingRecord,
+  ProgramKeahlianItem,
+  SuratRecord,
+} from '../types';
 import { matchDudiWithMaster } from '../utils/dudiMatching';
 import {
   compareIndoAlpha,
+  computeChronologicalGelombang,
   countMatchingLampiran,
   detectOfficialJurusansFromStudents,
   estimatePeriodeFromDates,
@@ -12,6 +20,7 @@ import {
   getLampiranForSuratRow,
   getNextNumber,
   inferSuratStage,
+  isStandardGelombangLabel,
   normalizeIndoDateKey,
   normalizeText,
   OFFICIAL_JURUSAN_OPTIONS,
@@ -23,12 +32,16 @@ import {
 } from '../utils/formatters';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CqCombobox } from './CqCombobox';
+import { GelombangInput } from './GelombangInput';
 import { IndoDateInput } from './IndoDateInput';
+import { ProgramKeahlianCombobox } from './ProgramKeahlianCombobox';
 
 interface DatabaseSuratTabProps {
   suratList: SuratRecord[];
   dudiList: Dudi[];
   cqList?: CqJabatanItem[];
+  programKeahlianList?: ProgramKeahlianItem[];
+  plotingList?: PlotingRecord[];
   lampiranList: LampiranRecord[];
   tempatSurat: string;
   onAdd: (record: SuratRecord) => void;
@@ -38,7 +51,7 @@ interface DatabaseSuratTabProps {
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-const GELOMBANG_OPTIONS = ['Gel 1', 'Gel 2', 'Gel 3', 'Gel 4'];
+const GELOMBANG_OPTIONS = ['Gel 1', 'Gel 2', 'Gel 3', 'Gel 4', 'Gel 5', 'Gel 6', 'Khusus'];
 
 function createEmptySuratForm(nextNo: number, tempatSurat: string): Omit<SuratRecord, 'id'> {
   return {
@@ -63,6 +76,8 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
   suratList,
   dudiList,
   cqList = [],
+  programKeahlianList = [],
+  plotingList = [],
   lampiranList,
   tempatSurat,
   onAdd,
@@ -79,6 +94,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
     createEmptySuratForm(getNextNumber(suratList), tempatSurat)
   );
   const [manualCountOverride, setManualCountOverride] = useState(false);
+  const [gelManualOverride, setGelManualOverride] = useState(false);
 
   const [searchCriteria, setSearchCriteria] = useState<
     'semua' | 'dudi' | 'kota_dudi' | 'gel_pkl' | 'program_keahlian' | 'nomor'
@@ -86,6 +102,27 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [filterDate, setFilterDate] = useState('');
+
+  const autoGelPkl = useMemo(() => {
+    return computeChronologicalGelombang({
+      dudi: form.dudi,
+      tanggalAwal: form.tanggal_awal_pkl,
+      plotingList,
+      suratList,
+      excludeSuratIds: selectedId ? new Set([selectedId]) : undefined,
+    });
+  }, [form.dudi, form.tanggal_awal_pkl, plotingList, suratList, selectedId]);
+
+  useEffect(() => {
+    if (gelManualOverride) return;
+    setForm((prev) => (prev.gel_pkl === autoGelPkl ? prev : { ...prev, gel_pkl: autoGelPkl }));
+  }, [gelManualOverride, autoGelPkl]);
+
+  const programKeahlianExtraOptions = useMemo(() => {
+    const set = new Set<string>();
+    suratList.forEach((s) => s.program_keahlian && set.add(s.program_keahlian));
+    return Array.from(set).sort(compareIndoAlpha);
+  }, [suratList]);
 
   const autoMatchedCount = useMemo(() => {
     const stage = form.jenis_surat;
@@ -189,9 +226,20 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
   const handleSelectRow = (row: SuratRecord) => {
     setSelectedId(row.id);
     setManualCountOverride(true);
+    const expectedAuto = computeChronologicalGelombang({
+      dudi: row.dudi,
+      tanggalAwal: row.tanggal_awal_pkl,
+      plotingList,
+      suratList,
+      excludeSuratIds: new Set([row.id]),
+    });
+    const loadedGel = (row.gel_pkl || '').trim();
+    const isManual =
+      Boolean(loadedGel) && (!isStandardGelombangLabel(loadedGel) || loadedGel !== expectedAuto);
+    setGelManualOverride(isManual);
     setForm({
       no: row.no,
-      gel_pkl: row.gel_pkl,
+      gel_pkl: loadedGel || expectedAuto,
       tanggal_surat_permohonan: row.tanggal_surat_permohonan,
       nomor_surat_permohonan: row.nomor_surat_permohonan,
       tanggal_surat_pengantar: row.tanggal_surat_pengantar,
@@ -211,6 +259,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
   const handleClear = () => {
     setSelectedId(null);
     setManualCountOverride(false);
+    setGelManualOverride(false);
     setForm(createEmptySuratForm(getNextNumber(suratList), tempatSurat));
   };
 
@@ -230,6 +279,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
     onNotify(`Data surat No. ${nextNo} (${newRecord.dudi}) berhasil ditambahkan.`, 'success');
     setSelectedId(null);
     setManualCountOverride(false);
+    setGelManualOverride(false);
     setForm(createEmptySuratForm(nextNo + 1, tempatSurat));
   };
 
@@ -426,17 +476,20 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
 
           <div className="md:col-span-2">
             <label className="block text-xs font-medium text-slate-700 mb-1">Gel PKL</label>
-            <select
+            <GelombangInput
               value={form.gel_pkl}
-              onChange={(e) => setForm((p) => ({ ...p, gel_pkl: e.target.value }))}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
-            >
-              {GELOMBANG_OPTIONS.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => {
+                setGelManualOverride(true);
+                setForm((p) => ({ ...p, gel_pkl: val }));
+              }}
+              autoValue={autoGelPkl}
+              isManualOverride={gelManualOverride}
+              onResetToAuto={() => {
+                setGelManualOverride(false);
+                setForm((p) => ({ ...p, gel_pkl: autoGelPkl }));
+              }}
+              options={GELOMBANG_OPTIONS}
+            />
           </div>
 
           <div className="md:col-span-2">
@@ -584,13 +637,15 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                 Auto dari Lampiran
               </button>
             </div>
-            <input
-              type="text"
-              value={form.program_keahlian}
-              onChange={(e) => setForm((p) => ({ ...p, program_keahlian: e.target.value }))}
-              placeholder="Pilih centang jurusan di bawah atau ketik manual..."
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md mb-2"
-            />
+            <div className="mb-2">
+              <ProgramKeahlianCombobox
+                value={form.program_keahlian}
+                onChange={(val) => setForm((p) => ({ ...p, program_keahlian: val }))}
+                programKeahlianList={programKeahlianList}
+                extraOptions={programKeahlianExtraOptions}
+                placeholder="Pilih dari daftar, centang jurusan di bawah, atau ketik manual..."
+              />
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {OFFICIAL_JURUSAN_OPTIONS.map((jur) => {
                 const active = checkedJurusans.includes(jur);

@@ -1,12 +1,23 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Eraser, Plus, Save, Search, Sparkles, Trash2 } from 'lucide-react';
-import { Dudi, Gender, LampiranRecord, Siswa, SuratRecord } from '../types';
+import {
+  Dudi,
+  Gender,
+  LampiranRecord,
+  PlotingRecord,
+  ProgramKeahlianItem,
+  Siswa,
+  SuratRecord,
+} from '../types';
 import { matchDudiWithMaster } from '../utils/dudiMatching';
 import {
   compareIndoAlpha,
+  computeChronologicalGelombang,
   estimatePeriodeFromDates,
   generateUid,
   getNextNumber,
+  isStandardGelombangLabel,
+  mapStudentJurusanToOfficial,
   normalizeIndoDateKey,
   normalizeText,
   parseIndoDate,
@@ -15,7 +26,9 @@ import {
 } from '../utils/formatters';
 import { findScheduleConflicts, ScheduleConflictItem } from '../utils/overlapValidation';
 import { ConfirmDialog } from './ConfirmDialog';
+import { GelombangInput } from './GelombangInput';
 import { IndoDateInput } from './IndoDateInput';
+import { ProgramKeahlianCombobox } from './ProgramKeahlianCombobox';
 import { ScheduleConflictModal } from './ScheduleConflictModal';
 
 interface DatabaseLampiranTabProps {
@@ -23,13 +36,15 @@ interface DatabaseLampiranTabProps {
   siswaList: Siswa[];
   dudiList: Dudi[];
   suratList: SuratRecord[];
+  programKeahlianList?: ProgramKeahlianItem[];
+  plotingList?: PlotingRecord[];
   onAdd: (record: LampiranRecord) => void;
   onUpdate: (record: LampiranRecord) => void;
   onSaveAll: (nextList: LampiranRecord[]) => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-const GELOMBANG_OPTIONS = ['Gel 1', 'Gel 2', 'Gel 3', 'Gel 4'];
+const GELOMBANG_OPTIONS = ['Gel 1', 'Gel 2', 'Gel 3', 'Gel 4', 'Gel 5', 'Gel 6', 'Khusus'];
 
 function createEmptyLampiranForm(nextNo: number): Omit<LampiranRecord, 'id'> {
   return {
@@ -55,6 +70,8 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
   siswaList,
   dudiList,
   suratList,
+  programKeahlianList = [],
+  plotingList = [],
   onAdd,
   onUpdate,
   onSaveAll,
@@ -67,6 +84,8 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
   const [form, setForm] = useState<Omit<LampiranRecord, 'id'>>(() =>
     createEmptyLampiranForm(getNextNumber(lampiranList))
   );
+  const [gelManualOverride, setGelManualOverride] = useState(false);
+  const [jurusanManualOverride, setJurusanManualOverride] = useState(false);
   const [siswaSearchDropdown, setSiswaSearchDropdown] = useState('');
   const [showSiswaDropdown, setShowSiswaDropdown] = useState(false);
 
@@ -78,6 +97,27 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
   const [filterDate, setFilterDate] = useState('');
   const [pendingAction, setPendingAction] = useState<'add' | 'save' | null>(null);
   const [modalConflicts, setModalConflicts] = useState<ScheduleConflictItem[]>([]);
+
+  const autoGelPkl = useMemo(() => {
+    return computeChronologicalGelombang({
+      dudi: form.dudi,
+      tanggalAwal: form.tanggal_awal_pkl,
+      plotingList,
+      suratList,
+    });
+  }, [form.dudi, form.tanggal_awal_pkl, plotingList, suratList]);
+
+  useEffect(() => {
+    if (gelManualOverride) return;
+    setForm((prev) => (prev.gel_pkl === autoGelPkl ? prev : { ...prev, gel_pkl: autoGelPkl }));
+  }, [gelManualOverride, autoGelPkl]);
+
+  const jurusanExtraOptions = useMemo(() => {
+    const set = new Set<string>();
+    siswaList.forEach((s) => s.jurusan && set.add(s.jurusan));
+    lampiranList.forEach((l) => l.jurusan && set.add(l.jurusan));
+    return Array.from(set).sort(compareIndoAlpha);
+  }, [siswaList, lampiranList]);
 
   const currentConflicts = useMemo(() => {
     if (!form.nama_siswa.trim() || !form.tanggal_awal_pkl || !form.tanggal_akhir_pkl) {
@@ -193,6 +233,9 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
   };
 
   const handleApplySuratTemplate = (tpl: SuratRecord) => {
+    setGelManualOverride(
+      Boolean(tpl.gel_pkl) && !isStandardGelombangLabel(tpl.gel_pkl)
+    );
     setForm((prev) => ({
       ...prev,
       gel_pkl: tpl.gel_pkl,
@@ -210,9 +253,20 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
     setSelectedId(row.id);
     setSiswaSearchDropdown(row.nama_siswa);
     setShowSiswaDropdown(false);
+    setJurusanManualOverride(true);
+    const expectedAuto = computeChronologicalGelombang({
+      dudi: row.dudi,
+      tanggalAwal: row.tanggal_awal_pkl,
+      plotingList,
+      suratList,
+    });
+    const loadedGel = (row.gel_pkl || '').trim();
+    const isManual =
+      Boolean(loadedGel) && (!isStandardGelombangLabel(loadedGel) || loadedGel !== expectedAuto);
+    setGelManualOverride(isManual);
     setForm({
       no: row.no,
-      gel_pkl: row.gel_pkl,
+      gel_pkl: loadedGel || expectedAuto,
       nama_siswa: row.nama_siswa,
       nipd: row.nipd,
       ttl: row.ttl,
@@ -232,6 +286,8 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
 
   const handleClear = () => {
     setSelectedId(null);
+    setGelManualOverride(false);
+    setJurusanManualOverride(false);
     setSiswaSearchDropdown('');
     setShowSiswaDropdown(false);
     setForm(createEmptyLampiranForm(getNextNumber(lampiranList)));
@@ -250,6 +306,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
       'success'
     );
     setSelectedId(null);
+    setJurusanManualOverride(false);
     setSiswaSearchDropdown('');
     setForm((prev) => ({
       ...createEmptyLampiranForm(nextNo + 1),
@@ -468,17 +525,20 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
 
           <div className="md:col-span-2">
             <label className="block text-xs font-medium text-slate-700 mb-1">Gel PKL</label>
-            <select
+            <GelombangInput
               value={form.gel_pkl}
-              onChange={(e) => setForm((p) => ({ ...p, gel_pkl: e.target.value }))}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
-            >
-              {GELOMBANG_OPTIONS.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => {
+                setGelManualOverride(true);
+                setForm((p) => ({ ...p, gel_pkl: val }));
+              }}
+              autoValue={autoGelPkl}
+              isManualOverride={gelManualOverride}
+              onResetToAuto={() => {
+                setGelManualOverride(false);
+                setForm((p) => ({ ...p, gel_pkl: autoGelPkl }));
+              }}
+              options={GELOMBANG_OPTIONS}
+            />
           </div>
 
           <div className="md:col-span-9 relative">
@@ -649,12 +709,18 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
           </div>
 
           <div className="md:col-span-6">
-            <label className="block text-xs font-medium text-slate-700 mb-1">Jurusan</label>
-            <input
-              type="text"
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Jurusan / Program Keahlian
+            </label>
+            <ProgramKeahlianCombobox
               value={form.jurusan}
-              onChange={(e) => setForm((p) => ({ ...p, jurusan: e.target.value }))}
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-md"
+              onChange={(val) => {
+                setJurusanManualOverride(true);
+                setForm((p) => ({ ...p, jurusan: val }));
+              }}
+              programKeahlianList={programKeahlianList}
+              extraOptions={jurusanExtraOptions}
+              placeholder="Pilih atau ketik Jurusan / Program Keahlian..."
             />
           </div>
 
@@ -663,7 +729,17 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
             <input
               type="text"
               value={form.rombel}
-              onChange={(e) => setForm((p) => ({ ...p, rombel: e.target.value }))}
+              onChange={(e) => {
+                const val = e.target.value;
+                const mappedJur = !jurusanManualOverride
+                  ? mapStudentJurusanToOfficial(val)
+                  : null;
+                setForm((p) => ({
+                  ...p,
+                  rombel: val,
+                  jurusan: mappedJur || p.jurusan,
+                }));
+              }}
               className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-md"
             />
           </div>

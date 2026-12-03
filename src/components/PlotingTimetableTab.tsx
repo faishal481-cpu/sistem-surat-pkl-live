@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -13,6 +13,7 @@ import {
   FileSpreadsheet,
   FilterX,
   GitMerge,
+  GripVertical,
   Plus,
   PlusCircle,
   Search,
@@ -35,6 +36,7 @@ import {
   ProgramKeahlianItem,
   SchoolSettings,
   Siswa,
+  SuratRecord,
 } from '../types';
 import { mergePlotingLists } from '../utils/dataMerge';
 import {
@@ -50,10 +52,14 @@ import {
 } from '../utils/excel';
 import {
   compareIndoAlpha,
+  computeChronologicalGelombang,
+  detectOfficialJurusansFromStudents,
   estimatePeriodeFromDates,
   generateUid,
   getNextNumber,
+  isStandardGelombangLabel,
   isoDateToIndo,
+  mapStudentJurusanToOfficial,
   normalizeIndoDateKey,
   normalizeText,
   parseIndoDate,
@@ -76,10 +82,14 @@ import {
   getPlotingYears,
   MONTH_FULL_LABELS,
   MONTH_SHORT_LABELS,
+  recalculateChronologicalGelombangForDudi,
+  shiftPlotingDatesToMonth,
 } from '../utils/plotingSync';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CqCombobox } from './CqCombobox';
+import { GelombangInput } from './GelombangInput';
 import { IndoDateInput } from './IndoDateInput';
+import { ProgramKeahlianCombobox } from './ProgramKeahlianCombobox';
 
 interface PlotingTimetableTabProps {
   siswaList: Siswa[];
@@ -87,6 +97,7 @@ interface PlotingTimetableTabProps {
   cqList: CqJabatanItem[];
   programKeahlianList: ProgramKeahlianItem[];
   plotingList: PlotingRecord[];
+  suratList?: SuratRecord[];
   settings: SchoolSettings;
   onSavePlotingList: (
     nextList: PlotingRecord[],
@@ -102,6 +113,24 @@ interface PlotingTimetableTabProps {
   onRemapPlotingDudiToMaster: (rawDudiName: string, targetMasterDudi: Dudi) => void;
   onCreateLetterFromPloting: (prefill: Omit<PlotingDraftPrefill, 'nonce'>) => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+interface PlotingDragState {
+  record: PlotingRecord;
+  originRowKey: string;
+  spanMonths: number;
+  origStartMonthIdx: number;
+}
+
+interface PlotingDragHover {
+  rowKey: string;
+  targetMonthIdx: number;
+  previewRangeText: string;
+  shiftedStart: string;
+  shiftedEnd: string;
+  shiftedPeriode: string;
+  hasConflict: boolean;
+  conflictMsg: string;
 }
 
 interface DudiDateGroupSummary {
@@ -150,6 +179,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   cqList,
   programKeahlianList,
   plotingList,
+  suratList = [],
   settings,
   onSavePlotingList,
   onAddMasterDudiFromPloting,
@@ -158,6 +188,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   onNotify,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const justDraggedRef = useRef<boolean>(false);
 
   const availableYears = useMemo(
     () => getPlotingYears(plotingList, settings.tahunPkl),
@@ -168,6 +199,10 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     const parsed = parseInt(settings.tahunPkl || '2027', 10);
     return !isNaN(parsed) ? parsed : 2027;
   });
+
+  // Drag-and-Drop State for Matrix Placement Blocks
+  const [dragState, setDragState] = useState<PlotingDragState | null>(null);
+  const [dragHover, setDragHover] = useState<PlotingDragHover | null>(null);
 
   // Multi-Criteria Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -192,7 +227,9 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   const [modalKotaDudi, setModalKotaDudi] = useState('');
   const [modalCqJabatan, setModalCqJabatan] = useState('HRD Manager');
   const [modalProgramKeahlian, setModalProgramKeahlian] = useState('');
+  const [modalPkManualOverride, setModalPkManualOverride] = useState(false);
   const [modalGelPkl, setModalGelPkl] = useState('Gel 1');
+  const [modalGelManualOverride, setModalGelManualOverride] = useState(false);
   const [modalTanggalAwal, setModalTanggalAwal] = useState('4 Januari 2027');
   const [modalTanggalAkhir, setModalTanggalAkhir] = useState('30 Maret 2027');
   const [modalPeriodePkl, setModalPeriodePkl] = useState('Periode 3 (tiga) bulan');
@@ -432,6 +469,14 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           const masterDudi = dudiList.find(
             (d) => normalizeText(d.nama_dudi) === normalizeText(p.dudi)
           );
+          const autoGel =
+            p.gel_pkl ||
+            computeChronologicalGelombang({
+              dudi: p.dudi,
+              tanggalAwal: p.tanggal_awal_pkl,
+              plotingList,
+              suratList,
+            });
           dudiGroupMap.set(groupKey, {
             key: groupKey,
             dudi: p.dudi,
@@ -444,7 +489,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               p.periode_pkl ||
               estimatePeriodeFromDates(p.tanggal_awal_pkl, p.tanggal_akhir_pkl) ||
               'Periode 3 (tiga) bulan',
-            gelPkl: p.gel_pkl || 'Gel 1',
+            gelPkl: autoGel,
             records: [p],
             siswaIds: siswaList.some((s) => s.id === targetSiswaId) ? [targetSiswaId] : [],
             hasPengantar: p.status === 'pengantar',
@@ -581,6 +626,194 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     return map;
   }, [modalOpen, editingRecord, modalStatus, siswaList, modalTanggalAwal, modalTanggalAkhir, plotingList]);
 
+  const programKeahlianExtraOptions = useMemo(() => {
+    const set = new Set<string>();
+    siswaList.forEach((s) => s.jurusan && set.add(s.jurusan));
+    plotingList.forEach((p) => p.program_keahlian && set.add(p.program_keahlian));
+    return Array.from(set).sort(compareIndoAlpha);
+  }, [siswaList, plotingList]);
+
+  const autoModalGelPkl = useMemo(() => {
+    return computeChronologicalGelombang({
+      dudi: modalDudi,
+      tanggalAwal: modalTanggalAwal,
+      plotingList,
+      suratList,
+      excludePlotingIds: editingRecord ? new Set([editingRecord.id]) : undefined,
+    });
+  }, [modalDudi, modalTanggalAwal, plotingList, suratList, editingRecord]);
+
+  useEffect(() => {
+    if (!modalOpen || modalGelManualOverride) return;
+    setModalGelPkl(autoModalGelPkl);
+  }, [modalOpen, modalGelManualOverride, autoModalGelPkl]);
+
+  useEffect(() => {
+    if (!modalOpen || editingRecord || modalPkManualOverride) return;
+    if (modalSiswaIds.length > 0) {
+      const selected = siswaList.filter((s) => modalSiswaIds.includes(s.id));
+      const detected = detectOfficialJurusansFromStudents(selected);
+      if (detected.length > 0) {
+        setModalProgramKeahlian(detected.join(', '));
+        return;
+      }
+      const rawJur = selected[0]?.jurusan?.trim();
+      if (rawJur) {
+        setModalProgramKeahlian(rawJur);
+        return;
+      }
+    }
+    if (modalSiswaKelas !== 'SEMUA') {
+      const classStudents = siswaList.filter(
+        (s) => normalizeText(s.rombel) === normalizeText(modalSiswaKelas)
+      );
+      const detectedFromClass =
+        detectOfficialJurusansFromStudents(classStudents)[0] ||
+        mapStudentJurusanToOfficial(modalSiswaKelas);
+      if (detectedFromClass) {
+        setModalProgramKeahlian(detectedFromClass);
+      }
+    }
+  }, [modalOpen, editingRecord, modalPkManualOverride, modalSiswaIds, modalSiswaKelas, siswaList]);
+
+  const computeDragHover = (
+    state: PlotingDragState,
+    rowKey: string,
+    targetMonthIdx: number
+  ): PlotingDragHover | null => {
+    if (state.originRowKey !== rowKey) return null;
+    const shifted = shiftPlotingDatesToMonth(
+      state.record.tanggal_awal_pkl,
+      state.record.tanggal_akhir_pkl,
+      selectedYear,
+      targetMonthIdx
+    );
+    if (!shifted) return null;
+
+    const conflicts = isPlotingActiveStatus(state.record.status)
+      ? findPlotingConflicts({
+          candidates: [
+            {
+              id: state.record.siswa_id,
+              nama_siswa: state.record.nama_siswa,
+              nipd: state.record.nipd,
+            },
+          ],
+          startDate: shifted.tanggalAwal,
+          endDate: shifted.tanggalAkhir,
+          plotingList,
+          excludePlotingIds: new Set([state.record.id]),
+        })
+      : [];
+
+    return {
+      rowKey,
+      targetMonthIdx,
+      previewRangeText: formatShortIndoRange(
+        shifted.tanggalAwal,
+        shifted.tanggalAkhir,
+        selectedYear
+      ),
+      shiftedStart: shifted.tanggalAwal,
+      shiftedEnd: shifted.tanggalAkhir,
+      shiftedPeriode: shifted.periodePkl,
+      hasConflict: conflicts.length > 0,
+      conflictMsg:
+        conflicts.length > 0
+          ? `Bentrok dengan ${conflicts[0].existingRecord.dudi} (${conflicts[0].overlapRangeText})`
+          : '',
+    };
+  };
+
+  const handleTrackDragOver = (e: React.DragEvent<HTMLDivElement>, rowKey: string) => {
+    if (!dragState || dragState.originRowKey !== rowKey) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const relX = Math.max(0, Math.min(rect.width - 1, e.clientX - rect.left));
+    const targetMonthIdx = Math.min(11, Math.max(0, Math.floor((relX / rect.width) * 12)));
+    if (dragHover?.rowKey === rowKey && dragHover.targetMonthIdx === targetMonthIdx) return;
+    const nextHover = computeDragHover(dragState, rowKey, targetMonthIdx);
+    setDragHover(nextHover);
+  };
+
+  const handleTrackDrop = (e: React.DragEvent<HTMLDivElement>, rowKey: string) => {
+    e.preventDefault();
+    const currentDrag = dragState;
+    if (!currentDrag || currentDrag.originRowKey !== rowKey) {
+      setDragState(null);
+      setDragHover(null);
+      return;
+    }
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = rect.width > 0 ? Math.max(0, Math.min(rect.width - 1, e.clientX - rect.left)) : 0;
+    const targetMonthIdx =
+      rect.width > 0
+        ? Math.min(11, Math.max(0, Math.floor((relX / rect.width) * 12)))
+        : currentDrag.origStartMonthIdx;
+
+    setDragState(null);
+    setDragHover(null);
+    justDraggedRef.current = true;
+    setTimeout(() => {
+      justDraggedRef.current = false;
+    }, 220);
+
+    if (targetMonthIdx === currentDrag.origStartMonthIdx) {
+      return;
+    }
+
+    const hover = computeDragHover(currentDrag, rowKey, targetMonthIdx);
+    if (!hover) return;
+
+    if (hover.hasConflict) {
+      onNotify(
+        `Gagal memindahkan jadwal ${currentDrag.record.nama_siswa}! ${hover.conflictMsg}.`,
+        'error'
+      );
+      return;
+    }
+
+    const now = Date.now();
+    const updatedList = plotingList.map((p) =>
+      p.id === currentDrag.record.id
+        ? {
+            ...p,
+            tanggal_awal_pkl: hover.shiftedStart,
+            tanggal_akhir_pkl: hover.shiftedEnd,
+            periode_pkl: hover.shiftedPeriode,
+            updated_at: now,
+            updatedBy: undefined,
+            updatedAt: now,
+          }
+        : p
+    );
+
+    const finalList = recalculateChronologicalGelombangForDudi({
+      plotingList: updatedList,
+      suratList,
+      dudi: currentDrag.record.dudi,
+      targetRecordIds: new Set([currentDrag.record.id]),
+      updatedAt: now,
+    });
+
+    const updatedRec = finalList.find((p) => p.id === currentDrag.record.id);
+    const resolvedGel = updatedRec?.gel_pkl || currentDrag.record.gel_pkl || 'Gel 1';
+
+    onSavePlotingList(
+      renumberSequential(finalList),
+      `Menggeser jadwal ${currentDrag.record.nama_siswa} (${currentDrag.record.dudi}) ke ${MONTH_FULL_LABELS[targetMonthIdx]} ${selectedYear}`,
+      `Rentang baru: ${hover.shiftedStart} s/d ${hover.shiftedEnd} (${resolvedGel})`,
+      'UPDATE'
+    );
+    onNotify(
+      `Jadwal ${currentDrag.record.nama_siswa} di ${currentDrag.record.dudi} dipindah ke ${hover.previewRangeText} (${resolvedGel}).`,
+      'success'
+    );
+  };
+
   const openAddModal = (preselectedSiswaId?: string, clickedMonthIdx?: number) => {
     setEditingRecord(null);
     setModalSiswaIds(preselectedSiswaId ? [preselectedSiswaId] : []);
@@ -593,15 +826,20 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           dudiList[0]
         : dudiList[0];
 
-    setModalDudi(defaultDudi?.nama_dudi || '');
+    const initialDudiName = defaultDudi?.nama_dudi || '';
+    setModalDudi(initialDudiName);
     setModalKotaDudi(defaultDudi?.kota_dudi || '');
     setModalCqJabatan(defaultDudi?.cq_jabatan || 'HRD Manager');
 
     const targetSiswa = preselectedSiswaId
       ? siswaList.find((s) => s.id === preselectedSiswaId)
       : undefined;
+    const mappedTargetJur = targetSiswa
+      ? detectOfficialJurusansFromStudents([targetSiswa])[0] || targetSiswa.jurusan
+      : '';
+    setModalPkManualOverride(false);
     setModalProgramKeahlian(
-      targetSiswa?.jurusan || programKeahlianList[0]?.program_keahlian || 'Teknik Kimia Industri'
+      mappedTargetJur || programKeahlianList[0]?.program_keahlian || 'Teknik Kimia Industri'
     );
 
     const monthStart = clickedMonthIdx !== undefined ? clickedMonthIdx : 0;
@@ -609,7 +847,15 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     setModalTanggalAwal(start);
     setModalTanggalAkhir(end);
     setModalPeriodePkl(estimatePeriodeFromDates(start, end) || 'Periode 3 (tiga) bulan');
-    setModalGelPkl('Gel 1');
+    setModalGelManualOverride(false);
+    setModalGelPkl(
+      computeChronologicalGelombang({
+        dudi: initialDudiName,
+        tanggalAwal: start,
+        plotingList,
+        suratList,
+      })
+    );
     setModalStatus('rencana');
     setModalCatatan('');
     setModalOpen(true);
@@ -621,8 +867,22 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     setModalDudi(record.dudi);
     setModalKotaDudi(record.kota_dudi);
     setModalCqJabatan(record.cq_jabatan || 'HRD Manager');
+    setModalPkManualOverride(true);
     setModalProgramKeahlian(record.program_keahlian || record.jurusan || '');
-    setModalGelPkl(record.gel_pkl || 'Gel 1');
+
+    const autoGel = computeChronologicalGelombang({
+      dudi: record.dudi,
+      tanggalAwal: record.tanggal_awal_pkl,
+      plotingList,
+      suratList,
+      excludePlotingIds: new Set([record.id]),
+    });
+    const currentGel = (record.gel_pkl || '').trim();
+    const isManualGel =
+      Boolean(currentGel) && (!isStandardGelombangLabel(currentGel) || currentGel !== autoGel);
+    setModalGelManualOverride(isManualGel);
+    setModalGelPkl(currentGel || autoGel);
+
     setModalTanggalAwal(record.tanggal_awal_pkl);
     setModalTanggalAkhir(record.tanggal_akhir_pkl);
     setModalPeriodePkl(
@@ -708,6 +968,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       modalDudi.trim() !== resolvedDudiName;
 
     const now = Date.now();
+    const resolvedGelInput = modalGelPkl.trim() || autoModalGelPkl || 'Gel 1';
 
     if (editingRecord) {
       const updated: PlotingRecord = {
@@ -716,7 +977,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         kota_dudi: resolvedKotaDudi,
         cq_jabatan: resolvedCqJabatan,
         program_keahlian: modalProgramKeahlian.trim() || editingRecord.jurusan,
-        gel_pkl: modalGelPkl.trim() || 'Gel 1',
+        gel_pkl: resolvedGelInput,
         tanggal_awal_pkl: modalTanggalAwal.trim(),
         tanggal_akhir_pkl: modalTanggalAkhir.trim(),
         periode_pkl:
@@ -725,19 +986,33 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         status: modalStatus,
         catatan: modalCatatan.trim(),
         updated_at: now,
+        updatedBy: undefined,
+        updatedAt: now,
       };
-      const next = plotingList.map((p) => (p.id === editingRecord.id ? updated : p));
+      const rawNext = plotingList.map((p) => (p.id === editingRecord.id ? updated : p));
+      const finalNext =
+        !modalGelManualOverride && isStandardGelombangLabel(resolvedGelInput)
+          ? recalculateChronologicalGelombangForDudi({
+              plotingList: rawNext,
+              suratList,
+              dudi: resolvedDudiName,
+              targetRecordIds: new Set([editingRecord.id]),
+              updatedAt: now,
+            })
+          : rawNext;
+      const savedRec = finalNext.find((p) => p.id === editingRecord.id) || updated;
+
       onSavePlotingList(
-        renumberSequential(next),
-        `Memperbarui ploting ${updated.nama_siswa} → ${updated.dudi}`,
-        `Jadwal: ${updated.tanggal_awal_pkl} s/d ${updated.tanggal_akhir_pkl} · Status: ${getPlotingStatusMeta(updated.status).label}`,
+        renumberSequential(finalNext),
+        `Memperbarui ploting ${savedRec.nama_siswa} → ${savedRec.dudi}`,
+        `Jadwal: ${savedRec.tanggal_awal_pkl} s/d ${savedRec.tanggal_akhir_pkl} (${savedRec.gel_pkl}) · Status: ${getPlotingStatusMeta(savedRec.status).label}`,
         'UPDATE'
       );
       setModalOpen(false);
       onNotify(
         wasAutoCorrected
-          ? `Ploting ${updated.nama_siswa} diperbarui (DUDI otomatis disamakan ke Master: "${resolvedDudiName}").`
-          : `Ploting ${updated.nama_siswa} berhasil diperbarui.`,
+          ? `Ploting ${savedRec.nama_siswa} diperbarui (DUDI otomatis disamakan ke Master: "${resolvedDudiName}").`
+          : `Ploting ${savedRec.nama_siswa} berhasil diperbarui.`,
         'success'
       );
       return;
@@ -762,16 +1037,28 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       periode_pkl:
         modalPeriodePkl.trim() ||
         estimatePeriodeFromDates(modalTanggalAwal, modalTanggalAkhir),
-      gel_pkl: modalGelPkl.trim() || 'Gel 1',
+      gel_pkl: resolvedGelInput,
       status: modalStatus,
       catatan: modalCatatan.trim(),
       updated_at: now,
     }));
 
+    const combined = [...plotingList, ...newRecords];
+    const finalCombined =
+      !modalGelManualOverride && isStandardGelombangLabel(resolvedGelInput)
+        ? recalculateChronologicalGelombangForDudi({
+            plotingList: combined,
+            suratList,
+            dudi: resolvedDudiName,
+            targetRecordIds: new Set(newRecords.map((r) => r.id)),
+            updatedAt: now,
+          })
+        : combined;
+
     onSavePlotingList(
-      renumberSequential([...plotingList, ...newRecords]),
+      renumberSequential(finalCombined),
       `Menambahkan ${newRecords.length} ploting PKL ke ${resolvedDudiName}`,
-      `Jadwal: ${modalTanggalAwal} s/d ${modalTanggalAkhir} · Siswa: ${newRecords
+      `Jadwal: ${modalTanggalAwal} s/d ${modalTanggalAkhir} (${resolvedGelInput}) · Siswa: ${newRecords
         .map((r) => r.nama_siswa)
         .slice(0, 4)
         .join(', ')}${newRecords.length > 4 ? ` (+${newRecords.length - 4} lainnya)` : ''}`,
@@ -782,7 +1069,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       `${newRecords.length} siswa berhasil diplot ke ${resolvedDudiName} (${formatShortIndoRange(
         modalTanggalAwal,
         modalTanggalAkhir
-      )})${wasAutoCorrected ? ' [DUDI auto-sync ke Master]' : ''}.`,
+      )} · ${resolvedGelInput})${wasAutoCorrected ? ' [DUDI auto-sync ke Master]' : ''}.`,
       'success'
     );
   };
@@ -1674,13 +1961,22 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                       {/* 12 Month Timeline Grid Track */}
                       <td colSpan={12} className="p-0 align-middle relative border-b border-slate-200">
                         <div
+                          onDragOver={(e) => handleTrackDragOver(e, row.rowKey)}
+                          onDragLeave={(e) => {
+                            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                              setDragHover((prev) =>
+                                prev?.rowKey === row.rowKey ? null : prev
+                              );
+                            }
+                          }}
+                          onDrop={(e) => handleTrackDrop(e, row.rowKey)}
                           className="relative w-full min-w-[1200px] min-h-[54px]"
                           style={{
                             display: 'grid',
                             gridTemplateColumns: 'repeat(12, minmax(100px, 1fr))',
                           }}
                         >
-                          {/* Background Month Grid Cells (clickable to quick-add starting at that month) */}
+                          {/* Background Month Grid Cells (clickable to quick-add starting at that month, highlighted during drag) */}
                           <div
                             className="absolute inset-0 grid pointer-events-auto"
                             style={{ gridTemplateColumns: 'repeat(12, minmax(100px, 1fr))' }}
@@ -1688,17 +1984,51 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                             {MONTH_SHORT_LABELS.map((m, mIdx) => {
                               const isMonthFiltered =
                                 filterBulan !== 'SEMUA' && Number(filterBulan) === mIdx;
+                              const isHoveredRow =
+                                dragHover !== null &&
+                                dragHover.rowKey === row.rowKey &&
+                                dragState !== null;
+                              const hoverEndIdx = isHoveredRow
+                                ? Math.min(11, dragHover.targetMonthIdx + dragState.spanMonths - 1)
+                                : -1;
+                              const isDropSpanCell =
+                                isHoveredRow &&
+                                mIdx >= dragHover.targetMonthIdx &&
+                                mIdx <= hoverEndIdx;
+                              const isDropAnchorCell =
+                                isHoveredRow && mIdx === dragHover.targetMonthIdx;
+
                               return (
                                 <button
                                   key={m}
                                   type="button"
                                   onClick={() => openAddModal(row.siswa.id, mIdx)}
                                   title={`Klik untuk plot ${row.siswa.nama_siswa} mulai bulan ${MONTH_FULL_LABELS[mIdx]} ${selectedYear}`}
-                                  className={`h-full border-l border-slate-200/80 transition-colors flex items-center justify-center group/cell cursor-pointer ${
-                                    isMonthFiltered ? 'bg-blue-50/40' : 'hover:bg-blue-50/40'
+                                  className={`relative h-full border-l border-slate-200/80 transition-colors flex items-center justify-center group/cell cursor-pointer ${
+                                    isDropSpanCell
+                                      ? dragHover?.hasConflict
+                                        ? 'bg-red-100/85 ring-2 ring-inset ring-red-400 border-dashed z-10'
+                                        : 'bg-blue-100/80 ring-2 ring-inset ring-blue-500 border-dashed z-10'
+                                      : isMonthFiltered
+                                        ? 'bg-blue-50/40'
+                                        : 'hover:bg-blue-50/40'
                                   }`}
                                 >
-                                  <Plus className="w-3.5 h-3.5 text-blue-500 opacity-0 group-hover/cell:opacity-70 transition-opacity" />
+                                  {isDropAnchorCell && dragHover ? (
+                                    <span
+                                      className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold font-mono-tabular shadow-xs whitespace-nowrap z-20 ${
+                                        dragHover.hasConflict
+                                          ? 'bg-red-600 text-white'
+                                          : 'bg-blue-700 text-white'
+                                      }`}
+                                    >
+                                      {dragHover.hasConflict
+                                        ? 'Bentrok!'
+                                        : `→ ${dragHover.previewRangeText}`}
+                                    </span>
+                                  ) : (
+                                    <Plus className="w-3.5 h-3.5 text-blue-500 opacity-0 group-hover/cell:opacity-70 transition-opacity" />
+                                  )}
                                 </button>
                               );
                             })}
@@ -1722,21 +2052,59 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                                   record.tanggal_akhir_pkl,
                                   selectedYear
                                 );
+                                const isBeingDragged = dragState?.record.id === record.id;
+                                const isAnyDragging = dragState !== null;
+
                                 return (
-                                  <button
+                                  <div
                                     key={record.id}
-                                    type="button"
+                                    role="button"
+                                    tabIndex={0}
+                                    draggable
+                                    onDragStart={(e) => {
+                                      e.stopPropagation();
+                                      e.dataTransfer.effectAllowed = 'move';
+                                      e.dataTransfer.setData('text/plain', record.id);
+                                      setDragState({
+                                        record,
+                                        originRowKey: row.rowKey,
+                                        spanMonths: span.spanMonths,
+                                        origStartMonthIdx: span.startMonthIdx,
+                                      });
+                                    }}
+                                    onDragEnd={() => {
+                                      setDragState(null);
+                                      setDragHover(null);
+                                      justDraggedRef.current = true;
+                                      setTimeout(() => {
+                                        justDraggedRef.current = false;
+                                      }, 220);
+                                    }}
                                     onClick={(e) => {
                                       e.stopPropagation();
+                                      if (justDraggedRef.current) return;
                                       openEditModal(record);
                                     }}
-                                    title={`${record.dudi} (${record.tanggal_awal_pkl} s/d ${record.tanggal_akhir_pkl}) · ${meta.label}. Klik untuk edit / pindah / cetak surat.`}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        openEditModal(record);
+                                      }
+                                    }}
+                                    title={`${record.dudi} (${record.gel_pkl || 'Gel 1'} · ${record.tanggal_awal_pkl} s/d ${record.tanggal_akhir_pkl}) · ${meta.label}. Seret ke kiri/kanan untuk memindah bulan, atau klik untuk edit.`}
                                     style={{
                                       gridColumn: `${span.startMonthIdx + 1} / span ${span.spanMonths}`,
                                       gridRow: lane + 1,
                                     }}
-                                    className={`pointer-events-auto mx-0.5 px-2 py-1 rounded border text-left transition-colors cursor-pointer shadow-2xs flex items-center justify-between gap-2 min-w-0 ${meta.containerClass}`}
+                                    className={`${
+                                      isAnyDragging ? 'pointer-events-none' : 'pointer-events-auto'
+                                    } ${
+                                      isBeingDragged
+                                        ? 'opacity-45 ring-2 ring-blue-500 cursor-grabbing'
+                                        : 'cursor-grab active:cursor-grabbing'
+                                    } mx-0.5 px-2 py-1 rounded border text-left transition-all shadow-2xs flex items-center justify-between gap-1.5 min-w-0 select-none ${meta.containerClass}`}
                                   >
+                                    <GripVertical className="w-3 h-3 opacity-40 shrink-0" />
                                     <div className="min-w-0 flex-1">
                                       <div className="text-[11px] font-bold truncate leading-tight">
                                         {span.clippedStart ? '← ' : ''}
@@ -1744,7 +2112,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                                         {span.clippedEnd ? ' →' : ''}
                                       </div>
                                       <div className="text-[10px] font-mono-tabular truncate opacity-85 mt-0.5">
-                                        {shortRange}
+                                        {record.gel_pkl || 'Gel 1'} · {shortRange}
                                       </div>
                                     </div>
                                     <span
@@ -1752,7 +2120,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                                     >
                                       {meta.shortLabel}
                                     </span>
-                                  </button>
+                                  </div>
                                 );
                               })}
                             </div>
@@ -1962,14 +2330,18 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
                 <div className="sm:col-span-6">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Program Keahlian (Surat)
+                    Program Keahlian (Pilih / Ketik Manual)
                   </label>
-                  <input
-                    type="text"
+                  <ProgramKeahlianCombobox
                     value={modalProgramKeahlian}
-                    onChange={(e) => setModalProgramKeahlian(e.target.value)}
-                    placeholder="Teknik Kimia Industri"
-                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
+                    onChange={(val) => {
+                      setModalPkManualOverride(true);
+                      setModalProgramKeahlian(val);
+                    }}
+                    programKeahlianList={programKeahlianList}
+                    extraOptions={programKeahlianExtraOptions}
+                    placeholder="Pilih atau ketik Program Keahlian..."
+                    inputClassName="w-full pl-3 pr-14 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                   />
                 </div>
 
@@ -2008,19 +2380,23 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
                 <div className="sm:col-span-4">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Gelombang / Label
+                    Gelombang (Otomatis Kronologis)
                   </label>
-                  <select
+                  <GelombangInput
                     value={modalGelPkl}
-                    onChange={(e) => setModalGelPkl(e.target.value)}
-                    className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
-                  >
-                    {GELOMBANG_OPTIONS.map((g) => (
-                      <option key={g} value={g}>
-                        {g}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => {
+                      setModalGelManualOverride(true);
+                      setModalGelPkl(val);
+                    }}
+                    autoValue={autoModalGelPkl}
+                    isManualOverride={modalGelManualOverride}
+                    onResetToAuto={() => {
+                      setModalGelManualOverride(false);
+                      setModalGelPkl(autoModalGelPkl);
+                    }}
+                    options={GELOMBANG_OPTIONS}
+                    inputClassName="w-full pl-2.5 pr-16 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  />
                 </div>
 
                 <div className="sm:col-span-4">

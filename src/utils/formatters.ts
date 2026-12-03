@@ -1,4 +1,4 @@
-import { Dudi, JenisSurat, LampiranRecord, Siswa, SuratRecord } from '../types';
+import { Dudi, JenisSurat, LampiranRecord, PlotingRecord, Siswa, SuratRecord } from '../types';
 
 const BULAN_INDO = [
   'Januari',
@@ -54,6 +54,80 @@ export function normalizeIndoDateKey(dateStr: string): string {
   const parsed = parseIndoDate(dateStr);
   if (!parsed) return (dateStr || '').trim().toLowerCase();
   return `${parsed.getFullYear()}-${parsed.getMonth() + 1}-${parsed.getDate()}`;
+}
+
+/**
+ * Convert Indonesian date string to numeric year-month index (year * 12 + monthIdx)
+ * for chronological ordering across months/years.
+ */
+export function getMonthKey(dateStr: string | undefined | null): number | null {
+  const parsed = parseIndoDate(dateStr || '');
+  if (!parsed) return null;
+  return parsed.getFullYear() * 12 + parsed.getMonth();
+}
+
+export function isStandardGelombangLabel(gel: string | undefined | null): boolean {
+  const trimmed = (gel || '').trim();
+  if (!trimmed) return true;
+  return /^gel(?:ombang)?\s*\d+$/i.test(trimmed);
+}
+
+/**
+ * Compute automatic chronological Gelombang label ("Gel 1", "Gel 2", ...)
+ * based on existing active placements/letters for the target DUDI (or global year if DUDI empty).
+ */
+export function computeChronologicalGelombang(params: {
+  dudi?: string;
+  tanggalAwal: string;
+  plotingList?: PlotingRecord[];
+  suratList?: SuratRecord[];
+  excludePlotingIds?: Set<string>;
+  excludeSuratIds?: Set<string>;
+}): string {
+  const {
+    dudi,
+    tanggalAwal,
+    plotingList = [],
+    suratList = [],
+    excludePlotingIds,
+    excludeSuratIds,
+  } = params;
+
+  const targetMonthKey = getMonthKey(tanggalAwal);
+  if (targetMonthKey === null) return 'Gel 1';
+
+  const targetDudiKey = normalizeText(dudi);
+  const targetYear = Math.floor(targetMonthKey / 12);
+  const monthKeys = new Set<number>([targetMonthKey]);
+
+  plotingList.forEach((p) => {
+    if (excludePlotingIds?.has(p.id)) return;
+    if (p.status === 'pindah' || p.status === 'dibatalkan') return;
+    if (targetDudiKey) {
+      if (normalizeText(p.dudi) !== targetDudiKey) return;
+    } else {
+      const mk = getMonthKey(p.tanggal_awal_pkl);
+      if (mk === null || Math.floor(mk / 12) !== targetYear) return;
+    }
+    const mk = getMonthKey(p.tanggal_awal_pkl);
+    if (mk !== null) monthKeys.add(mk);
+  });
+
+  suratList.forEach((s) => {
+    if (excludeSuratIds?.has(s.id)) return;
+    if (targetDudiKey) {
+      if (normalizeText(s.dudi) !== targetDudiKey) return;
+    } else {
+      const mk = getMonthKey(s.tanggal_awal_pkl);
+      if (mk === null || Math.floor(mk / 12) !== targetYear) return;
+    }
+    const mk = getMonthKey(s.tanggal_awal_pkl);
+    if (mk !== null) monthKeys.add(mk);
+  });
+
+  const sortedKeys = Array.from(monthKeys).sort((a, b) => a - b);
+  const rank = sortedKeys.indexOf(targetMonthKey);
+  return `Gel ${rank >= 0 ? rank + 1 : 1}`;
 }
 
 export const PERIODE_PKL_OPTIONS = [
@@ -371,7 +445,20 @@ export function resolveArchiveViewForDudi(params: {
     // Fallback so an archive with only Permohonan can still be previewed if needed
     resolvedSurat.push(...rows);
   });
-  resolvedSurat.sort((a, b) => a.no - b.no);
+  const compareChrono = (
+    a: { tanggal_awal_pkl: string; tanggal_akhir_pkl: string; no: number },
+    b: { tanggal_awal_pkl: string; tanggal_akhir_pkl: string; no: number }
+  ) => {
+    const startA = parseIndoDate(a.tanggal_awal_pkl)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+    const startB = parseIndoDate(b.tanggal_awal_pkl)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+    if (startA !== startB) return startA - startB;
+    const endA = parseIndoDate(a.tanggal_akhir_pkl)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+    const endB = parseIndoDate(b.tanggal_akhir_pkl)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+    if (endA !== endB) return endA - endB;
+    return a.no - b.no;
+  };
+
+  resolvedSurat.sort(compareChrono);
 
   const lampWaveBuckets = new Map<string, LampiranRecord[]>();
   allDudiLampiran.forEach((l) => {
@@ -425,9 +512,35 @@ export function resolveArchiveViewForDudi(params: {
     }
     resolvedLampiran.push(...rows);
   });
-  resolvedLampiran.sort((a, b) => a.no - b.no);
+  resolvedLampiran.sort(compareChrono);
 
-  return { suratRows: resolvedSurat, lampiranRows: resolvedLampiran };
+  // Auto-fill chronological Gelombang fallback if any row has blank gel_pkl
+  const dudiMonthKeys = Array.from(
+    new Set(
+      [...resolvedSurat, ...resolvedLampiran]
+        .map((item) => getMonthKey(item.tanggal_awal_pkl))
+        .filter((k): k is number => k !== null)
+    )
+  ).sort((a, b) => a - b);
+
+  const resolveAutoGel = (tanggalAwal: string, existingGel: string) => {
+    if ((existingGel || '').trim()) return existingGel;
+    const mk = getMonthKey(tanggalAwal);
+    if (mk === null) return 'Gel 1';
+    const rank = dudiMonthKeys.indexOf(mk);
+    return `Gel ${rank >= 0 ? rank + 1 : 1}`;
+  };
+
+  return {
+    suratRows: resolvedSurat.map((s) => ({
+      ...s,
+      gel_pkl: resolveAutoGel(s.tanggal_awal_pkl, s.gel_pkl),
+    })),
+    lampiranRows: resolvedLampiran.map((l) => ({
+      ...l,
+      gel_pkl: resolveAutoGel(l.tanggal_awal_pkl, l.gel_pkl),
+    })),
+  };
 }
 
 export interface PermohonanSourceResult {

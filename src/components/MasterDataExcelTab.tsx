@@ -47,12 +47,14 @@ import {
   compareIndoAlpha,
   generateUid,
   getNextNumber,
+  mapStudentJurusanToOfficial,
   normalizeText,
   renumberSequential,
   sortDudiAlphabetical,
 } from '../utils/formatters';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CqCombobox } from './CqCombobox';
+import { ProgramKeahlianCombobox } from './ProgramKeahlianCombobox';
 
 interface MasterDataExcelTabProps {
   db: AppDatabase;
@@ -108,13 +110,14 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
   // Siswa Form State
   const [editingSiswaId, setEditingSiswaId] = useState<string | null>(null);
   const [siswaSearch, setSiswaSearch] = useState('');
+  const [siswaJurusanManual, setSiswaJurusanManual] = useState(false);
   const [siswaForm, setSiswaForm] = useState<Omit<Siswa, 'id' | 'no'>>({
     nama_siswa: '',
     nipd: '',
     ttl: '',
     alamat: '',
     jk: 'L',
-    jurusan: 'TEKNIK KIMIA INDUSTRI',
+    jurusan: 'Teknik Kimia Industri',
     rombel: '',
   });
 
@@ -320,15 +323,22 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
     return getNextNumber(db.siswa);
   }, [db.siswa, editingSiswaId]);
 
+  const siswaJurusanExtraOptions = useMemo(() => {
+    const set = new Set<string>();
+    db.siswa.forEach((s) => s.jurusan && set.add(s.jurusan));
+    return Array.from(set).sort(compareIndoAlpha);
+  }, [db.siswa]);
+
   const clearSiswaForm = () => {
     setEditingSiswaId(null);
+    setSiswaJurusanManual(false);
     setSiswaForm({
       nama_siswa: '',
       nipd: '',
       ttl: '',
       alamat: '',
       jk: 'L',
-      jurusan: 'TEKNIK KIMIA INDUSTRI',
+      jurusan: 'Teknik Kimia Industri',
       rombel: '',
     });
   };
@@ -912,13 +922,18 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 </select>
               </div>
               <div className="md:col-span-4">
-                <label className="block text-xs font-medium text-slate-700 mb-1">JURUSAN</label>
-                <input
-                  type="text"
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  JURUSAN / PROGRAM KEAHLIAN
+                </label>
+                <ProgramKeahlianCombobox
                   value={siswaForm.jurusan}
-                  onChange={(e) => setSiswaForm((p) => ({ ...p, jurusan: e.target.value }))}
-                  placeholder="TEKNIK KIMIA INDUSTRI"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                  onChange={(val) => {
+                    setSiswaJurusanManual(true);
+                    setSiswaForm((p) => ({ ...p, jurusan: val }));
+                  }}
+                  programKeahlianList={db.programKeahlianList}
+                  extraOptions={siswaJurusanExtraOptions}
+                  placeholder="Pilih atau ketik Jurusan / Program Keahlian..."
                 />
               </div>
               <div className="md:col-span-2">
@@ -926,7 +941,15 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 <input
                   type="text"
                   value={siswaForm.rombel}
-                  onChange={(e) => setSiswaForm((p) => ({ ...p, rombel: e.target.value }))}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const mappedJur = !siswaJurusanManual ? mapStudentJurusanToOfficial(val) : null;
+                    setSiswaForm((p) => ({
+                      ...p,
+                      rombel: val,
+                      jurusan: mappedJur || p.jurusan,
+                    }));
+                  }}
                   placeholder="XI TKI 2"
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
                 />
@@ -1070,6 +1093,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                         key={row.id}
                         onClick={() => {
                           setEditingSiswaId(row.id);
+                          setSiswaJurusanManual(true);
                           setSiswaForm({
                             nama_siswa: row.nama_siswa,
                             nipd: row.nipd,

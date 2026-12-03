@@ -2203,6 +2203,7 @@ export default function App() {
               programKeahlianList={db.programKeahlianList}
               suratList={db.surat}
               lampiranList={db.lampiran}
+              plotingList={db.ploting}
               settings={db.settings}
               editingSurat={editingSurat}
               plotingPrefill={plotingPrefill}
@@ -2226,6 +2227,7 @@ export default function App() {
               cqList={db.cqList}
               programKeahlianList={db.programKeahlianList}
               plotingList={db.ploting}
+              suratList={db.surat}
               settings={db.settings}
               onSavePlotingList={handleSavePlotingList}
               onAddMasterDudiFromPloting={handleAddMasterDudiFromPloting}
@@ -2294,6 +2296,8 @@ export default function App() {
                   suratList={db.surat}
                   dudiList={db.dudi}
                   cqList={db.cqList}
+                  programKeahlianList={db.programKeahlianList}
+                  plotingList={db.ploting}
                   lampiranList={db.lampiran}
                   tempatSurat={db.settings.tempatSurat}
                   onAdd={handleAddSurat}
@@ -2318,6 +2322,8 @@ export default function App() {
                   siswaList={db.siswa}
                   dudiList={db.dudi}
                   suratList={db.surat}
+                  programKeahlianList={db.programKeahlianList}
+                  plotingList={db.ploting}
                   onAdd={handleAddLampiran}
                   onUpdate={handleUpdateLampiran}
                   onSaveAll={handleSaveAllLampiran}

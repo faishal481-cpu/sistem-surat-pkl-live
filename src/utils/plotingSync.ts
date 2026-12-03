@@ -7,9 +7,13 @@ import {
   SuratRecord,
 } from '../types';
 import {
+  computeChronologicalGelombang,
   estimatePeriodeFromDates,
   generateUid,
+  getMonthKey,
   inferSuratStage,
+  isStandardGelombangLabel,
+  isoDateToIndo,
   normalizeIndoDateKey,
   normalizeText,
   parseIndoDate,
@@ -473,5 +477,134 @@ export function assignPlotingLanesForYear(
       laneEndMonths[assignedLane] = item.span.endMonthIdx;
     }
     return { ...item, lane: assignedLane };
+  });
+}
+
+function formatDateObjToIso(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+/**
+ * Shift a placement's start and end dates to a target (year, monthIdx)
+ * while preserving the exact inclusive month duration.
+ */
+export function shiftPlotingDatesToMonth(
+  startIndo: string,
+  endIndo: string,
+  targetYear: number,
+  targetMonthIdx: number
+): { tanggalAwal: string; tanggalAkhir: string; periodePkl: string } | null {
+  const sRaw = parseIndoDate(startIndo);
+  const eRaw = parseIndoDate(endIndo);
+  if (!sRaw || !eRaw) return null;
+
+  const s = sRaw <= eRaw ? sRaw : eRaw;
+  const e = sRaw <= eRaw ? eRaw : sRaw;
+
+  const lastDayOfOrigEndMonth = new Date(e.getFullYear(), e.getMonth() + 1, 0).getDate();
+  const isMonthBoundaryAligned = s.getDate() <= 5 && e.getDate() >= lastDayOfOrigEndMonth - 3;
+
+  let durationMonths =
+    (e.getFullYear() - s.getFullYear()) * 12 + (e.getMonth() - s.getMonth()) + 1;
+  if (durationMonths > 1 && e.getDate() <= s.getDate()) {
+    durationMonths -= 1;
+  }
+  durationMonths = Math.max(1, durationMonths);
+
+  let newStart: Date;
+  let newEnd: Date;
+
+  if (isMonthBoundaryAligned) {
+    newStart = new Date(targetYear, targetMonthIdx, 1);
+    newEnd = new Date(targetYear, targetMonthIdx + durationMonths, 0);
+  } else {
+    const startMaxDay = new Date(targetYear, targetMonthIdx + 1, 0).getDate();
+    newStart = new Date(targetYear, targetMonthIdx, Math.min(s.getDate(), startMaxDay));
+
+    const monthDiff = (e.getFullYear() - s.getFullYear()) * 12 + (e.getMonth() - s.getMonth());
+    const rawEndMonthDate = new Date(targetYear, targetMonthIdx + monthDiff, 1);
+    const endMaxDay = new Date(
+      rawEndMonthDate.getFullYear(),
+      rawEndMonthDate.getMonth() + 1,
+      0
+    ).getDate();
+    newEnd = new Date(
+      rawEndMonthDate.getFullYear(),
+      rawEndMonthDate.getMonth(),
+      Math.min(e.getDate(), endMaxDay)
+    );
+  }
+
+  const tanggalAwal = isoDateToIndo(formatDateObjToIso(newStart));
+  const tanggalAkhir = isoDateToIndo(formatDateObjToIso(newEnd));
+  const periodePkl =
+    estimatePeriodeFromDates(tanggalAwal, tanggalAkhir) ||
+    `Periode ${durationMonths} bulan`;
+
+  return { tanggalAwal, tanggalAkhir, periodePkl };
+}
+
+/**
+ * Recompute chronological Gelombang ("Gel 1", "Gel 2", ...) for placements of a given DUDI.
+ * Always updates `targetRecordId` if its label is standard/empty, and keeps planning ('rencana')
+ * items in chronological order while respecting custom manual labels (e.g., "Khusus").
+ */
+export function recalculateChronologicalGelombangForDudi(params: {
+  plotingList: PlotingRecord[];
+  suratList?: SuratRecord[];
+  dudi: string;
+  targetRecordIds?: Set<string>;
+  updatedAt?: number;
+}): PlotingRecord[] {
+  const { plotingList, suratList = [], dudi, targetRecordIds, updatedAt } = params;
+  const dudiKey = normalizeText(dudi);
+  if (!dudiKey) return plotingList;
+
+  const monthKeys = new Set<number>();
+  plotingList.forEach((p) => {
+    if (!isPlotingActiveStatus(p.status)) return;
+    if (normalizeText(p.dudi) !== dudiKey) return;
+    const mk = getMonthKey(p.tanggal_awal_pkl);
+    if (mk !== null) monthKeys.add(mk);
+  });
+  suratList.forEach((s) => {
+    if (normalizeText(s.dudi) !== dudiKey) return;
+    const mk = getMonthKey(s.tanggal_awal_pkl);
+    if (mk !== null) monthKeys.add(mk);
+  });
+
+  const sortedMonthKeys = Array.from(monthKeys).sort((a, b) => a - b);
+  if (sortedMonthKeys.length === 0) return plotingList;
+
+  return plotingList.map((p) => {
+    if (normalizeText(p.dudi) !== dudiKey) return p;
+    if (!isPlotingActiveStatus(p.status)) return p;
+    if (!isStandardGelombangLabel(p.gel_pkl)) return p;
+
+    const isTarget = Boolean(targetRecordIds?.has(p.id));
+    if (!isTarget && p.status !== 'rencana' && (p.gel_pkl || '').trim()) {
+      return p;
+    }
+
+    const mk = getMonthKey(p.tanggal_awal_pkl);
+    const nextGel =
+      mk !== null
+        ? `Gel ${Math.max(1, sortedMonthKeys.indexOf(mk) + 1)}`
+        : computeChronologicalGelombang({
+            dudi: p.dudi,
+            tanggalAwal: p.tanggal_awal_pkl,
+            plotingList,
+            suratList,
+          });
+
+    if (p.gel_pkl === nextGel) return p;
+    return {
+      ...p,
+      gel_pkl: nextGel,
+      updated_at: updatedAt ?? p.updated_at,
+    };
   });
 }

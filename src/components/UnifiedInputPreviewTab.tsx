@@ -25,6 +25,7 @@ import {
   LampiranRecord,
   PaperSize,
   PlotingDraftPrefill,
+  PlotingRecord,
   ProgramKeahlianItem,
   SchoolSettings,
   Siswa,
@@ -33,6 +34,7 @@ import {
 import { matchDudiWithMaster } from '../utils/dudiMatching';
 import {
   compareIndoAlpha,
+  computeChronologicalGelombang,
   countMatchingLampiran,
   detectOfficialJurusansFromStudents,
   estimatePeriodeFromDates,
@@ -42,6 +44,7 @@ import {
   getLampiranForSuratRow,
   getNextNumber,
   inferSuratStage,
+  isStandardGelombangLabel,
   isoDateToIndo,
   normalizeIndoDateKey,
   normalizeText,
@@ -58,12 +61,14 @@ import {
 } from '../utils/overlapValidation';
 import { buildPdfFilename, exportOfficialDocumentToPdf } from '../utils/pdfExport';
 import { CqCombobox } from './CqCombobox';
+import { GelombangInput } from './GelombangInput';
 import { IndoDateInput } from './IndoDateInput';
 import {
   OfficialLetterPreview,
   PreviewLampiranGroup,
   PreviewSuratRow,
 } from './OfficialLetterPreview';
+import { ProgramKeahlianCombobox } from './ProgramKeahlianCombobox';
 import { ScheduleConflictModal } from './ScheduleConflictModal';
 
 interface UnifiedInputPreviewTabProps {
@@ -73,6 +78,7 @@ interface UnifiedInputPreviewTabProps {
   programKeahlianList: ProgramKeahlianItem[];
   suratList: SuratRecord[];
   lampiranList: LampiranRecord[];
+  plotingList?: PlotingRecord[];
   settings: SchoolSettings;
   editingSurat: SuratRecord | null;
   plotingPrefill?: PlotingDraftPrefill | null;
@@ -89,7 +95,7 @@ interface UnifiedInputPreviewTabProps {
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
-const GELOMBANG_OPTIONS = ['Gel 1', 'Gel 2', 'Gel 3', 'Gel 4'];
+const GELOMBANG_OPTIONS = ['Gel 1', 'Gel 2', 'Gel 3', 'Gel 4', 'Gel 5', 'Gel 6', 'Khusus'];
 
 function getTodayIso(): string {
   const now = new Date();
@@ -106,6 +112,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   programKeahlianList,
   suratList,
   lampiranList,
+  plotingList = [],
   settings,
   editingSurat,
   plotingPrefill,
@@ -143,6 +150,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   });
 
   const [gelPkl, setGelPkl] = useState<string>('Gel 1');
+  const [gelManualOverride, setGelManualOverride] = useState<boolean>(false);
   const [tanggalAwal, setTanggalAwal] = useState<string>('4 Januari 2027');
   const [tanggalAkhir, setTanggalAkhir] = useState<string>('30 Maret 2027');
   const [periodePkl, setPeriodePkl] = useState<string>('Periode 3 (tiga) bulan');
@@ -172,6 +180,29 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const skipAutoSyncOnceRef = useRef<boolean>(false);
   const skipNextAutoJurusanRef = useRef<boolean>(false);
   const lastAutoJurusanSigRef = useRef<string>('');
+  const lastPrefillNonceRef = useRef<number | null>(null);
+
+  const autoGelPkl = useMemo(() => {
+    return computeChronologicalGelombang({
+      dudi: dudiInput,
+      tanggalAwal,
+      plotingList,
+      suratList,
+      excludeSuratIds: editingSurat ? new Set([editingSurat.id]) : undefined,
+    });
+  }, [dudiInput, tanggalAwal, plotingList, suratList, editingSurat]);
+
+  useEffect(() => {
+    if (gelManualOverride) return;
+    setGelPkl(autoGelPkl);
+  }, [gelManualOverride, autoGelPkl]);
+
+  const programKeahlianExtraOptions = useMemo(() => {
+    const set = new Set<string>();
+    siswaList.forEach((s) => s.jurusan && set.add(s.jurusan));
+    suratList.forEach((s) => s.program_keahlian && set.add(s.program_keahlian));
+    return Array.from(set).sort(compareIndoAlpha);
+  }, [siswaList, suratList]);
 
   const permohonanSource = useMemo(() => {
     if (jenisSurat !== 'pengantar') return null;
@@ -244,7 +275,21 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     setKotaDudi(editingSurat.kota_dudi || '');
     setCqJabatan(editingSurat.cq_jabatan || '');
     setProgramKeahlian(editingSurat.program_keahlian || '');
-    setGelPkl(editingSurat.gel_pkl || 'Gel 1');
+
+    const loadedGel = (editingSurat.gel_pkl || '').trim();
+    const expectedAutoGel = computeChronologicalGelombang({
+      dudi: editingSurat.dudi || '',
+      tanggalAwal: editingSurat.tanggal_awal_pkl || '',
+      plotingList,
+      suratList,
+      excludeSuratIds: new Set([editingSurat.id]),
+    });
+    const isManualGel =
+      Boolean(loadedGel) &&
+      (!isStandardGelombangLabel(loadedGel) || loadedGel !== expectedAutoGel);
+    setGelManualOverride(isManualGel);
+    setGelPkl(loadedGel || expectedAutoGel);
+
     setTanggalAwal(editingSurat.tanggal_awal_pkl || '');
     setTanggalAkhir(editingSurat.tanggal_akhir_pkl || '');
     setPeriodePkl(editingSurat.periode_pkl || 'Periode 3 (tiga) bulan');
@@ -285,7 +330,12 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
   // Hydrate form from 1-click "Buat Surat Permohonan / Pengantar" trigger inside Ploting & Timetable PKL
   useEffect(() => {
-    if (!plotingPrefill) return;
+    if (!plotingPrefill) {
+      lastPrefillNonceRef.current = null;
+      return;
+    }
+    if (lastPrefillNonceRef.current === plotingPrefill.nonce) return;
+    lastPrefillNonceRef.current = plotingPrefill.nonce;
 
     skipAutoSyncOnceRef.current = true;
     lastAutoSyncKeyRef.current = `${plotingPrefill.jenisSurat}|${normalizeText(
@@ -299,7 +349,19 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     if (plotingPrefill.programKeahlian) {
       setProgramKeahlian(plotingPrefill.programKeahlian);
     }
-    setGelPkl(plotingPrefill.gelPkl || 'Gel 1');
+    const prefillGel = (plotingPrefill.gelPkl || '').trim();
+    const expectedPrefillAuto = computeChronologicalGelombang({
+      dudi: plotingPrefill.dudi || '',
+      tanggalAwal: plotingPrefill.tanggalAwal || '',
+      plotingList,
+      suratList,
+    });
+    const isManualPrefillGel =
+      Boolean(prefillGel) &&
+      (!isStandardGelombangLabel(prefillGel) || prefillGel !== expectedPrefillAuto);
+    setGelManualOverride(isManualPrefillGel);
+    setGelPkl(prefillGel || expectedPrefillAuto);
+
     setTanggalAwal(plotingPrefill.tanggalAwal || '');
     setTanggalAkhir(plotingPrefill.tanggalAkhir || '');
     setPeriodePkl(
@@ -310,7 +372,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     setSelectedSiswaIds(plotingPrefill.siswaIds || []);
     setPreviewMode('draft');
     setLayoutView('split');
-  }, [plotingPrefill]);
+  }, [plotingPrefill, plotingList, suratList]);
 
   // Auto-populate Surat Pengantar PKL from saved Surat Permohonan PKL when selecting Pengantar / DUDI / Gelombang
   useEffect(() => {
@@ -1220,13 +1282,15 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                       Deteksi Otomatis ({detectedJurusansFromStudents.length})
                     </button>
                   </div>
-                  <input
-                    type="text"
-                    value={programKeahlian}
-                    onChange={(e) => setProgramKeahlian(e.target.value)}
-                    placeholder="Otomatis terisi saat memilih siswa, atau centang/ketik manual..."
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md mb-2 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-                  />
+                  <div className="mb-2">
+                    <ProgramKeahlianCombobox
+                      value={programKeahlian}
+                      onChange={setProgramKeahlian}
+                      programKeahlianList={programKeahlianList}
+                      extraOptions={programKeahlianExtraOptions}
+                      placeholder="Pilih atau ketik Program Keahlian (otomatis terdeteksi dari siswa)..."
+                    />
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
                     {OFFICIAL_JURUSAN_OPTIONS.map((jur) => {
                       const active = checkedJurusans.includes(jur);
@@ -1252,24 +1316,27 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                   </div>
                 </div>
 
-                <div className="sm:col-span-4">
+                <div className="sm:col-span-5">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Gelombang PKL
+                    Gelombang PKL (Otomatis)
                   </label>
-                  <select
+                  <GelombangInput
                     value={gelPkl}
-                    onChange={(e) => setGelPkl(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
-                  >
-                    {GELOMBANG_OPTIONS.map((g) => (
-                      <option key={g} value={g}>
-                        {g}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => {
+                      setGelManualOverride(true);
+                      setGelPkl(val);
+                    }}
+                    autoValue={autoGelPkl}
+                    isManualOverride={gelManualOverride}
+                    onResetToAuto={() => {
+                      setGelManualOverride(false);
+                      setGelPkl(autoGelPkl);
+                    }}
+                    options={GELOMBANG_OPTIONS}
+                  />
                 </div>
 
-                <div className="sm:col-span-8">
+                <div className="sm:col-span-7">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
                     Periode PKL
                   </label>
