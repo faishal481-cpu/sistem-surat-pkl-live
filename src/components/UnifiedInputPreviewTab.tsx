@@ -170,12 +170,8 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const [lampiranOrientation, setLampiranOrientation] =
     useState<LampiranOrientation>('landscape');
   const [zoom, setZoom] = useState<number>(62);
-  const [showStamp, setShowStamp] = useState<boolean>(() => Boolean(settings.showBuiltInStamp));
+  const [showStamp, setShowStamp] = useState<boolean>(false);
   const [conflictModalItems, setConflictModalItems] = useState<ScheduleConflictItem[]>([]);
-
-  useEffect(() => {
-    setShowStamp(Boolean(settings.showBuiltInStamp));
-  }, [settings.showBuiltInStamp]);
   const [showConflictModal, setShowConflictModal] = useState<boolean>(false);
 
   const lastAutoSyncKeyRef = useRef<string>('');
@@ -326,6 +322,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       setSelectedSiswaIds(matchedSiswaIds);
     }
 
+    setShowStamp(false);
     setPreviewMode('draft');
     setLayoutView('split');
   }, [editingSurat, lampiranList, suratList, siswaList, settings.tempatSurat]);
@@ -372,6 +369,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         'Periode 3 (tiga) bulan'
     );
     setSelectedSiswaIds(plotingPrefill.siswaIds || []);
+    setShowStamp(false);
     setPreviewMode('draft');
     setLayoutView('split');
   }, [plotingPrefill, plotingList, suratList]);

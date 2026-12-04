@@ -18,8 +18,11 @@ import {
   FilterX,
   GitMerge,
   GripVertical,
+  Maximize2,
+  Minimize2,
   Plus,
   PlusCircle,
+  RotateCcw,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -29,6 +32,8 @@ import {
   Upload,
   Users,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   CqJabatanItem,
@@ -140,8 +145,48 @@ interface PlotingDragHover {
   shiftedStart: string;
   shiftedEnd: string;
   shiftedPeriode: string;
+  peerCount: number;
   hasConflict: boolean;
   conflictMsg: string;
+}
+
+type PlotingFilterStatus =
+  | 'semua'
+  | 'sudah'
+  | 'belum'
+  | 'rencana'
+  | 'permohonan'
+  | 'pengantar'
+  | 'pindah'
+  | 'dibatalkan';
+
+const MATRIX_ZOOM_LEVELS = [70, 80, 90, 100, 110, 125] as const;
+
+function findGroupPeerPlotingRecords(
+  sourceRecord: PlotingRecord,
+  list: PlotingRecord[]
+): PlotingRecord[] {
+  if (!isPlotingActiveStatus(sourceRecord.status)) {
+    return [sourceRecord];
+  }
+  const targetDudi = normalizeText(sourceRecord.dudi);
+  const targetGel = normalizeText(sourceRecord.gel_pkl || 'Gel 1');
+  const targetStart = normalizeIndoDateKey(sourceRecord.tanggal_awal_pkl);
+  const targetEnd = normalizeIndoDateKey(sourceRecord.tanggal_akhir_pkl);
+
+  const peers = list.filter(
+    (p) =>
+      isPlotingActiveStatus(p.status) &&
+      normalizeText(p.dudi) === targetDudi &&
+      normalizeText(p.gel_pkl || 'Gel 1') === targetGel &&
+      normalizeIndoDateKey(p.tanggal_awal_pkl) === targetStart &&
+      normalizeIndoDateKey(p.tanggal_akhir_pkl) === targetEnd
+  );
+
+  if (!peers.some((p) => p.id === sourceRecord.id)) {
+    return [sourceRecord, ...peers];
+  }
+  return peers;
 }
 
 interface DudiDateGroupSummary {
@@ -223,9 +268,14 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   const [filterJurusan, setFilterJurusan] = useState('SEMUA');
   const [filterDudi, setFilterDudi] = useState('SEMUA');
   const [filterBulan, setFilterBulan] = useState<string>('SEMUA');
-  const [filterStatus, setFilterStatus] = useState<'semua' | 'sudah' | 'belum'>('semua');
+  const [filterStatus, setFilterStatus] = useState<PlotingFilterStatus>('semua');
   const [showInactiveHistory, setShowInactiveHistory] = useState(true);
   const [showDudiRekap, setShowDudiRekap] = useState(true);
+  const [rekapDudiSearch, setRekapDudiSearch] = useState('');
+
+  // Fullscreen & Zoom Controls State
+  const [isMatrixFullscreen, setIsMatrixFullscreen] = useState(false);
+  const [matrixZoom, setMatrixZoom] = useState<number>(100);
 
   // Audit Conflict Panel State
   const [auditIssues, setAuditIssues] = useState<PlotingAuditIssue[] | null>(null);
@@ -233,6 +283,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   // Add / Edit Modal State
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<PlotingRecord | null>(null);
+  const [modalSyncGroupDates, setModalSyncGroupDates] = useState(true);
   const [modalSiswaIds, setModalSiswaIds] = useState<string[]>([]);
   const [modalSiswaSearch, setModalSiswaSearch] = useState('');
   const [modalSiswaKelas, setModalSiswaKelas] = useState('SEMUA');
@@ -443,7 +494,25 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         return false;
       }
 
-      const relevantPlacements = showInactiveHistory ? allPlacements : activePlacements;
+      if (filterStatus === 'sudah' && activePlacements.length === 0) return false;
+      if (filterStatus === 'belum' && activePlacements.length > 0) return false;
+
+      const isSpecificPlotingStatus =
+        filterStatus === 'rencana' ||
+        filterStatus === 'permohonan' ||
+        filterStatus === 'pengantar' ||
+        filterStatus === 'pindah' ||
+        filterStatus === 'dibatalkan';
+
+      const relevantPlacements = isSpecificPlotingStatus
+        ? allPlacements.filter((p) => p.status === filterStatus)
+        : showInactiveHistory
+          ? allPlacements
+          : activePlacements;
+
+      if (isSpecificPlotingStatus && relevantPlacements.length === 0) {
+        return false;
+      }
 
       if (filterDudi !== 'SEMUA') {
         const hasDudi = relevantPlacements.some(
@@ -465,9 +534,6 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         });
         if (!coversMonth) return false;
       }
-
-      if (filterStatus === 'sudah' && activePlacements.length === 0) return false;
-      if (filterStatus === 'belum' && activePlacements.length > 0) return false;
 
       return true;
     });
@@ -580,6 +646,18 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     };
   }, [filteredStudentRows, filterDudi, filterBulan, selectedYear, dudiList, siswaList]);
 
+  const filteredRekapDudiGroups = useMemo(() => {
+    const q = normalizeText(rekapDudiSearch);
+    if (!q) return summaryStats.dudiGroups;
+    return summaryStats.dudiGroups.filter(
+      (g) =>
+        normalizeText(g.dudi).includes(q) ||
+        normalizeText(g.kotaDudi).includes(q) ||
+        normalizeText(g.gelPkl).includes(q) ||
+        normalizeText(g.programKeahlian).includes(q)
+    );
+  }, [summaryStats.dudiGroups, rekapDudiSearch]);
+
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
     filterKelas !== 'SEMUA' ||
@@ -621,9 +699,38 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     });
   }, [dedupedMasterSiswaList, modalSiswaSearch, modalSiswaKelas]);
 
+  const editingGroupPeers = useMemo(() => {
+    if (!editingRecord) return [];
+    return findGroupPeerPlotingRecords(editingRecord, plotingList);
+  }, [editingRecord, plotingList]);
+
+  const modalDatesChanged = Boolean(
+    editingRecord &&
+      (normalizeIndoDateKey(modalTanggalAwal) !==
+        normalizeIndoDateKey(editingRecord.tanggal_awal_pkl) ||
+        normalizeIndoDateKey(modalTanggalAkhir) !==
+          normalizeIndoDateKey(editingRecord.tanggal_akhir_pkl))
+  );
+
+  const shouldSyncGroupDates = Boolean(
+    editingRecord &&
+      modalSyncGroupDates &&
+      modalDatesChanged &&
+      editingGroupPeers.length > 1 &&
+      isPlotingActiveStatus(editingRecord.status) &&
+      isPlotingActiveStatus(modalStatus)
+  );
+
   // Real-time Anti-Overlap Check inside Add/Edit Modal
   const modalCandidates = useMemo(() => {
     if (editingRecord) {
+      if (shouldSyncGroupDates) {
+        return editingGroupPeers.map((peer) => ({
+          id: peer.siswa_id,
+          nama_siswa: peer.nama_siswa,
+          nipd: peer.nipd,
+        }));
+      }
       return [
         {
           id: editingRecord.siswa_id,
@@ -634,7 +741,15 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     }
     const idSet = new Set(modalSiswaIds);
     return siswaList.filter((s) => idSet.has(s.id));
-  }, [editingRecord, modalSiswaIds, siswaList]);
+  }, [editingRecord, shouldSyncGroupDates, editingGroupPeers, modalSiswaIds, siswaList]);
+
+  const modalExcludePlotingIds = useMemo(() => {
+    if (!editingRecord) return undefined;
+    if (shouldSyncGroupDates) {
+      return new Set(editingGroupPeers.map((p) => p.id));
+    }
+    return new Set([editingRecord.id]);
+  }, [editingRecord, shouldSyncGroupDates, editingGroupPeers]);
 
   const modalConflicts: PlotingConflictDetail[] = useMemo(() => {
     if (!modalOpen || !isPlotingActiveStatus(modalStatus)) return [];
@@ -643,7 +758,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       startDate: modalTanggalAwal,
       endDate: modalTanggalAkhir,
       plotingList,
-      excludePlotingIds: editingRecord ? new Set([editingRecord.id]) : undefined,
+      excludePlotingIds: modalExcludePlotingIds,
     });
   }, [
     modalOpen,
@@ -652,7 +767,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     modalTanggalAwal,
     modalTanggalAkhir,
     plotingList,
-    editingRecord,
+    modalExcludePlotingIds,
   ]);
 
   // Conflict map across all siswa in Add Modal so user sees warnings beside checkboxes too
@@ -689,9 +804,9 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       tanggalAwal: modalTanggalAwal,
       plotingList,
       suratList,
-      excludePlotingIds: editingRecord ? new Set([editingRecord.id]) : undefined,
+      excludePlotingIds: modalExcludePlotingIds,
     });
-  }, [modalDudi, modalTanggalAwal, plotingList, suratList, editingRecord]);
+  }, [modalDudi, modalTanggalAwal, plotingList, suratList, modalExcludePlotingIds]);
 
   useEffect(() => {
     if (!modalOpen || modalGelManualOverride) return;
@@ -740,19 +855,20 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     );
     if (!shifted) return null;
 
+    const groupPeers = findGroupPeerPlotingRecords(state.record, plotingList);
+    const groupPeerIds = new Set(groupPeers.map((p) => p.id));
+
     const conflicts = isPlotingActiveStatus(state.record.status)
       ? findPlotingConflicts({
-          candidates: [
-            {
-              id: state.record.siswa_id,
-              nama_siswa: state.record.nama_siswa,
-              nipd: state.record.nipd,
-            },
-          ],
+          candidates: groupPeers.map((p) => ({
+            id: p.siswa_id,
+            nama_siswa: p.nama_siswa,
+            nipd: p.nipd,
+          })),
           startDate: shifted.tanggalAwal,
           endDate: shifted.tanggalAkhir,
           plotingList,
-          excludePlotingIds: new Set([state.record.id]),
+          excludePlotingIds: groupPeerIds,
         })
       : [];
 
@@ -767,10 +883,11 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       shiftedStart: shifted.tanggalAwal,
       shiftedEnd: shifted.tanggalAkhir,
       shiftedPeriode: shifted.periodePkl,
+      peerCount: groupPeers.length,
       hasConflict: conflicts.length > 0,
       conflictMsg:
         conflicts.length > 0
-          ? `Bentrok dengan ${conflicts[0].existingRecord.dudi} (${conflicts[0].overlapRangeText})`
+          ? `${conflicts[0].siswaName} bentrok dengan ${conflicts[0].existingRecord.dudi} (${conflicts[0].overlapRangeText})`
           : '',
     };
   };
@@ -820,15 +937,18 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
     if (hover.hasConflict) {
       onNotify(
-        `Gagal memindahkan jadwal ${currentDrag.record.nama_siswa}! ${hover.conflictMsg}.`,
+        `Gagal memindahkan jadwal ${currentDrag.record.dudi}! ${hover.conflictMsg}.`,
         'error'
       );
       return;
     }
 
+    const groupPeers = findGroupPeerPlotingRecords(currentDrag.record, plotingList);
+    const peerIdSet = new Set(groupPeers.map((p) => p.id));
+
     const now = Date.now();
     const updatedList = plotingList.map((p) =>
-      p.id === currentDrag.record.id
+      peerIdSet.has(p.id)
         ? {
             ...p,
             tanggal_awal_pkl: hover.shiftedStart,
@@ -845,21 +965,26 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       plotingList: updatedList,
       suratList,
       dudi: currentDrag.record.dudi,
-      targetRecordIds: new Set([currentDrag.record.id]),
+      targetRecordIds: peerIdSet,
       updatedAt: now,
     });
 
     const updatedRec = finalList.find((p) => p.id === currentDrag.record.id);
     const resolvedGel = updatedRec?.gel_pkl || currentDrag.record.gel_pkl || 'Gel 1';
+    const isGroupSync = groupPeers.length > 1;
 
     onSavePlotingList(
       renumberSequential(finalList),
-      `Menggeser jadwal ${currentDrag.record.nama_siswa} (${currentDrag.record.dudi}) ke ${MONTH_FULL_LABELS[targetMonthIdx]} ${selectedYear}`,
-      `Rentang baru: ${hover.shiftedStart} s/d ${hover.shiftedEnd} (${resolvedGel})`,
+      isGroupSync
+        ? `Menggeser serentak jadwal ${groupPeers.length} siswa di ${currentDrag.record.dudi} (${currentDrag.record.gel_pkl || 'Gel 1'}) ke ${MONTH_FULL_LABELS[targetMonthIdx]} ${selectedYear}`
+        : `Menggeser jadwal ${currentDrag.record.nama_siswa} (${currentDrag.record.dudi}) ke ${MONTH_FULL_LABELS[targetMonthIdx]} ${selectedYear}`,
+      `Rentang baru: ${hover.shiftedStart} s/d ${hover.shiftedEnd} (${resolvedGel}) · ${groupPeers.length} siswa`,
       'UPDATE'
     );
     onNotify(
-      `Jadwal ${currentDrag.record.nama_siswa} di ${currentDrag.record.dudi} dipindah ke ${hover.previewRangeText} (${resolvedGel}).`,
+      isGroupSync
+        ? `Jadwal ${groupPeers.length} siswa kelompok ${currentDrag.record.dudi} (${currentDrag.record.gel_pkl || 'Gel 1'}) otomatis dipindah serentak ke ${hover.previewRangeText} (${resolvedGel}).`
+        : `Jadwal ${currentDrag.record.nama_siswa} di ${currentDrag.record.dudi} dipindah ke ${hover.previewRangeText} (${resolvedGel}).`,
       'success'
     );
   };
@@ -913,6 +1038,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
   const openEditModal = (record: PlotingRecord) => {
     setEditingRecord(record);
+    setModalSyncGroupDates(true);
     setModalSiswaIds(record.siswa_id ? [record.siswa_id] : []);
     setModalDudi(record.dudi);
     setModalKotaDudi(record.kota_dudi);
@@ -1021,6 +1147,9 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     const resolvedGelInput = modalGelPkl.trim() || autoModalGelPkl || 'Gel 1';
 
     if (editingRecord) {
+      const resolvedPeriode =
+        modalPeriodePkl.trim() || estimatePeriodeFromDates(modalTanggalAwal, modalTanggalAkhir);
+
       const updated: PlotingRecord = {
         ...editingRecord,
         dudi: resolvedDudiName,
@@ -1030,39 +1159,66 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         gel_pkl: resolvedGelInput,
         tanggal_awal_pkl: modalTanggalAwal.trim(),
         tanggal_akhir_pkl: modalTanggalAkhir.trim(),
-        periode_pkl:
-          modalPeriodePkl.trim() ||
-          estimatePeriodeFromDates(modalTanggalAwal, modalTanggalAkhir),
+        periode_pkl: resolvedPeriode,
         status: modalStatus,
         catatan: modalCatatan.trim(),
         updated_at: now,
         updatedBy: undefined,
         updatedAt: now,
       };
-      const rawNext = plotingList.map((p) => (p.id === editingRecord.id ? updated : p));
+
+      const peerSyncIds = shouldSyncGroupDates
+        ? new Set(
+            editingGroupPeers.filter((p) => p.id !== editingRecord.id).map((p) => p.id)
+          )
+        : new Set<string>();
+
+      const rawNext = plotingList.map((p) => {
+        if (p.id === editingRecord.id) return updated;
+        if (peerSyncIds.has(p.id)) {
+          return {
+            ...p,
+            tanggal_awal_pkl: modalTanggalAwal.trim(),
+            tanggal_akhir_pkl: modalTanggalAkhir.trim(),
+            periode_pkl: resolvedPeriode,
+            updated_at: now,
+            updatedBy: undefined,
+            updatedAt: now,
+          };
+        }
+        return p;
+      });
+
+      const recalcTargetIds = new Set<string>([editingRecord.id, ...peerSyncIds]);
+
       const finalNext =
         !modalGelManualOverride && isStandardGelombangLabel(resolvedGelInput)
           ? recalculateChronologicalGelombangForDudi({
               plotingList: rawNext,
               suratList,
               dudi: resolvedDudiName,
-              targetRecordIds: new Set([editingRecord.id]),
+              targetRecordIds: recalcTargetIds,
               updatedAt: now,
             })
           : rawNext;
       const savedRec = finalNext.find((p) => p.id === editingRecord.id) || updated;
+      const syncedTotalCount = 1 + peerSyncIds.size;
 
       onSavePlotingList(
         renumberSequential(finalNext),
-        `Memperbarui ploting ${savedRec.nama_siswa} → ${savedRec.dudi}`,
+        shouldSyncGroupDates
+          ? `Memperbarui tanggal PKL ${syncedTotalCount} siswa kelompok ${savedRec.dudi} (${editingRecord.gel_pkl || savedRec.gel_pkl})`
+          : `Memperbarui ploting ${savedRec.nama_siswa} → ${savedRec.dudi}`,
         `Jadwal: ${savedRec.tanggal_awal_pkl} s/d ${savedRec.tanggal_akhir_pkl} (${savedRec.gel_pkl}) · Status: ${getPlotingStatusMeta(savedRec.status).label}`,
         'UPDATE'
       );
       setModalOpen(false);
       onNotify(
-        wasAutoCorrected
-          ? `Ploting ${savedRec.nama_siswa} diperbarui (DUDI otomatis disamakan ke Master: "${resolvedDudiName}").`
-          : `Ploting ${savedRec.nama_siswa} berhasil diperbarui.`,
+        shouldSyncGroupDates
+          ? `Tanggal PKL diperbarui serentak untuk ${syncedTotalCount} siswa kelompok ${savedRec.dudi} (${editingRecord.gel_pkl || savedRec.gel_pkl || 'Gel 1'}).`
+          : wasAutoCorrected
+            ? `Ploting ${savedRec.nama_siswa} diperbarui (DUDI otomatis disamakan ke Master: "${resolvedDudiName}").`
+            : `Ploting ${savedRec.nama_siswa} berhasil diperbarui.`,
         'success'
       );
       return;
@@ -1603,6 +1759,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     deleteTarget,
     deleteStudentTarget,
     blockContextMenu,
+    isMatrixFullscreen,
     plotingList,
     unifiedStudentRows,
     filteredStudentRows,
@@ -1624,6 +1781,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     deleteTarget,
     deleteStudentTarget,
     blockContextMenu,
+    isMatrixFullscreen,
     plotingList,
     unifiedStudentRows,
     filteredStudentRows,
@@ -1669,6 +1827,17 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           e.preventDefault();
           setCopiedPloting(null);
           state.onNotify('Salinan jadwal dibersihkan.', 'info');
+          return;
+        }
+        if (
+          state.isMatrixFullscreen &&
+          !state.modalOpen &&
+          !state.importModalOpen &&
+          !state.remapTarget &&
+          !state.deleteTarget
+        ) {
+          e.preventDefault();
+          setIsMatrixFullscreen(false);
         }
         return;
       }
@@ -1738,6 +1907,152 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
+
+  const stepMatrixZoom = (dir: -1 | 1) => {
+    const idx = MATRIX_ZOOM_LEVELS.indexOf(
+      matrixZoom as (typeof MATRIX_ZOOM_LEVELS)[number]
+    );
+    if (dir === -1) {
+      if (idx > 0) setMatrixZoom(MATRIX_ZOOM_LEVELS[idx - 1]);
+      else setMatrixZoom(MATRIX_ZOOM_LEVELS[0]);
+    } else {
+      if (idx >= 0 && idx < MATRIX_ZOOM_LEVELS.length - 1) {
+        setMatrixZoom(MATRIX_ZOOM_LEVELS[idx + 1]);
+      }
+    }
+  };
+
+  const renderMultiCriteriaFilterBar = (compact = false) => (
+    <section
+      className={`bg-white border border-slate-200 rounded-lg ${
+        compact ? 'px-3.5 py-2.5 space-y-2 shrink-0' : 'p-4 space-y-3'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+            Filter Multi-Kriteria Timetable
+          </h3>
+          {compact && (
+            <span className="text-[11px] font-mono-tabular text-slate-500">
+              · {filteredStudentRows.length} / {unifiedStudentRows.length} siswa tampil
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={showInactiveHistory}
+              onChange={(e) => setShowInactiveHistory(e.target.checked)}
+              className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+            />
+            Tampilkan riwayat Pindah/Batal
+          </label>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+            >
+              <FilterX className="w-3.5 h-3.5" />
+              Reset Filter
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari Nama / NIPD..."
+            className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Hapus pencarian nama siswa"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        <select
+          value={filterKelas}
+          onChange={(e) => setFilterKelas(e.target.value)}
+          className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+        >
+          <option value="SEMUA">Semua Kelas</option>
+          {kelasOptions.map((k) => (
+            <option key={k} value={k}>
+              {k}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filterJurusan}
+          onChange={(e) => setFilterJurusan(e.target.value)}
+          className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+        >
+          <option value="SEMUA">Semua Program Keahlian</option>
+          {jurusanOptions.map((j) => (
+            <option key={j} value={j}>
+              {j}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filterDudi}
+          onChange={(e) => setFilterDudi(e.target.value)}
+          className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+        >
+          <option value="SEMUA">Semua Industri / DUDI</option>
+          {dudiFilterOptions.map((d) => (
+            <option key={d} value={d}>
+              {d}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filterBulan}
+          onChange={(e) => setFilterBulan(e.target.value)}
+          className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+        >
+          <option value="SEMUA">Semua Bulan ({selectedYear})</option>
+          {MONTH_FULL_LABELS.map((m, idx) => (
+            <option key={m} value={String(idx)}>
+              Bulan {m}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={filterStatus}
+          onChange={(e) => setFilterStatus(e.target.value as PlotingFilterStatus)}
+          className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+        >
+          <option value="semua">Semua Status Ploting</option>
+          <option value="sudah">Sudah Terplot (Aktif)</option>
+          <option value="belum">Belum Terplot</option>
+          <option value="rencana">Status: Rencana</option>
+          <option value="permohonan">Status: Permohonan</option>
+          <option value="pengantar">Status: Aktif / Pengantar</option>
+          <option value="pindah">Status: Pindah Tempat</option>
+          <option value="dibatalkan">Status: Dibatalkan</option>
+        </select>
+      </div>
+    </section>
+  );
 
   return (
     <div className="space-y-5 min-w-0 w-full">
@@ -2147,109 +2462,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       </section>
 
       {/* Multi-Criteria Filter Bar */}
-      <section className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-            Filter Multi-Kriteria Timetable
-          </h3>
-          <div className="flex items-center gap-3">
-            <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={showInactiveHistory}
-                onChange={(e) => setShowInactiveHistory(e.target.checked)}
-                className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
-              />
-              Tampilkan riwayat Pindah/Batal
-            </label>
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
-              >
-                <FilterX className="w-3.5 h-3.5" />
-                Reset Filter
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari Nama / NIPD..."
-              className="w-full pl-8 pr-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-            />
-          </div>
-
-          <select
-            value={filterKelas}
-            onChange={(e) => setFilterKelas(e.target.value)}
-            className="px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
-          >
-            <option value="SEMUA">Semua Kelas</option>
-            {kelasOptions.map((k) => (
-              <option key={k} value={k}>
-                {k}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={filterJurusan}
-            onChange={(e) => setFilterJurusan(e.target.value)}
-            className="px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
-          >
-            <option value="SEMUA">Semua Program Keahlian</option>
-            {jurusanOptions.map((j) => (
-              <option key={j} value={j}>
-                {j}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={filterDudi}
-            onChange={(e) => setFilterDudi(e.target.value)}
-            className="px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
-          >
-            <option value="SEMUA">Semua Industri / DUDI</option>
-            {dudiFilterOptions.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={filterBulan}
-            onChange={(e) => setFilterBulan(e.target.value)}
-            className="px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
-          >
-            <option value="SEMUA">Semua Bulan ({selectedYear})</option>
-            {MONTH_FULL_LABELS.map((m, idx) => (
-              <option key={m} value={String(idx)}>
-                Bulan {m}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value as 'semua' | 'sudah' | 'belum')}
-            className="px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
-          >
-            <option value="semua">Semua Status Ploting</option>
-            <option value="sudah">Sudah Terplot</option>
-            <option value="belum">Belum Terplot</option>
-          </select>
-        </div>
-      </section>
+      {renderMultiCriteriaFilterBar(false)}
 
       {/* Rekap per DUDI & Rentang Tanggal with 1-Click Buat / Cetak Surat */}
       <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
@@ -2274,73 +2487,117 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         </button>
 
         {showDudiRekap && (
-          <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
-            {summaryStats.dudiGroups.length === 0 ? (
-              <div className="px-4 py-6 text-center text-xs text-slate-500">
-                Belum ada kelompok DUDI aktif yang sesuai filter saat ini.
-              </div>
-            ) : (
-              summaryStats.dudiGroups.map((group) => (
-                <div
-                  key={group.key}
-                  className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-bold text-slate-900">{group.dudi}</span>
-                      {group.kotaDudi && (
-                        <span className="text-[11px] text-slate-500">· {group.kotaDudi}</span>
-                      )}
-                      <span className="text-[11px] font-mono-tabular text-blue-800 font-semibold">
-                        · {group.records.length} siswa
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-600 mt-0.5 flex flex-wrap items-center gap-2 font-mono-tabular">
-                      <span>
-                        {group.tanggalAwal} s/d {group.tanggalAkhir}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{group.gelPkl}</span>
-                      <span aria-hidden="true">·</span>
-                      <span
-                        className={
-                          group.hasPengantar
-                            ? 'text-emerald-700 font-semibold font-sans'
-                            : group.hasPermohonan
-                              ? 'text-amber-700 font-semibold font-sans'
-                              : 'text-blue-700 font-semibold font-sans'
-                        }
-                      >
-                        {group.hasPengantar
-                          ? 'Status: Aktif / Pengantar'
-                          : group.hasPermohonan
-                            ? 'Status: Permohonan'
-                            : 'Status: Rencana'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
+          <div>
+            {summaryStats.dudiGroups.length > 0 && (
+              <div className="px-4 py-2.5 bg-slate-50/40 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div className="relative flex-1 min-w-[220px] max-w-md">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={rekapDudiSearch}
+                    onChange={(e) => setRekapDudiSearch(e.target.value)}
+                    placeholder="Cari Nama DUDI / Industri, Kota, atau Gelombang..."
+                    className="w-full pl-8 pr-8 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  />
+                  {rekapDudiSearch && (
                     <button
                       type="button"
-                      onClick={() => handleTriggerLetterFromGroup(group, 'permohonan')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded transition-colors cursor-pointer whitespace-nowrap"
+                      onClick={() => setRekapDudiSearch('')}
+                      aria-label="Hapus pencarian DUDI rekap"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
                     >
-                      <FilePlus2 className="w-3 h-3" />
-                      Buat Surat Permohonan
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleTriggerLetterFromGroup(group, 'pengantar')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <FilePlus2 className="w-3 h-3" />
-                      Buat Surat Pengantar
-                    </button>
-                  </div>
+                  )}
                 </div>
-              ))
+                <span className="text-[11px] text-slate-500 font-mono-tabular">
+                  Menampilkan {filteredRekapDudiGroups.length} dari {summaryStats.dudiGroups.length} kelompok
+                </span>
+              </div>
             )}
+
+            <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+              {summaryStats.dudiGroups.length === 0 ? (
+                <div className="px-4 py-6 text-center text-xs text-slate-500">
+                  Belum ada kelompok DUDI aktif yang sesuai filter saat ini.
+                </div>
+              ) : filteredRekapDudiGroups.length === 0 ? (
+                <div className="px-4 py-6 text-center text-xs text-slate-500 space-y-2">
+                  <div>
+                    Tidak ada kelompok DUDI yang cocok dengan pencarian &ldquo;{rekapDudiSearch}&rdquo;.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRekapDudiSearch('')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                    Reset Pencarian DUDI
+                  </button>
+                </div>
+              ) : (
+                filteredRekapDudiGroups.map((group) => (
+                  <div
+                    key={group.key}
+                    className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-slate-900">{group.dudi}</span>
+                        {group.kotaDudi && (
+                          <span className="text-[11px] text-slate-500">· {group.kotaDudi}</span>
+                        )}
+                        <span className="text-[11px] font-mono-tabular text-blue-800 font-semibold">
+                          · {group.records.length} siswa
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-600 mt-0.5 flex flex-wrap items-center gap-2 font-mono-tabular">
+                        <span>
+                          {group.tanggalAwal} s/d {group.tanggalAkhir}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{group.gelPkl}</span>
+                        <span aria-hidden="true">·</span>
+                        <span
+                          className={
+                            group.hasPengantar
+                              ? 'text-emerald-700 font-semibold font-sans'
+                              : group.hasPermohonan
+                                ? 'text-amber-700 font-semibold font-sans'
+                                : 'text-blue-700 font-semibold font-sans'
+                          }
+                        >
+                          {group.hasPengantar
+                            ? 'Status: Aktif / Pengantar'
+                            : group.hasPermohonan
+                              ? 'Status: Permohonan'
+                              : 'Status: Rencana'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleTriggerLetterFromGroup(group, 'permohonan')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <FilePlus2 className="w-3 h-3" />
+                        Buat Surat Permohonan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTriggerLetterFromGroup(group, 'pengantar')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <FilePlus2 className="w-3 h-3" />
+                        Buat Surat Pengantar
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
         )}
       </section>
@@ -2393,13 +2650,191 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         </section>
       )}
 
-      {/* 12-Month Timetable Matrix Table with Sticky Columns */}
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden min-w-0 w-full">
-        <div
-          className="w-full max-w-full overflow-x-auto overflow-y-auto max-h-[75vh]"
-          style={{ WebkitOverflowScrolling: 'touch' }}
+      {/* 12-Month Timetable Matrix Area (Normal + Fullscreen Mode with Zoom & Filters) */}
+      <div
+        className={
+          isMatrixFullscreen
+            ? 'fixed inset-0 z-40 bg-slate-100 flex flex-col p-3 sm:p-4 gap-2.5 overflow-hidden'
+            : 'space-y-4'
+        }
+      >
+        {isMatrixFullscreen && (
+          <>
+            {/* Fullscreen Top Header & Action Bar */}
+            <section className="bg-white border border-slate-200 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0 shadow-2xs">
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="text-sm font-bold text-slate-900">
+                  Matriks Ploting &amp; Timetable PKL ({selectedYear}) — Layar Penuh
+                </h2>
+                <div className="hidden md:flex items-center gap-2.5 text-[11px] text-slate-600">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-blue-600 inline-block" />
+                    Rencana
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-amber-600 inline-block" />
+                    Permohonan
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600 inline-block" />
+                    Aktif / Pengantar
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-2.5 h-2.5 rounded-xs bg-slate-400 inline-block" />
+                    Pindah / Batal
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-md px-2 py-1">
+                  <span className="text-[11px] font-medium text-slate-600">Tahun:</span>
+                  <select
+                    value={selectedYear}
+                    onChange={(e) => setSelectedYear(Number(e.target.value))}
+                    className="text-xs font-semibold font-mono-tabular text-slate-900 bg-transparent focus:outline-none cursor-pointer"
+                  >
+                    {availableYears.map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => openAddModal()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Plot Siswa Baru
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsMatrixFullscreen(false)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  Keluar Layar Penuh (Esc)
+                </button>
+              </div>
+            </section>
+
+            {/* Full Multi-Criteria Filter Bar inside Fullscreen */}
+            {renderMultiCriteriaFilterBar(true)}
+          </>
+        )}
+
+        {/* 12-Month Timetable Matrix Table with Sticky Columns */}
+        <section
+          className={
+            isMatrixFullscreen
+              ? 'bg-white border border-slate-200 rounded-lg overflow-hidden min-w-0 w-full flex-1 min-h-0 flex flex-col shadow-xs'
+              : 'bg-white border border-slate-200 rounded-lg overflow-hidden min-w-0 w-full'
+          }
         >
-          <table className="w-full min-w-[1508px] sm:min-w-[1563px] table-fixed border-separate border-spacing-0 text-left">
+          {/* Zoom & Fullscreen Matrix Controls Bar */}
+          <div className="px-3.5 py-2 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+              <span className="font-semibold text-slate-800">
+                Tabel Timetable ({selectedYear})
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono-tabular">
+                {filteredStudentRows.length} siswa tampil
+              </span>
+              <span className="hidden sm:inline text-slate-400">
+                · Seret kotak jadwal ke bulan lain untuk geser kelompok DUDI &amp; gelombang secara serentak
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {/* Zoom Controls */}
+              <div className="inline-flex items-center bg-white border border-slate-300 rounded-md overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => stepMatrixZoom(-1)}
+                  disabled={matrixZoom <= MATRIX_ZOOM_LEVELS[0]}
+                  title="Perkecil tampilan tabel (Zoom Out)"
+                  aria-label="Zoom Out tabel"
+                  className="px-2 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed border-r border-slate-200 cursor-pointer inline-flex items-center gap-1 text-xs"
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+                <select
+                  value={matrixZoom}
+                  onChange={(e) => setMatrixZoom(Number(e.target.value))}
+                  aria-label="Pilih skala zoom tabel"
+                  className="px-2 py-1 text-[11px] font-semibold font-mono-tabular text-slate-800 bg-white focus:outline-none cursor-pointer"
+                >
+                  {MATRIX_ZOOM_LEVELS.map((lvl) => (
+                    <option key={lvl} value={lvl}>
+                      {lvl}%
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => stepMatrixZoom(1)}
+                  disabled={matrixZoom >= MATRIX_ZOOM_LEVELS[MATRIX_ZOOM_LEVELS.length - 1]}
+                  title="Perbesar tampilan tabel (Zoom In)"
+                  aria-label="Zoom In tabel"
+                  className="px-2 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed border-l border-slate-200 cursor-pointer inline-flex items-center gap-1 text-xs"
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {matrixZoom !== 100 && (
+                <button
+                  type="button"
+                  onClick={() => setMatrixZoom(100)}
+                  title="Reset Zoom ke 100%"
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  100%
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setIsMatrixFullscreen((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                  isMatrixFullscreen
+                    ? 'bg-slate-800 text-white border-slate-800 hover:bg-slate-900'
+                    : 'bg-white text-blue-800 border-blue-300 hover:bg-blue-50'
+                }`}
+              >
+                {isMatrixFullscreen ? (
+                  <>
+                    <Minimize2 className="w-3.5 h-3.5" />
+                    Keluar Fullscreen
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    Layar Penuh
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div
+            className={
+              isMatrixFullscreen
+                ? 'w-full max-w-full overflow-x-auto overflow-y-auto flex-1 min-h-0'
+                : 'w-full max-w-full overflow-x-auto overflow-y-auto max-h-[75vh]'
+            }
+            style={{ WebkitOverflowScrolling: 'touch' }}
+          >
+            <table
+              className="w-full min-w-[1508px] sm:min-w-[1563px] table-fixed border-separate border-spacing-0 text-left"
+              style={{ zoom: matrixZoom / 100 } as React.CSSProperties}
+            >
             <thead>
               <tr className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-700">
                 <th className="sticky left-0 top-0 z-40 bg-slate-50 w-[48px] min-w-[48px] px-2.5 py-3 text-center border-b border-r border-slate-200">
@@ -2462,8 +2897,18 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 </tr>
               ) : (
                 filteredStudentRows.map((row, idx) => {
+                  const isSpecificStatusFilter =
+                    filterStatus === 'rencana' ||
+                    filterStatus === 'permohonan' ||
+                    filterStatus === 'pengantar' ||
+                    filterStatus === 'pindah' ||
+                    filterStatus === 'dibatalkan';
                   const visiblePlacements = (
-                    showInactiveHistory ? row.allPlacements : row.activePlacements
+                    isSpecificStatusFilter
+                      ? row.allPlacements.filter((p) => p.status === filterStatus)
+                      : showInactiveHistory
+                        ? row.allPlacements
+                        : row.activePlacements
                   ).filter((p) => {
                     if (
                       filterDudi !== 'SEMUA' &&
@@ -2706,7 +3151,11 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                                     >
                                       {dragHover.hasConflict
                                         ? 'Bentrok!'
-                                        : `→ ${dragHover.previewRangeText}`}
+                                        : `→ ${dragHover.previewRangeText}${
+                                            dragHover.peerCount > 1
+                                              ? ` (${dragHover.peerCount} siswa)`
+                                              : ''
+                                          }`}
                                     </span>
                                   ) : copiedPloting ? (
                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-700 text-white text-[10px] font-semibold shadow-xs opacity-0 group-hover/cell:opacity-100 transition-opacity whitespace-nowrap">
@@ -2864,7 +3313,11 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
       {/* Sticky Floating Clipboard Banner Bar */}
       {copiedPloting && (
-        <section className="sticky bottom-3 z-30 bg-blue-50/95 backdrop-blur-xs border-2 border-blue-500 rounded-lg px-4 py-3 shadow-lg flex flex-wrap items-center justify-between gap-3">
+        <section
+          className={`${
+            isMatrixFullscreen ? 'shrink-0' : 'sticky bottom-3 z-30'
+          } bg-blue-50/95 backdrop-blur-xs border-2 border-blue-500 rounded-lg px-4 py-3 shadow-lg flex flex-wrap items-center justify-between gap-3`}
+        >
           <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
             <div className="w-8 h-8 rounded-md bg-blue-700 text-white flex items-center justify-center shrink-0">
               <Copy className="w-4 h-4" />
@@ -2933,6 +3386,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           </div>
         </section>
       )}
+      </div>
 
       {/* ADD / EDIT / TRANSFER PLOTING MODAL */}
       {modalOpen && (
@@ -3158,6 +3612,31 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                     onChange={(val) => handleModalDateChange('akhir', val)}
                   />
                 </div>
+
+                {editingRecord &&
+                  editingGroupPeers.length > 1 &&
+                  isPlotingActiveStatus(editingRecord.status) && (
+                    <div className="sm:col-span-12 bg-blue-50/80 border border-blue-200 rounded-md px-3 py-2.5 space-y-1">
+                      <label className="flex items-start gap-2 text-xs font-semibold text-blue-950 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={modalSyncGroupDates}
+                          onChange={(e) => setModalSyncGroupDates(e.target.checked)}
+                          className="mt-0.5 rounded border-blue-400 text-blue-700 focus:ring-blue-600 cursor-pointer"
+                        />
+                        <span>
+                          Terapkan perubahan tanggal ke seluruh siswa dalam kelompok DUDI &amp; gelombang ini ({editingGroupPeers.length} siswa)
+                        </span>
+                      </label>
+                      <p className="text-[11px] text-blue-800 pl-6 leading-snug">
+                        Kelompok: <strong>{editingRecord.dudi}</strong> ·{' '}
+                        <strong>{editingRecord.gel_pkl || 'Gel 1'}</strong> · Rentang saat ini{' '}
+                        <span className="font-mono-tabular">
+                          {editingRecord.tanggal_awal_pkl} s/d {editingRecord.tanggal_akhir_pkl}
+                        </span>
+                      </p>
+                    </div>
+                  )}
 
                 <div className="sm:col-span-4">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
