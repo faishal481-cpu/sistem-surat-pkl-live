@@ -90,30 +90,28 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
         });
       } else {
         existing.suratCount += 1;
+        if (!existing.kota_dudi && s.kota_dudi) {
+          existing.kota_dudi = s.kota_dudi;
+        }
       }
     });
     lampiranList.forEach((l) => {
       const key = normalizeText(l.dudi);
       if (!key) return;
       const existing = map.get(key);
-      if (!existing) {
-        map.set(key, {
-          dudi: l.dudi,
-          kota_dudi: l.kota_dudi,
-          suratCount: 0,
-          lampiranCount: 1,
-        });
-      } else {
+      if (existing) {
         existing.lampiranCount += 1;
       }
     });
     return Array.from(map.values()).sort((a, b) => compareIndoAlpha(a.dudi, b.dudi));
   }, [suratList, lampiranList]);
 
+  const hasAutoSelectedInitialRef = useRef<boolean>(uniqueDudis.length > 0);
   const [selectedDudiKey, setSelectedDudiKey] = useState<string>(() => {
     const kenindo = uniqueDudis.find((d) => normalizeText(d.dudi).includes('kenindo'));
     return kenindo ? normalizeText(kenindo.dudi) : normalizeText(uniqueDudis[0]?.dudi);
   });
+  const [dudiResetReason, setDudiResetReason] = useState<'deleted' | null>(null);
   const [dudiSearchQuery, setDudiSearchQuery] = useState<string>('');
   const [dudiDropdownOpen, setDudiDropdownOpen] = useState<boolean>(false);
   const [highlightedIdx, setHighlightedIdx] = useState<number>(0);
@@ -131,11 +129,36 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
     setShowStampOnPreview(Boolean(settings.showBuiltInStamp));
   }, [settings.showBuiltInStamp]);
 
-  const activeDudiKey = useMemo(() => {
-    if (uniqueDudis.some((d) => normalizeText(d.dudi) === selectedDudiKey)) {
-      return selectedDudiKey;
+  // Real-time sync with Firestore/local archive changes: auto-select once on first load,
+  // and immediately reset selection if the active DUDI's archives are deleted.
+  useEffect(() => {
+    if (!hasAutoSelectedInitialRef.current && uniqueDudis.length > 0) {
+      hasAutoSelectedInitialRef.current = true;
+      const kenindo = uniqueDudis.find((d) => normalizeText(d.dudi).includes('kenindo'));
+      setSelectedDudiKey(
+        kenindo ? normalizeText(kenindo.dudi) : normalizeText(uniqueDudis[0]?.dudi)
+      );
+      setDudiResetReason(null);
+      return;
     }
-    return normalizeText(uniqueDudis[0]?.dudi);
+
+    if (
+      selectedDudiKey &&
+      !uniqueDudis.some((d) => normalizeText(d.dudi) === selectedDudiKey)
+    ) {
+      setSelectedDudiKey('');
+      setDudiSearchQuery('');
+      setFocusedSuratId(null);
+      setDudiDropdownOpen(false);
+      setDudiResetReason('deleted');
+    }
+  }, [uniqueDudis, selectedDudiKey]);
+
+  const activeDudiKey = useMemo(() => {
+    if (!selectedDudiKey) return '';
+    return uniqueDudis.some((d) => normalizeText(d.dudi) === selectedDudiKey)
+      ? selectedDudiKey
+      : '';
   }, [uniqueDudis, selectedDudiKey]);
 
   const filteredDudiOptions = useMemo(() => {
@@ -442,6 +465,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
 
   const handleSelectDudi = (key: string) => {
     setSelectedDudiKey(key);
+    setDudiResetReason(null);
     setFocusedSuratId(null);
     setDudiSearchQuery('');
     setDudiDropdownOpen(false);
@@ -451,6 +475,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
     const info = getArchiveDisplayInfo(row);
     const targetJenis: JenisSurat = info.stage === 'permohonan' ? 'permohonan' : 'pengantar';
     setSelectedDudiKey(normalizeText(row.dudi));
+    setDudiResetReason(null);
     setJenisSurat(targetJenis);
     setFocusedSuratId(row.id);
     setTimeout(() => {
@@ -771,24 +796,35 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                   }}
                   placeholder={
                     uniqueDudis.length === 0
-                      ? 'Belum ada data DUDI'
-                      : 'Ketik nama DUDI atau kota...'
+                      ? 'Belum ada arsip surat tersimpan'
+                      : 'Pilih DUDI berarsip (ketik nama/kota)...'
                   }
                   disabled={uniqueDudis.length === 0}
-                  className="w-full pl-8 pr-12 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-slate-900"
+                  className="w-full pl-8 pr-12 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-slate-900 disabled:bg-slate-50 disabled:text-slate-400"
                 />
-                {dudiDropdownOpen && dudiSearchQuery && (
+                {((dudiDropdownOpen && dudiSearchQuery) ||
+                  (!dudiDropdownOpen && activeDudiKey)) && (
                   <button
                     type="button"
-                    onClick={() => setDudiSearchQuery('')}
+                    onClick={() => {
+                      if (dudiDropdownOpen && dudiSearchQuery) {
+                        setDudiSearchQuery('');
+                      } else {
+                        setSelectedDudiKey('');
+                        setFocusedSuratId(null);
+                        setDudiResetReason(null);
+                        setDudiSearchQuery('');
+                      }
+                    }}
                     className="absolute right-7 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                    aria-label="Hapus pencarian DUDI"
+                    aria-label="Bersihkan pilihan DUDI"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
                 <button
                   type="button"
+                  disabled={uniqueDudis.length === 0}
                   onClick={() => {
                     if (dudiDropdownOpen) {
                       setDudiDropdownOpen(false);
@@ -798,7 +834,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                       setDudiSearchQuery('');
                     }
                   }}
-                  className="absolute right-1.5 p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
+                  className="absolute right-1.5 p-1 text-slate-500 hover:text-slate-800 disabled:text-slate-300 cursor-pointer"
                   aria-label="Buka daftar DUDI"
                 >
                   <ChevronDown className="w-4 h-4" />
@@ -809,7 +845,9 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                 <div className="absolute left-0 right-0 z-40 mt-1 max-h-64 overflow-y-auto bg-white border border-slate-300 rounded-md shadow-lg divide-y divide-slate-100">
                   {filteredDudiOptions.length === 0 ? (
                     <div className="px-3 py-4 text-xs text-slate-500 text-center">
-                      Tidak ada DUDI yang cocok dengan &ldquo;{dudiSearchQuery}&rdquo;.
+                      {uniqueDudis.length === 0
+                        ? 'Belum ada arsip surat tersimpan untuk ditampilkan.'
+                        : <>Tidak ada DUDI berarsip yang cocok dengan &ldquo;{dudiSearchQuery}&rdquo;.</>}
                     </div>
                   ) : (
                     filteredDudiOptions.map((d, idx) => {
@@ -964,8 +1002,19 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
       </section>
 
       {!activeDudiKey ? (
-        <div className="bg-white border border-slate-200 rounded-lg p-12 text-center text-sm text-slate-500">
-          Belum ada data DUDI di Database Surat atau Database Lampiran untuk dicetak.
+        <div className="bg-white border border-slate-200 rounded-lg p-12 text-center space-y-1.5">
+          <p className="text-sm font-medium text-slate-700">
+            {uniqueDudis.length === 0
+              ? 'Belum ada arsip surat tersimpan untuk ditampilkan.'
+              : dudiResetReason === 'deleted'
+                ? 'Pilihan DUDI tujuan direset karena seluruh arsip suratnya telah dihapus.'
+                : 'Belum ada DUDI tujuan yang dipilih.'}
+          </p>
+          <p className="text-xs text-slate-500">
+            {uniqueDudis.length === 0
+              ? 'Buat dan simpan Surat Permohonan atau Surat Pengantar di menu Input Terpadu & Preview untuk menampilkannya di sini.'
+              : 'Silakan pilih DUDI yang memiliki arsip surat pada kolom "Pilih DUDI Tujuan (Cari Cepat)" di atas atau klik tombol "Cetak / PDF" pada tabel arsip.'}
+          </p>
         </div>
       ) : (
         <OfficialLetterPreview
