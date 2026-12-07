@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -17,7 +17,6 @@ import {
   FileSpreadsheet,
   FilterX,
   GitMerge,
-  GripVertical,
   Maximize2,
   Minimize2,
   Plus,
@@ -48,6 +47,7 @@ import {
   SuratRecord,
 } from '../types';
 import { mergePlotingLists } from '../utils/dataMerge';
+import { buildDudiColorMap, resolveDudiColor } from '../utils/dudiColors';
 import {
   canonicalizeDudiName,
   findUnregisteredPlotingDudis,
@@ -105,6 +105,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { CqCombobox } from './CqCombobox';
 import { GelombangInput } from './GelombangInput';
 import { IndoDateInput } from './IndoDateInput';
+import { PlotingMatrixRow, PrecomputedMatrixRow } from './PlotingMatrixRow';
 import { ProgramKeahlianCombobox } from './ProgramKeahlianCombobox';
 import { SearchableFilterOption, SearchableFilterSelect } from './SearchableFilterSelect';
 
@@ -164,6 +165,7 @@ type PlotingFilterStatus =
   | 'dibatalkan';
 
 const MATRIX_ZOOM_LEVELS = [70, 80, 90, 100, 110, 125] as const;
+const MATRIX_ROW_PAGE_SIZE = 60;
 
 function findGroupPeerPlotingRecords(
   sourceRecord: PlotingRecord,
@@ -265,8 +267,9 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   const [dragState, setDragState] = useState<PlotingDragState | null>(null);
   const [dragHover, setDragHover] = useState<PlotingDragHover | null>(null);
 
-  // Multi-Criteria Filters
+  // Multi-Criteria Filters (with lightweight 180ms debounce for text search)
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [filterSiswaRowKey, setFilterSiswaRowKey] = useState('SEMUA');
   const [filterKelas, setFilterKelas] = useState('SEMUA');
   const [filterJurusan, setFilterJurusan] = useState('SEMUA');
@@ -277,10 +280,31 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   const [showInactiveHistory, setShowInactiveHistory] = useState(true);
   const [showDudiRekap, setShowDudiRekap] = useState(true);
   const [rekapDudiSearch, setRekapDudiSearch] = useState('');
+  const [debouncedRekapDudiSearch, setDebouncedRekapDudiSearch] = useState('');
+
+  // Collapsible Unregistered DUDI Warning Banner (collapsed by default)
+  const [unregisteredBannerExpanded, setUnregisteredBannerExpanded] = useState(false);
+
+  // Progressive Row Pagination Limit for Instant Table Rendering
+  const [visibleRowLimit, setVisibleRowLimit] = useState<number>(MATRIX_ROW_PAGE_SIZE);
 
   // Fullscreen & Zoom Controls State
   const [isMatrixFullscreen, setIsMatrixFullscreen] = useState(false);
   const [matrixZoom, setMatrixZoom] = useState<number>(100);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedRekapDudiSearch(rekapDudiSearch);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [rekapDudiSearch]);
 
   // Audit Conflict Panel State
   const [auditIssues, setAuditIssues] = useState<PlotingAuditIssue[] | null>(null);
@@ -330,11 +354,11 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   const [remapHighlightedIdx, setRemapHighlightedIdx] = useState<number>(0);
   const remapComboboxRef = useRef<HTMLDivElement | null>(null);
 
-  // Copy & Paste Kotak Penempatan DUDI State
+  // Copy & Paste Kotak Penempatan DUDI State (hovered row/block stored in refs to avoid mouseover re-renders)
   const [copiedPloting, setCopiedPloting] = useState<PlotingRecord | null>(null);
   const [selectedPlotingId, setSelectedPlotingId] = useState<string | null>(null);
-  const [hoveredPlotingRecord, setHoveredPlotingRecord] = useState<PlotingRecord | null>(null);
-  const [hoveredRowKey, setHoveredRowKey] = useState<string | null>(null);
+  const hoveredPlotingRecordRef = useRef<PlotingRecord | null>(null);
+  const hoveredRowKeyRef = useRef<string | null>(null);
   const [selectedPasteRowKeys, setSelectedPasteRowKeys] = useState<string[]>([]);
   const [bulkPasteModalOpen, setBulkPasteModalOpen] = useState(false);
   const [bulkPasteSearch, setBulkPasteSearch] = useState('');
@@ -642,9 +666,19 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     [unifiedStudentRows]
   );
 
-  // Apply Multi-Criteria Filters
+  // Deterministic Pastel Color Map per DUDI
+  const dudiColorMap = useMemo(
+    () =>
+      buildDudiColorMap([
+        ...dudiList.map((d) => d.nama_dudi),
+        ...plotingList.map((p) => p.dudi),
+      ]),
+    [dudiList, plotingList]
+  );
+
+  // Apply Multi-Criteria Filters (uses debouncedSearchQuery to avoid typing lag)
   const filteredStudentRows = useMemo(() => {
-    const q = normalizeText(searchQuery);
+    const q = normalizeText(debouncedSearchQuery);
 
     return unifiedStudentRows.filter((row) => {
       const { siswa, allPlacements, activePlacements } = row;
@@ -716,7 +750,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   }, [
     unifiedStudentRows,
     filterSiswaRowKey,
-    searchQuery,
+    debouncedSearchQuery,
     filterKelas,
     filterJurusan,
     filterDudi,
@@ -727,6 +761,88 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     showInactiveHistory,
     masterDudiKotaMap,
   ]);
+
+  // Precompute visible placements, year spans, and timeline lanes per row once per filter/data change
+  const precomputedMatrixRows = useMemo<PrecomputedMatrixRow[]>(() => {
+    const isSpecificStatusFilter =
+      filterStatus === 'rencana' ||
+      filterStatus === 'permohonan' ||
+      filterStatus === 'pengantar' ||
+      filterStatus === 'pindah' ||
+      filterStatus === 'dibatalkan';
+    const normFilterDudi = filterDudi !== 'SEMUA' ? normalizeText(filterDudi) : '';
+    const normFilterKota = filterKota !== 'SEMUA' ? normalizeText(filterKota) : '';
+
+    return filteredStudentRows.map((row) => {
+      const baseList = isSpecificStatusFilter
+        ? row.allPlacements.filter((p) => p.status === filterStatus)
+        : showInactiveHistory
+          ? row.allPlacements
+          : row.activePlacements;
+
+      const visiblePlacements = baseList.filter((p) => {
+        if (normFilterDudi && normalizeText(p.dudi) !== normFilterDudi) return false;
+        if (normFilterKota && normalizeText(resolvePlotingKota(p)) !== normFilterKota) return false;
+        if (filterBulan !== 'SEMUA' && !matchesGelPeriodeBulan(p, filterBulan)) return false;
+        return true;
+      });
+
+      const yearSpans = visiblePlacements
+        .map((record) => {
+          const span = getPlotingMonthSpanForYear(
+            record.tanggal_awal_pkl,
+            record.tanggal_akhir_pkl,
+            selectedYear
+          );
+          return span ? { record, span } : null;
+        })
+        .filter(
+          (
+            x
+          ): x is {
+            record: PlotingRecord;
+            span: NonNullable<ReturnType<typeof getPlotingMonthSpanForYear>>;
+          } => x !== null
+        );
+
+      const lanedItems = assignPlotingLanesForYear(yearSpans);
+      return {
+        ...row,
+        visiblePlacements,
+        lanedItems,
+      };
+    });
+  }, [
+    filteredStudentRows,
+    filterStatus,
+    showInactiveHistory,
+    filterDudi,
+    filterKota,
+    filterBulan,
+    selectedYear,
+    masterDudiKotaMap,
+  ]);
+
+  // Reset pagination window whenever filters or year change
+  useEffect(() => {
+    setVisibleRowLimit(MATRIX_ROW_PAGE_SIZE);
+  }, [
+    debouncedSearchQuery,
+    filterSiswaRowKey,
+    filterKelas,
+    filterJurusan,
+    filterDudi,
+    filterKota,
+    filterBulan,
+    filterStatus,
+    selectedYear,
+    showInactiveHistory,
+  ]);
+
+  const paginatedMatrixRows = useMemo(
+    () => precomputedMatrixRows.slice(0, visibleRowLimit),
+    [precomputedMatrixRows, visibleRowLimit]
+  );
 
   // Real-time Summary Stats derived from currently filtered view
   const summaryStats = useMemo(() => {
@@ -833,7 +949,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   ]);
 
   const filteredRekapDudiGroups = useMemo(() => {
-    const q = normalizeText(rekapDudiSearch);
+    const q = normalizeText(debouncedRekapDudiSearch);
     if (!q) return summaryStats.dudiGroups;
     return summaryStats.dudiGroups.filter(
       (g) =>
@@ -842,7 +958,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         normalizeText(g.gelPkl).includes(q) ||
         normalizeText(g.programKeahlian).includes(q)
     );
-  }, [summaryStats.dudiGroups, rekapDudiSearch]);
+  }, [summaryStats.dudiGroups, debouncedRekapDudiSearch]);
 
   const sameStartRekapSummaryMap = useMemo(() => {
     const map = new Map<
@@ -2109,11 +2225,153 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     };
   }, [blockContextMenu]);
 
+  const rowActionsRef = useRef({
+    openAddModal,
+    openEditModal,
+    handlePasteToTargets,
+    handleCopyPlotingRecord,
+    handleTrackDragOver,
+    handleTrackDrop,
+  });
+  rowActionsRef.current = {
+    openAddModal,
+    openEditModal,
+    handlePasteToTargets,
+    handleCopyPlotingRecord,
+    handleTrackDragOver,
+    handleTrackDrop,
+  };
+
+  const handleRowMouseEnter = useCallback((rowKey: string) => {
+    hoveredRowKeyRef.current = rowKey;
+  }, []);
+
+  const handleRowMouseLeave = useCallback((rowKey: string) => {
+    if (hoveredRowKeyRef.current === rowKey) {
+      hoveredRowKeyRef.current = null;
+    }
+  }, []);
+
+  const handleBlockMouseEnter = useCallback((record: PlotingRecord) => {
+    hoveredPlotingRecordRef.current = record;
+  }, []);
+
+  const handleBlockMouseLeave = useCallback((recordId: string) => {
+    if (hoveredPlotingRecordRef.current?.id === recordId) {
+      hoveredPlotingRecordRef.current = null;
+    }
+  }, []);
+
+  const handleToggleSelectPasteRow = useCallback((rowKey: string) => {
+    setSelectedPasteRowKeys((prev) =>
+      prev.includes(rowKey) ? prev.filter((k) => k !== rowKey) : [...prev, rowKey]
+    );
+  }, []);
+
+  const handlePasteToSingleStudent = useCallback((siswa: Siswa) => {
+    rowActionsRef.current.handlePasteToTargets([siswa]);
+  }, []);
+
+  const handleOpenAddModalStable = useCallback((siswaId: string, monthIdx?: number) => {
+    rowActionsRef.current.openAddModal(siswaId, monthIdx);
+  }, []);
+
+  const handleRequestDeleteStudent = useCallback(
+    (payload: {
+      rowKey: string;
+      siswa: Siswa;
+      totalPlacements: number;
+      activePlacements: number;
+    }) => {
+      setDeleteStudentTarget(payload);
+    },
+    []
+  );
+
+  const handleTrackDragOverStable = useCallback(
+    (e: React.DragEvent<HTMLDivElement>, rowKey: string) => {
+      rowActionsRef.current.handleTrackDragOver(e, rowKey);
+    },
+    []
+  );
+
+  const handleTrackDragLeaveStable = useCallback(
+    (e: React.DragEvent<HTMLDivElement>, rowKey: string) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+        setDragHover((prev) => (prev?.rowKey === rowKey ? null : prev));
+      }
+    },
+    []
+  );
+
+  const handleTrackDropStable = useCallback(
+    (e: React.DragEvent<HTMLDivElement>, rowKey: string) => {
+      rowActionsRef.current.handleTrackDrop(e, rowKey);
+    },
+    []
+  );
+
+  const handleSelectAndEditBlock = useCallback((record: PlotingRecord) => {
+    if (justDraggedRef.current) return;
+    setSelectedPlotingId(record.id);
+    rowActionsRef.current.openEditModal(record);
+  }, []);
+
+  const handleCopyBlockStable = useCallback((record: PlotingRecord) => {
+    rowActionsRef.current.handleCopyPlotingRecord(record);
+  }, []);
+
+  const handleBlockContextMenuStable = useCallback(
+    (e: React.MouseEvent, record: PlotingRecord) => {
+      setSelectedPlotingId(record.id);
+      setBlockContextMenu({
+        x: e.clientX,
+        y: e.clientY,
+        record,
+      });
+    },
+    []
+  );
+
+  const handleDragStartBlockStable = useCallback(
+    (
+      _e: React.DragEvent<HTMLDivElement>,
+      record: PlotingRecord,
+      rowKey: string,
+      span: { startMonthIdx: number; endMonthIdx: number; spanMonths: number }
+    ) => {
+      setDragState({
+        record,
+        originRowKey: rowKey,
+        spanMonths: span.spanMonths,
+        origStartMonthIdx: span.startMonthIdx,
+      });
+    },
+    []
+  );
+
+  const handleDragEndBlockStable = useCallback(() => {
+    setDragState(null);
+    setDragHover(null);
+    justDraggedRef.current = true;
+    window.setTimeout(() => {
+      justDraggedRef.current = false;
+    }, 220);
+  }, []);
+
+  const filterBulanIdx = useMemo(() => getFilteredMonthIdx(filterBulan), [filterBulan]);
+  const hasCopiedPloting = Boolean(copiedPloting);
+  const copiedSummaryLabel = copiedPloting
+    ? `${copiedPloting.dudi} (${copiedPloting.tanggal_awal_pkl} – ${copiedPloting.tanggal_akhir_pkl})`
+    : '';
+  const selectedPasteKeySet = useMemo(
+    () => new Set(selectedPasteRowKeys),
+    [selectedPasteRowKeys]
+  );
+
   const latestCopyPasteRef = useRef({
     copiedPloting,
     selectedPlotingId,
-    hoveredPlotingRecord,
-    hoveredRowKey,
     selectedPasteRowKeys,
     editingRecord,
     modalOpen,
@@ -2134,8 +2392,6 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   latestCopyPasteRef.current = {
     copiedPloting,
     selectedPlotingId,
-    hoveredPlotingRecord,
-    hoveredRowKey,
     selectedPasteRowKeys,
     editingRecord,
     modalOpen,
@@ -2230,7 +2486,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           (state.selectedPlotingId
             ? state.plotingList.find((p) => p.id === state.selectedPlotingId) || null
             : null) ||
-          state.hoveredPlotingRecord;
+          hoveredPlotingRecordRef.current;
 
         if (targetRec) {
           e.preventDefault();
@@ -2251,10 +2507,11 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           return;
         }
 
-        if (state.hoveredRowKey) {
+        const hoveredKey = hoveredRowKeyRef.current;
+        if (hoveredKey) {
           const row =
-            state.filteredStudentRows.find((r) => r.rowKey === state.hoveredRowKey) ||
-            state.unifiedStudentRows.find((r) => r.rowKey === state.hoveredRowKey);
+            state.filteredStudentRows.find((r) => r.rowKey === hoveredKey) ||
+            state.unifiedStudentRows.find((r) => r.rowKey === hoveredKey);
           if (row) {
             state.handlePasteToTargets([row.siswa]);
             return;
@@ -2399,41 +2656,23 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   );
 
   return (
-    <div className="space-y-5 min-w-0 w-full">
-      {/* Top Action & Toolbar Header */}
-      <section className="bg-white border border-slate-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
+    <div className="space-y-3.5 min-w-0 w-full">
+      {/* Top Action & Toolbar Header (Clean Soft-Neutral Row) */}
+      <section className="bg-white border border-slate-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-sm sm:text-base font-bold text-slate-900">
               Matriks Ploting &amp; Timetable PKL ({selectedYear})
             </h2>
-            <div className="flex items-center gap-1.5 text-xs text-slate-500">
-              <CalendarRange className="w-3.5 h-3.5 text-blue-700" />
-              <span>Rentang tanggal eksak lintas bulan · Sinkron 2 arah dengan Surat</span>
-            </div>
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-xs bg-blue-600 inline-block" />
-              Rencana
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-xs bg-amber-600 inline-block" />
-              Permohonan
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600 inline-block" />
-              Aktif / Pengantar
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-xs bg-slate-400 inline-block" />
-              Pindah / Dibatalkan
+            <span className="hidden md:inline-flex items-center gap-1 text-[11px] text-slate-500">
+              <CalendarRange className="w-3.5 h-3.5 text-slate-400" />
+              Warna pastel membedakan tiap DUDI · Status tertulis di kanan blok (Aktif / Mohon / Renc)
             </span>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-md px-2.5 py-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5 bg-[#F8FAFC] border border-slate-300 rounded-md px-2.5 py-1.5">
             <span className="text-xs font-medium text-slate-600 whitespace-nowrap">Tahun:</span>
             <select
               value={selectedYear}
@@ -2451,7 +2690,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           <button
             type="button"
             onClick={handleRunAudit}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               allActiveAuditIssues.length > 0
                 ? 'bg-red-50 text-red-800 border-red-300 hover:bg-red-100'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
@@ -2462,9 +2701,9 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
             ) : (
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
             )}
-            Audit Bentrok Jadwal
+            Audit Bentrok
             {allActiveAuditIssues.length > 0 && (
-              <span className="font-mono-tabular text-red-700">
+              <span className="font-mono-tabular text-red-700 font-semibold">
                 ({allActiveAuditIssues.length})
               </span>
             )}
@@ -2473,19 +2712,19 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           <button
             type="button"
             onClick={() => downloadPlotingTemplateExcel()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
+            <FileSpreadsheet className="w-3.5 h-3.5 text-slate-500" />
             Template Excel
           </button>
 
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Upload className="w-3.5 h-3.5" />
-            Import Excel Ploting
+            <Upload className="w-3.5 h-3.5 text-slate-500" />
+            Import Excel
           </button>
           <input
             ref={fileInputRef}
@@ -2508,16 +2747,16 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 'success'
               );
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5" />
-            Export Excel Ploting
+            <Download className="w-3.5 h-3.5 text-slate-500" />
+            Export Excel
           </button>
 
           <button
             type="button"
             onClick={() => openAddModal()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             Plot Siswa Baru
@@ -2652,121 +2891,143 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           </section>
         )}
 
-      {/* Warning Banner: Unregistered DUDIs in Ploting Data */}
+      {/* Collapsible Warning Banner: Unregistered DUDIs in Ploting Data (Collapsed by default) */}
       {unregisteredPlotingDudis.length > 0 && (
-        <section className="bg-amber-50 border border-amber-300 rounded-lg p-4 space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-              <div>
-                <h3 className="text-xs font-bold text-amber-950">
-                  Peringatan: {unregisteredPlotingDudis.length} Nama Industri / DUDI di Ploting Belum Cocok dengan Master Database DUDI
-                </h3>
-                <p className="text-[11px] text-amber-900 mt-0.5">
-                  Agar sinkron dengan data surat &amp; Master Database, samakan nama industri di bawah ini dengan data resmi di Master DUDI atau tambahkan sebagai DUDI baru.
-                </p>
+        <section className="bg-[#FFFBEB] border border-[#FDE68A] rounded-lg overflow-hidden">
+          <div className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+              <span className="text-xs font-semibold text-amber-950 truncate">
+                Peringatan: {unregisteredPlotingDudis.length} Nama Industri / DUDI di Ploting Belum Cocok dengan Master Database DUDI
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setUnregisteredBannerExpanded((v) => !v)}
+              aria-expanded={unregisteredBannerExpanded}
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-amber-900 bg-white hover:bg-amber-100/80 border border-amber-300 rounded cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {unregisteredBannerExpanded ? (
+                <>
+                  Sembunyikan
+                  <ChevronUp className="w-3.5 h-3.5" />
+                </>
+              ) : (
+                <>
+                  Lihat Detail / Perbaiki
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </>
+              )}
+            </button>
+          </div>
+
+          {unregisteredBannerExpanded && (
+            <div className="px-3.5 pb-3 pt-1.5 border-t border-[#FDE68A] space-y-2">
+              <p className="text-[11px] text-amber-900">
+                Samakan nama industri di bawah ini dengan data resmi di Master DUDI atau tambahkan sebagai DUDI baru agar sinkron dengan data surat.
+              </p>
+              <div className="space-y-1.5 max-h-60 overflow-y-auto">
+                {unregisteredPlotingDudis.map((item) => (
+                  <div
+                    key={item.dudiKey}
+                    className="bg-white border border-amber-200 rounded-md px-3 py-2 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-2">
+                        <span>{item.rawName}</span>
+                        {item.kotaDudi && (
+                          <span className="text-[11px] font-normal text-slate-500">
+                            ({item.kotaDudi})
+                          </span>
+                        )}
+                        <span className="text-[11px] font-mono-tabular font-semibold text-amber-800">
+                          · {item.recordCount} jadwal siswa
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-600 mt-0.5 truncate">
+                        Siswa: {item.studentNames.slice(0, 3).join(', ')}
+                        {item.studentNames.length > 3
+                          ? ` (+${item.studentNames.length - 3} lainnya)`
+                          : ''}
+                        {item.suggestedMaster && (
+                          <span className="ml-2 text-blue-700 font-medium">
+                            · Kemiripan dengan: <strong>{item.suggestedMaster.nama_dudi}</strong>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      {sortedMasterDudiList.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRemapTarget(item);
+                            setRemapMasterDudiId(
+                              item.suggestedMaster?.id || sortedMasterDudiList[0]?.id || ''
+                            );
+                            setRemapSearchQuery('');
+                            setRemapDropdownOpen(false);
+                            setRemapHighlightedIdx(0);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap"
+                        >
+                          <GitMerge className="w-3 h-3" />
+                          Samakan dengan Master DUDI
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAddMasterDudiFromPloting({
+                            nama_dudi: item.rawName,
+                            kota_dudi: item.kotaDudi,
+                            cq_jabatan: item.cqJabatan,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded cursor-pointer whitespace-nowrap"
+                      >
+                        <PlusCircle className="w-3 h-3" />
+                        Tambahkan ke Master DUDI
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
-          </div>
-
-          <div className="space-y-2 max-h-60 overflow-y-auto">
-            {unregisteredPlotingDudis.map((item) => (
-              <div
-                key={item.dudiKey}
-                className="bg-white border border-amber-200 rounded-md px-3 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
-              >
-                <div className="min-w-0">
-                  <div className="font-bold text-slate-900 flex flex-wrap items-center gap-2">
-                    <span>{item.rawName}</span>
-                    {item.kotaDudi && (
-                      <span className="text-[11px] font-normal text-slate-500">
-                        ({item.kotaDudi})
-                      </span>
-                    )}
-                    <span className="text-[11px] font-mono-tabular font-semibold text-amber-800">
-                      · {item.recordCount} jadwal siswa
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-600 mt-0.5 truncate">
-                    Siswa: {item.studentNames.slice(0, 3).join(', ')}
-                    {item.studentNames.length > 3 ? ` (+${item.studentNames.length - 3} lainnya)` : ''}
-                    {item.suggestedMaster && (
-                      <span className="ml-2 text-blue-700 font-medium">
-                        · Kemiripan dengan: <strong>{item.suggestedMaster.nama_dudi}</strong>
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  {sortedMasterDudiList.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRemapTarget(item);
-                        setRemapMasterDudiId(
-                          item.suggestedMaster?.id || sortedMasterDudiList[0]?.id || ''
-                        );
-                        setRemapSearchQuery('');
-                        setRemapDropdownOpen(false);
-                        setRemapHighlightedIdx(0);
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap"
-                    >
-                      <GitMerge className="w-3 h-3" />
-                      Samakan dengan Master DUDI
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onAddMasterDudiFromPloting({
-                        nama_dudi: item.rawName,
-                        kota_dudi: item.kotaDudi,
-                        cq_jabatan: item.cqJabatan,
-                      })
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded cursor-pointer whitespace-nowrap"
-                  >
-                    <PlusCircle className="w-3 h-3" />
-                    Tambahkan ke Master DUDI
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+          )}
         </section>
       )}
 
-      {/* Real-Time Summary Cards */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
+      {/* Real-Time Summary Cards (Compact Soft-Neutral Strip) */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
             <span>Total Siswa</span>
-            <Users className="w-4 h-4 text-slate-400" />
+            <Users className="w-3.5 h-3.5 text-slate-400" />
           </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-slate-900 font-mono-tabular">
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-xl font-bold text-slate-900 font-mono-tabular">
               {summaryStats.totalSiswa}
             </span>
             {hasActiveFilters && (
-              <span className="text-xs text-slate-500 font-mono-tabular">
+              <span className="text-[11px] text-slate-500 font-mono-tabular">
                 / {unifiedStudentRows.length} total
               </span>
             )}
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
+        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
             <span>Sudah Terplot</span>
-            <FileCheck2 className="w-4 h-4 text-emerald-600" />
+            <FileCheck2 className="w-3.5 h-3.5 text-emerald-600" />
           </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-emerald-700 font-mono-tabular">
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-xl font-bold text-emerald-700 font-mono-tabular">
               {summaryStats.sudahTerplot}
             </span>
-            <span className="text-xs text-slate-500 font-mono-tabular">
+            <span className="text-[11px] text-slate-500 font-mono-tabular">
               (
               {summaryStats.totalSiswa > 0
                 ? Math.round((summaryStats.sudahTerplot / summaryStats.totalSiswa) * 100)
@@ -2776,29 +3037,29 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
+        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
             <span>Belum Terplot</span>
-            <AlertTriangle className="w-4 h-4 text-amber-600" />
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
           </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-amber-700 font-mono-tabular">
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-xl font-bold text-amber-700 font-mono-tabular">
               {summaryStats.belumTerplot}
             </span>
-            <span className="text-xs text-slate-500">siswa menunggu plot</span>
+            <span className="text-[11px] text-slate-500">siswa menunggu plot</span>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="flex items-center justify-between text-xs text-slate-500">
+        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5">
+          <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
             <span>Total DUDI Terisi</span>
-            <Building2 className="w-4 h-4 text-blue-700" />
+            <Building2 className="w-3.5 h-3.5 text-blue-700" />
           </div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-blue-800 font-mono-tabular">
+          <div className="mt-1 flex items-baseline gap-2">
+            <span className="text-xl font-bold text-blue-800 font-mono-tabular">
               {summaryStats.uniqueDudiCount}
             </span>
-            <span className="text-xs text-slate-500 font-mono-tabular">
+            <span className="text-[11px] text-slate-500 font-mono-tabular">
               {summaryStats.dudiGroups.length} kelompok jadwal
             </span>
           </div>
@@ -2886,6 +3147,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   }|${normalizeIndoDateKey(group.tanggalAwal)}`;
                   const sameStartInfo = sameStartRekapSummaryMap.get(sameStartKey);
                   const hasSameStartPeers = (sameStartInfo?.groupCount || 0) > 1;
+                  const groupColor = resolveDudiColor(group.dudi, dudiColorMap);
                   return (
                     <div
                       key={group.key}
@@ -2893,7 +3155,16 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold text-slate-900">{group.dudi}</span>
+                          <span
+                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-xs border text-xs font-semibold"
+                            style={{
+                              backgroundColor: groupColor.bg,
+                              borderColor: groupColor.border,
+                              color: groupColor.text,
+                            }}
+                          >
+                            {group.dudi}
+                          </span>
                           {group.kotaDudi && (
                             <span className="text-[11px] text-slate-500">· {group.kotaDudi}</span>
                           )}
@@ -3196,16 +3467,16 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
             style={{ WebkitOverflowScrolling: 'touch' }}
           >
             <table
-              className="w-full min-w-[1508px] sm:min-w-[1563px] table-fixed border-separate border-spacing-0 text-left"
+              className="w-full min-w-[1607px] sm:min-w-[1637px] table-fixed border-separate border-spacing-0 text-left"
               style={{ zoom: matrixZoom / 100 } as React.CSSProperties}
             >
             <thead>
-              <tr className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                <th className="sticky left-0 top-0 z-40 bg-slate-50 w-[48px] min-w-[48px] px-2.5 py-3 text-center border-b border-r border-slate-200">
+              <tr className="bg-[#F8FAFC] text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                <th className="sticky left-0 top-0 z-40 bg-[#F8FAFC] w-[44px] min-w-[44px] px-1.5 py-2 text-center border-b border-r border-[#CBD5E1]">
                   NO
                 </th>
-                <th className="sticky left-[48px] top-0 z-40 bg-slate-50 w-[165px] min-w-[165px] sm:w-[220px] sm:min-w-[220px] px-3 py-3 border-b border-r border-slate-200">
-                  <div className="flex items-center gap-2">
+                <th className="sticky left-[44px] top-0 z-40 bg-[#F8FAFC] w-[195px] min-w-[195px] sm:w-[225px] sm:min-w-[225px] px-2 py-2 border-b border-r border-[#CBD5E1] shadow-[2px_0_4px_-2px_rgba(15,23,42,0.08)]">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={toggleSelectAllVisiblePasteRows}
@@ -3217,9 +3488,9 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                       className="text-slate-600 hover:text-blue-700 cursor-pointer shrink-0"
                     >
                       {allVisiblePasteSelected ? (
-                        <CheckSquare className="w-4 h-4 text-blue-700" />
+                        <CheckSquare className="w-3.5 h-3.5 text-blue-700" />
                       ) : (
-                        <Square className="w-4 h-4 text-slate-400" />
+                        <Square className="w-3.5 h-3.5 text-slate-400" />
                       )}
                     </button>
                     <span className="truncate">NAMA SISWA</span>
@@ -3230,16 +3501,19 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                     )}
                   </div>
                 </th>
-                <th className="sticky left-[213px] sm:left-[268px] top-0 z-40 bg-slate-50 w-[95px] min-w-[95px] px-2.5 py-3 border-b border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">
-                  KELAS
+                <th className="sticky top-0 z-30 bg-[#F8FAFC] w-[110px] min-w-[110px] px-2 py-2 border-b border-r border-[#CBD5E1]">
+                  KELAS / JUR
+                </th>
+                <th className="sticky top-0 z-30 bg-[#F8FAFC] w-[250px] min-w-[250px] px-2 py-2 border-b border-r border-[#CBD5E1]">
+                  INDUSTRI / DUDI · GEL · TGL
                 </th>
                 {MONTH_SHORT_LABELS.map((m, mIdx) => {
-                  const isHighlighted = getFilteredMonthIdx(filterBulan) === mIdx;
+                  const isHighlighted = filterBulanIdx === mIdx;
                   return (
                     <th
                       key={m}
-                      className={`sticky top-0 z-30 min-w-[100px] px-2 py-3 text-center border-b border-l border-slate-200 ${
-                        isHighlighted ? 'bg-blue-100 text-blue-900' : 'bg-slate-50'
+                      className={`sticky top-0 z-30 min-w-[84px] px-1.5 py-2 text-center border-b border-l border-[#CBD5E1] ${
+                        isHighlighted ? 'bg-blue-100 text-blue-900' : 'bg-[#F8FAFC]'
                       }`}
                     >
                       {m}
@@ -3250,440 +3524,117 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
             </thead>
 
             <tbody className="text-xs">
-              {filteredStudentRows.length === 0 ? (
+              {precomputedMatrixRows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={15}
-                    className="px-6 py-12 text-left sm:text-center text-sm text-slate-500 border-b border-slate-200"
+                    colSpan={16}
+                    className="px-6 py-10 text-left sm:text-center text-sm text-slate-500 border-b border-slate-200"
                   >
                     Tidak ada siswa atau jadwal ploting yang sesuai dengan kriteria filter.
                   </td>
                 </tr>
               ) : (
-                filteredStudentRows.map((row, idx) => {
-                  const isSpecificStatusFilter =
-                    filterStatus === 'rencana' ||
-                    filterStatus === 'permohonan' ||
-                    filterStatus === 'pengantar' ||
-                    filterStatus === 'pindah' ||
-                    filterStatus === 'dibatalkan';
-                  const visiblePlacements = (
-                    isSpecificStatusFilter
-                      ? row.allPlacements.filter((p) => p.status === filterStatus)
-                      : showInactiveHistory
-                        ? row.allPlacements
-                        : row.activePlacements
-                  ).filter((p) => {
-                    if (
-                      filterDudi !== 'SEMUA' &&
-                      normalizeText(p.dudi) !== normalizeText(filterDudi)
-                    ) {
-                      return false;
-                    }
-                    if (
-                      filterKota !== 'SEMUA' &&
-                      normalizeText(resolvePlotingKota(p)) !== normalizeText(filterKota)
-                    ) {
-                      return false;
-                    }
-                    if (
-                      filterBulan !== 'SEMUA' &&
-                      !matchesGelPeriodeBulan(p, filterBulan)
-                    ) {
-                      return false;
-                    }
-                    return true;
-                  });
-
-                  const yearSpans = visiblePlacements
-                    .map((record) => {
-                      const span = getPlotingMonthSpanForYear(
-                        record.tanggal_awal_pkl,
-                        record.tanggal_akhir_pkl,
-                        selectedYear
-                      );
-                      return span ? { record, span } : null;
-                    })
-                    .filter(
-                      (
-                        x
-                      ): x is {
-                        record: PlotingRecord;
-                        span: NonNullable<ReturnType<typeof getPlotingMonthSpanForYear>>;
-                      } => x !== null
-                    );
-
-                  const lanedItems = assignPlotingLanesForYear(yearSpans);
-                  const isRowSelectedForPaste = selectedPasteRowKeys.includes(row.rowKey);
-                  const stickyRowBg = row.hasConflict
-                    ? 'bg-red-50'
-                    : isRowSelectedForPaste
-                      ? 'bg-blue-50/80'
-                      : 'bg-white';
-                  const stickyHoverBg = row.hasConflict
-                    ? 'group-hover:bg-red-100'
-                    : isRowSelectedForPaste
-                      ? 'group-hover:bg-blue-100/70'
-                      : 'group-hover:bg-slate-50';
+                paginatedMatrixRows.map((row, idx) => {
+                  const rowSelectedPloting =
+                    selectedPlotingId &&
+                    row.visiblePlacements.some((p) => p.id === selectedPlotingId)
+                      ? selectedPlotingId
+                      : null;
+                  const rowCopiedPloting =
+                    copiedPloting &&
+                    row.visiblePlacements.some((p) => p.id === copiedPloting.id)
+                      ? copiedPloting.id
+                      : null;
+                  const rowDraggedRecord =
+                    dragState && row.visiblePlacements.some((p) => p.id === dragState.record.id)
+                      ? dragState.record.id
+                      : null;
+                  const rowDragHover =
+                    dragHover && dragHover.rowKey === row.rowKey
+                      ? {
+                          rowKey: dragHover.rowKey,
+                          targetMonthIdx: dragHover.targetMonthIdx,
+                          previewRangeText: dragHover.previewRangeText,
+                          peerCount: dragHover.peerCount,
+                          hasConflict: dragHover.hasConflict,
+                        }
+                      : null;
 
                   return (
-                    <tr
+                    <PlotingMatrixRow
                       key={row.rowKey}
-                      onMouseEnter={() => setHoveredRowKey(row.rowKey)}
-                      onMouseLeave={() =>
-                        setHoveredRowKey((prev) => (prev === row.rowKey ? null : prev))
-                      }
-                      className={`group ${
-                        isRowSelectedForPaste ? 'bg-blue-50/40' : 'bg-white'
-                      } hover:bg-slate-50`}
-                    >
-                      {/* Sticky Col 1: NO */}
-                      <td
-                        className={`sticky left-0 z-20 ${stickyRowBg} ${stickyHoverBg} w-[48px] min-w-[48px] px-2.5 py-2.5 text-center font-mono-tabular text-slate-600 border-b border-r border-slate-200 align-top`}
-                      >
-                        {idx + 1}
-                      </td>
-
-                      {/* Sticky Col 2: NAMA SISWA (+ Checkbox Multi-Select) */}
-                      <td
-                        className={`sticky left-[48px] z-20 ${stickyRowBg} ${stickyHoverBg} w-[165px] min-w-[165px] sm:w-[220px] sm:min-w-[220px] px-3 py-2 border-b border-r border-slate-200 align-top`}
-                      >
-                        <div className="flex items-start justify-between gap-1.5">
-                          <div className="flex items-start gap-2 min-w-0">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleSelectPasteRow(row.rowKey);
-                              }}
-                              title={
-                                isRowSelectedForPaste
-                                  ? `Batal pilih ${row.siswa.nama_siswa}`
-                                  : `Centang ${row.siswa.nama_siswa} untuk Paste Massal`
-                              }
-                              className="mt-0.5 text-slate-400 hover:text-blue-700 cursor-pointer shrink-0"
-                            >
-                              {isRowSelectedForPaste ? (
-                                <CheckSquare className="w-4 h-4 text-blue-700" />
-                              ) : (
-                                <Square className="w-4 h-4 text-slate-300 group-hover:text-slate-400" />
-                              )}
-                            </button>
-                            <div className="min-w-0">
-                              <div
-                                className="font-semibold text-slate-900 truncate"
-                                title={row.siswa.nama_siswa}
-                              >
-                                {row.siswa.nama_siswa}
-                              </div>
-                              <div className="text-[10.5px] text-slate-500 font-mono-tabular truncate">
-                                {row.siswa.nipd || '-'}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-0.5 shrink-0">
-                            {copiedPloting && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handlePasteToTargets([row.siswa]);
-                                }}
-                                title={`Paste jadwal ${copiedPloting.dudi} ke ${row.siswa.nama_siswa}`}
-                                className="opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 px-1.5 py-0.5 text-[10px] font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded transition-opacity cursor-pointer inline-flex items-center gap-0.5"
-                              >
-                                <ClipboardPaste className="w-3 h-3" />
-                                <span className="hidden sm:inline">Paste</span>
-                              </button>
-                            )}
-                            {row.hasConflict ? (
-                              <span
-                                title="Siswa memiliki bentrok jadwal aktif!"
-                                className="shrink-0 text-red-600 mt-0.5"
-                              >
-                                <AlertTriangle className="w-3.5 h-3.5" />
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openAddModal(row.siswa.id);
-                                }}
-                                title={`Tambah ploting untuk ${row.siswa.nama_siswa}`}
-                                className="opacity-80 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 p-1 text-blue-700 hover:bg-blue-50 rounded transition-opacity cursor-pointer shrink-0"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setDeleteStudentTarget({
-                                  rowKey: row.rowKey,
-                                  siswa: row.siswa,
-                                  totalPlacements: row.allPlacements.length,
-                                  activePlacements: row.activePlacements.length,
-                                });
-                              }}
-                              title="Hapus Siswa Permanen dari Ploting & Master Database"
-                              aria-label={`Hapus siswa ${row.siswa.nama_siswa}`}
-                              className="opacity-75 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 p-1 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded transition-opacity cursor-pointer shrink-0"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Sticky Col 3: KELAS */}
-                      <td
-                        className={`sticky left-[213px] sm:left-[268px] z-20 ${stickyRowBg} ${stickyHoverBg} w-[95px] min-w-[95px] px-2.5 py-2.5 border-b border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)] align-top`}
-                      >
-                        <div className="font-medium text-slate-800 truncate">
-                          {row.siswa.rombel || '-'}
-                        </div>
-                        <div className="text-[10px] text-slate-500 truncate">
-                          {row.siswa.jurusan || ''}
-                        </div>
-                      </td>
-
-                      {/* 12 Month Timeline Grid Track */}
-                      <td colSpan={12} className="p-0 align-middle relative border-b border-slate-200">
-                        <div
-                          onDragOver={(e) => handleTrackDragOver(e, row.rowKey)}
-                          onDragLeave={(e) => {
-                            if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-                              setDragHover((prev) =>
-                                prev?.rowKey === row.rowKey ? null : prev
-                              );
-                            }
-                          }}
-                          onDrop={(e) => handleTrackDrop(e, row.rowKey)}
-                          className="relative w-full min-w-[1200px] min-h-[54px]"
-                          style={{
-                            display: 'grid',
-                            gridTemplateColumns: 'repeat(12, minmax(100px, 1fr))',
-                          }}
-                        >
-                          {/* Background Month Grid Cells (clickable to Paste when clipboard active, or quick-add otherwise) */}
-                          <div
-                            className="absolute inset-0 grid pointer-events-auto"
-                            style={{ gridTemplateColumns: 'repeat(12, minmax(100px, 1fr))' }}
-                          >
-                            {MONTH_SHORT_LABELS.map((m, mIdx) => {
-                              const isMonthFiltered = getFilteredMonthIdx(filterBulan) === mIdx;
-                              const isHoveredRow =
-                                dragHover !== null &&
-                                dragHover.rowKey === row.rowKey &&
-                                dragState !== null;
-                              const hoverEndIdx = isHoveredRow
-                                ? Math.min(11, dragHover.targetMonthIdx + dragState.spanMonths - 1)
-                                : -1;
-                              const isDropSpanCell =
-                                isHoveredRow &&
-                                mIdx >= dragHover.targetMonthIdx &&
-                                mIdx <= hoverEndIdx;
-                              const isDropAnchorCell =
-                                isHoveredRow && mIdx === dragHover.targetMonthIdx;
-
-                              return (
-                                <button
-                                  key={m}
-                                  type="button"
-                                  onClick={() => {
-                                    if (copiedPloting) {
-                                      handlePasteToTargets([row.siswa]);
-                                    } else {
-                                      openAddModal(row.siswa.id, mIdx);
-                                    }
-                                  }}
-                                  title={
-                                    copiedPloting
-                                      ? `Klik untuk Paste jadwal ${copiedPloting.dudi} (${copiedPloting.tanggal_awal_pkl} – ${copiedPloting.tanggal_akhir_pkl}) ke ${row.siswa.nama_siswa}`
-                                      : `Klik untuk plot ${row.siswa.nama_siswa} mulai bulan ${MONTH_FULL_LABELS[mIdx]} ${selectedYear}`
-                                  }
-                                  className={`relative h-full border-l border-slate-200/80 transition-colors flex items-center justify-center group/cell cursor-pointer ${
-                                    isDropSpanCell
-                                      ? dragHover?.hasConflict
-                                        ? 'bg-red-100/85 ring-2 ring-inset ring-red-400 border-dashed z-10'
-                                        : 'bg-blue-100/80 ring-2 ring-inset ring-blue-500 border-dashed z-10'
-                                      : isMonthFiltered
-                                        ? 'bg-blue-50/40'
-                                        : copiedPloting
-                                          ? 'hover:bg-blue-50/80'
-                                          : 'hover:bg-blue-50/40'
-                                  }`}
-                                >
-                                  {isDropAnchorCell && dragHover ? (
-                                    <span
-                                      className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold font-mono-tabular shadow-xs whitespace-nowrap z-20 ${
-                                        dragHover.hasConflict
-                                          ? 'bg-red-600 text-white'
-                                          : 'bg-blue-700 text-white'
-                                      }`}
-                                    >
-                                      {dragHover.hasConflict
-                                        ? 'Bentrok!'
-                                        : `→ ${dragHover.previewRangeText}${
-                                            dragHover.peerCount > 1
-                                              ? ` (${dragHover.peerCount} siswa)`
-                                              : ''
-                                          }`}
-                                    </span>
-                                  ) : copiedPloting ? (
-                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-700 text-white text-[10px] font-semibold shadow-xs opacity-0 group-hover/cell:opacity-100 transition-opacity whitespace-nowrap">
-                                      <ClipboardPaste className="w-3 h-3" />
-                                      Paste
-                                    </span>
-                                  ) : (
-                                    <Plus className="w-3.5 h-3.5 text-blue-500 opacity-0 group-hover/cell:opacity-70 transition-opacity" />
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-
-                          {/* Foreground Spanning Placement Blocks */}
-                          {lanedItems.length > 0 && (
-                            <div
-                              className="relative z-10 w-full py-1.5 px-1 pointer-events-none"
-                              style={{
-                                gridColumn: '1 / span 12',
-                                display: 'grid',
-                                gridTemplateColumns: 'repeat(12, minmax(100px, 1fr))',
-                                rowGap: '4px',
-                              }}
-                            >
-                              {lanedItems.map(({ record, span, lane }) => {
-                                const meta = getPlotingStatusMeta(record.status);
-                                const shortRange = formatShortIndoRange(
-                                  record.tanggal_awal_pkl,
-                                  record.tanggal_akhir_pkl,
-                                  selectedYear
-                                );
-                                const isBeingDragged = dragState?.record.id === record.id;
-                                const isAnyDragging = dragState !== null;
-                                const isCopiedSource = copiedPloting?.id === record.id;
-                                const isSelectedBlock = selectedPlotingId === record.id;
-
-                                return (
-                                  <div
-                                    key={record.id}
-                                    role="button"
-                                    tabIndex={0}
-                                    draggable
-                                    onMouseEnter={() => setHoveredPlotingRecord(record)}
-                                    onMouseLeave={() =>
-                                      setHoveredPlotingRecord((prev) =>
-                                        prev?.id === record.id ? null : prev
-                                      )
-                                    }
-                                    onFocus={() => setSelectedPlotingId(record.id)}
-                                    onContextMenu={(e) => {
-                                      e.preventDefault();
-                                      e.stopPropagation();
-                                      setSelectedPlotingId(record.id);
-                                      setBlockContextMenu({
-                                        x: e.clientX,
-                                        y: e.clientY,
-                                        record,
-                                      });
-                                    }}
-                                    onDragStart={(e) => {
-                                      e.stopPropagation();
-                                      e.dataTransfer.effectAllowed = 'move';
-                                      e.dataTransfer.setData('text/plain', record.id);
-                                      setDragState({
-                                        record,
-                                        originRowKey: row.rowKey,
-                                        spanMonths: span.spanMonths,
-                                        origStartMonthIdx: span.startMonthIdx,
-                                      });
-                                    }}
-                                    onDragEnd={() => {
-                                      setDragState(null);
-                                      setDragHover(null);
-                                      justDraggedRef.current = true;
-                                      setTimeout(() => {
-                                        justDraggedRef.current = false;
-                                      }, 220);
-                                    }}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      if (justDraggedRef.current) return;
-                                      setSelectedPlotingId(record.id);
-                                      openEditModal(record);
-                                    }}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter' || e.key === ' ') {
-                                        e.preventDefault();
-                                        setSelectedPlotingId(record.id);
-                                        openEditModal(record);
-                                      }
-                                    }}
-                                    title={`${record.dudi} (${record.gel_pkl || 'Gel 1'} · ${record.tanggal_awal_pkl} s/d ${record.tanggal_akhir_pkl}) · ${meta.label}. Seret ke kiri/kanan untuk memindah bulan, klik ikon Copy / Ctrl+C untuk menyalin, atau klik untuk edit.`}
-                                    style={{
-                                      gridColumn: `${span.startMonthIdx + 1} / span ${span.spanMonths}`,
-                                      gridRow: lane + 1,
-                                    }}
-                                    className={`group/block ${
-                                      isAnyDragging ? 'pointer-events-none' : 'pointer-events-auto'
-                                    } ${
-                                      isBeingDragged
-                                        ? 'opacity-45 ring-2 ring-blue-500 cursor-grabbing'
-                                        : isCopiedSource
-                                          ? 'ring-2 ring-blue-600 ring-offset-1 cursor-grab active:cursor-grabbing'
-                                          : isSelectedBlock
-                                            ? 'ring-1 ring-blue-500 cursor-grab active:cursor-grabbing'
-                                            : 'cursor-grab active:cursor-grabbing'
-                                    } mx-0.5 px-2 py-1 rounded border text-left transition-all shadow-2xs flex items-center justify-between gap-1.5 min-w-0 select-none ${meta.containerClass}`}
-                                  >
-                                    <GripVertical className="w-3 h-3 opacity-40 shrink-0" />
-                                    <div className="min-w-0 flex-1">
-                                      <div className="text-[11px] font-bold truncate leading-tight">
-                                        {span.clippedStart ? '← ' : ''}
-                                        {record.dudi}
-                                        {span.clippedEnd ? ' →' : ''}
-                                      </div>
-                                      <div className="text-[10px] font-mono-tabular truncate opacity-85 mt-0.5">
-                                        {record.gel_pkl || 'Gel 1'} · {shortRange}
-                                      </div>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      draggable={false}
-                                      onMouseDown={(e) => e.stopPropagation()}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleCopyPlotingRecord(record);
-                                      }}
-                                      title="Salin jadwal ini (Ctrl+C)"
-                                      aria-label={`Salin jadwal ${record.dudi}`}
-                                      className="shrink-0 p-1 rounded bg-white/80 hover:bg-white text-blue-700 border border-blue-200/80 shadow-2xs opacity-85 sm:opacity-0 sm:group-hover/block:opacity-100 focus:opacity-100 transition-opacity cursor-pointer"
-                                    >
-                                      <Copy className="w-3 h-3" />
-                                    </button>
-                                    <span
-                                      className={`shrink-0 px-1.5 py-0.5 rounded text-[9.5px] font-semibold whitespace-nowrap ${meta.badgeClass}`}
-                                    >
-                                      {meta.shortLabel}
-                                    </span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
+                      row={row}
+                      rowIndex={idx}
+                      selectedYear={selectedYear}
+                      dudiColorMap={dudiColorMap}
+                      isRowSelectedForPaste={selectedPasteKeySet.has(row.rowKey)}
+                      hasCopiedPloting={hasCopiedPloting}
+                      copiedSummaryLabel={copiedSummaryLabel}
+                      filterBulanIdx={filterBulanIdx}
+                      dragHoverForRow={rowDragHover}
+                      dragSpanMonths={dragState?.spanMonths ?? 1}
+                      selectedPlotingIdForRow={rowSelectedPloting}
+                      copiedPlotingIdForRow={rowCopiedPloting}
+                      draggedRecordIdForRow={rowDraggedRecord}
+                      isAnyDragging={dragState !== null}
+                      onRowMouseEnter={handleRowMouseEnter}
+                      onRowMouseLeave={handleRowMouseLeave}
+                      onBlockMouseEnter={handleBlockMouseEnter}
+                      onBlockMouseLeave={handleBlockMouseLeave}
+                      onToggleSelectPasteRow={handleToggleSelectPasteRow}
+                      onPasteToStudent={handlePasteToSingleStudent}
+                      onOpenAddModal={handleOpenAddModalStable}
+                      onRequestDeleteStudent={handleRequestDeleteStudent}
+                      onTrackDragOver={handleTrackDragOverStable}
+                      onTrackDragLeave={handleTrackDragLeaveStable}
+                      onTrackDrop={handleTrackDropStable}
+                      onSelectAndEditBlock={handleSelectAndEditBlock}
+                      onCopyBlock={handleCopyBlockStable}
+                      onBlockContextMenu={handleBlockContextMenuStable}
+                      onDragStartBlock={handleDragStartBlockStable}
+                      onDragEndBlock={handleDragEndBlockStable}
+                    />
                   );
                 })
               )}
             </tbody>
           </table>
         </div>
+
+        {/* Progressive Pagination Footer for Instant Mount & Smooth Scrolling */}
+        {precomputedMatrixRows.length > 0 && (
+          <div className="px-3.5 py-2 bg-[#F8FAFC] border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 shrink-0">
+            <span className="font-mono-tabular">
+              Menampilkan <strong>{paginatedMatrixRows.length}</strong> dari{' '}
+              <strong>{precomputedMatrixRows.length}</strong> siswa
+              {paginatedMatrixRows.length < precomputedMatrixRows.length
+                ? ' (mode cepat bertahap)'
+                : ''}
+            </span>
+            {paginatedMatrixRows.length < precomputedMatrixRows.length && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setVisibleRowLimit((prev) =>
+                      Math.min(precomputedMatrixRows.length, prev + MATRIX_ROW_PAGE_SIZE)
+                    )
+                  }
+                  className="px-2.5 py-1 text-[11px] font-semibold text-blue-800 bg-white hover:bg-blue-50 border border-blue-200 rounded cursor-pointer"
+                >
+                  Muat {Math.min(MATRIX_ROW_PAGE_SIZE, precomputedMatrixRows.length - paginatedMatrixRows.length)} Baris Berikutnya
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisibleRowLimit(precomputedMatrixRows.length)}
+                  className="px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded cursor-pointer"
+                >
+                  Tampilkan Semua ({precomputedMatrixRows.length})
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Sticky Floating Clipboard Banner Bar */}
