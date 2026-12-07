@@ -106,6 +106,7 @@ import { CqCombobox } from './CqCombobox';
 import { GelombangInput } from './GelombangInput';
 import { IndoDateInput } from './IndoDateInput';
 import { ProgramKeahlianCombobox } from './ProgramKeahlianCombobox';
+import { SearchableFilterOption, SearchableFilterSelect } from './SearchableFilterSelect';
 
 interface PlotingTimetableTabProps {
   siswaList: Siswa[];
@@ -266,9 +267,11 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
   // Multi-Criteria Filters
   const [searchQuery, setSearchQuery] = useState('');
+  const [filterSiswaRowKey, setFilterSiswaRowKey] = useState('SEMUA');
   const [filterKelas, setFilterKelas] = useState('SEMUA');
   const [filterJurusan, setFilterJurusan] = useState('SEMUA');
   const [filterDudi, setFilterDudi] = useState('SEMUA');
+  const [filterKota, setFilterKota] = useState('SEMUA');
   const [filterBulan, setFilterBulan] = useState<string>('SEMUA');
   const [filterStatus, setFilterStatus] = useState<PlotingFilterStatus>('semua');
   const [showInactiveHistory, setShowInactiveHistory] = useState(true);
@@ -424,6 +427,164 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     return Array.from(map.values()).sort(compareIndoAlpha);
   }, [sortedMasterDudiList, plotingList]);
 
+  const masterDudiKotaMap = useMemo(() => {
+    const map = new Map<string, string>();
+    sortedMasterDudiList.forEach((d) => {
+      const k = normalizeText(d.nama_dudi);
+      if (k && d.kota_dudi?.trim() && !map.has(k)) {
+        map.set(k, d.kota_dudi.trim());
+      }
+    });
+    return map;
+  }, [sortedMasterDudiList]);
+
+  const resolvePlotingKota = (p: PlotingRecord): string => {
+    if (p.kota_dudi?.trim()) return p.kota_dudi.trim();
+    return masterDudiKotaMap.get(normalizeText(p.dudi)) || '';
+  };
+
+  const getFilteredMonthIdx = (val: string): number | null => {
+    if (!val || val === 'SEMUA') return null;
+    if (val.startsWith('BULAN:')) {
+      const num = Number(val.slice(6));
+      return !isNaN(num) ? num : null;
+    }
+    if (!val.startsWith('GEL:') && !val.startsWith('PERIODE:')) {
+      const num = Number(val);
+      return !isNaN(num) ? num : null;
+    }
+    return null;
+  };
+
+  const matchesGelPeriodeBulan = (p: PlotingRecord, val: string): boolean => {
+    if (!val || val === 'SEMUA') return true;
+    if (val.startsWith('GEL:')) {
+      const targetGel = normalizeText(val.slice(4));
+      return normalizeText(p.gel_pkl || '') === targetGel;
+    }
+    if (val.startsWith('PERIODE:')) {
+      const targetPeriode = normalizeText(val.slice(8));
+      const pPeriode =
+        p.periode_pkl ||
+        estimatePeriodeFromDates(p.tanggal_awal_pkl, p.tanggal_akhir_pkl) ||
+        '';
+      return normalizeText(pPeriode) === targetPeriode;
+    }
+    const mIdx = getFilteredMonthIdx(val);
+    if (mIdx !== null) {
+      const span = getPlotingMonthSpanForYear(
+        p.tanggal_awal_pkl,
+        p.tanggal_akhir_pkl,
+        selectedYear
+      );
+      return span ? mIdx >= span.startMonthIdx && mIdx <= span.endMonthIdx : false;
+    }
+    return true;
+  };
+
+  const kelasSelectOptions = useMemo<SearchableFilterOption[]>(
+    () => kelasOptions.map((k) => ({ value: k, label: k })),
+    [kelasOptions]
+  );
+
+  const jurusanSelectOptions = useMemo<SearchableFilterOption[]>(
+    () => jurusanOptions.map((j) => ({ value: j, label: j })),
+    [jurusanOptions]
+  );
+
+  const dudiSelectOptions = useMemo<SearchableFilterOption[]>(
+    () =>
+      dudiFilterOptions.map((d) => {
+        const kota = masterDudiKotaMap.get(normalizeText(d));
+        return {
+          value: d,
+          label: d,
+          sublabel: kota || undefined,
+          keywords: kota || undefined,
+        };
+      }),
+    [dudiFilterOptions, masterDudiKotaMap]
+  );
+
+  const kotaSelectOptions = useMemo<SearchableFilterOption[]>(() => {
+    const map = new Map<string, string>();
+    sortedMasterDudiList.forEach((d) => {
+      const trimmed = (d.kota_dudi || '').trim();
+      const key = normalizeText(trimmed);
+      if (key && !map.has(key)) map.set(key, trimmed);
+    });
+    plotingList.forEach((p) => {
+      const trimmed = (p.kota_dudi || '').trim();
+      const key = normalizeText(trimmed);
+      if (key && !map.has(key)) map.set(key, trimmed);
+    });
+    return Array.from(map.values())
+      .sort(compareIndoAlpha)
+      .map((kota) => ({ value: kota, label: kota }));
+  }, [sortedMasterDudiList, plotingList]);
+
+  const gelBulanSelectOptions = useMemo<SearchableFilterOption[]>(() => {
+    const gelMap = new Map<string, string>();
+    const periodeMap = new Map<string, string>();
+
+    plotingList.forEach((p) => {
+      const gel = (p.gel_pkl || '').trim();
+      if (gel) {
+        const gk = normalizeText(gel);
+        if (!gelMap.has(gk)) gelMap.set(gk, gel);
+      }
+      const per = (
+        p.periode_pkl ||
+        estimatePeriodeFromDates(p.tanggal_awal_pkl, p.tanggal_akhir_pkl) ||
+        ''
+      ).trim();
+      if (per) {
+        const pk = normalizeText(per);
+        if (!periodeMap.has(pk)) periodeMap.set(pk, per);
+      }
+    });
+
+    const gelOpts: SearchableFilterOption[] = Array.from(gelMap.values())
+      .sort((a, b) => a.localeCompare(b, 'id', { numeric: true, sensitivity: 'base' }))
+      .map((g) => ({
+        value: `GEL:${g}`,
+        label: g,
+        sublabel: 'Gelombang PKL',
+        keywords: `gelombang ${g}`,
+      }));
+
+    const periodeOpts: SearchableFilterOption[] = Array.from(periodeMap.values())
+      .sort(compareIndoAlpha)
+      .map((per) => ({
+        value: `PERIODE:${per}`,
+        label: per,
+        sublabel: 'Periode / Durasi PKL',
+        keywords: `periode durasi ${per}`,
+      }));
+
+    const monthOpts: SearchableFilterOption[] = MONTH_FULL_LABELS.map((m, idx) => ({
+      value: `BULAN:${idx}`,
+      label: `Bulan ${m} (${selectedYear})`,
+      sublabel: 'Bulan Pelaksanaan',
+      keywords: `${m} ${MONTH_SHORT_LABELS[idx]} ${selectedYear}`,
+    }));
+
+    return [...gelOpts, ...periodeOpts, ...monthOpts];
+  }, [plotingList, selectedYear]);
+
+  const statusSelectOptions = useMemo<SearchableFilterOption[]>(
+    () => [
+      { value: 'sudah', label: 'Sudah Terplot (Aktif)', keywords: 'terplot aktif' },
+      { value: 'belum', label: 'Belum Terplot', keywords: 'kosong belum' },
+      { value: 'rencana', label: 'Status: Rencana', keywords: 'rencana' },
+      { value: 'permohonan', label: 'Status: Permohonan', keywords: 'permohonan' },
+      { value: 'pengantar', label: 'Status: Aktif / Pengantar', keywords: 'aktif pengantar' },
+      { value: 'pindah', label: 'Status: Pindah Tempat', keywords: 'pindah' },
+      { value: 'dibatalkan', label: 'Status: Dibatalkan', keywords: 'batal dibatalkan' },
+    ],
+    []
+  );
+
   // Global active conflict detection across plotingList for instant row highlighting
   const allActiveAuditIssues = useMemo(
     () => auditAllPlotingConflicts(plotingList),
@@ -465,6 +626,17 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     });
   }, [siswaList, plotingList, conflictingPlotingIds]);
 
+  const siswaSelectOptions = useMemo<SearchableFilterOption[]>(
+    () =>
+      unifiedStudentRows.map((row) => ({
+        value: row.rowKey,
+        label: row.siswa.nama_siswa,
+        sublabel: `${row.siswa.nipd || '-'} · ${row.siswa.rombel || '-'}`,
+        keywords: `${row.siswa.nama_siswa} ${row.siswa.nipd || ''} ${row.siswa.rombel || ''} ${row.siswa.jurusan || ''}`,
+      })),
+    [unifiedStudentRows]
+  );
+
   const dedupedMasterSiswaList = useMemo(
     () => unifiedStudentRows.filter((r) => !r.rowKey.startsWith('extra_')).map((r) => r.siswa),
     [unifiedStudentRows]
@@ -473,17 +645,19 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   // Apply Multi-Criteria Filters
   const filteredStudentRows = useMemo(() => {
     const q = normalizeText(searchQuery);
-    const monthFilterIdx = filterBulan === 'SEMUA' ? null : Number(filterBulan);
 
     return unifiedStudentRows.filter((row) => {
       const { siswa, allPlacements, activePlacements } = row;
 
-      const matchQuery =
-        !q ||
-        normalizeText(siswa.nama_siswa).includes(q) ||
-        normalizeText(siswa.nipd).includes(q) ||
-        normalizeText(siswa.rombel).includes(q);
-      if (!matchQuery) return false;
+      if (filterSiswaRowKey !== 'SEMUA') {
+        if (row.rowKey !== filterSiswaRowKey) return false;
+      } else if (q) {
+        const matchQuery =
+          normalizeText(siswa.nama_siswa).includes(q) ||
+          normalizeText(siswa.nipd).includes(q) ||
+          normalizeText(siswa.rombel).includes(q);
+        if (!matchQuery) return false;
+      }
 
       if (filterKelas !== 'SEMUA' && normalizeText(siswa.rombel) !== normalizeText(filterKelas)) {
         return false;
@@ -523,32 +697,35 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         if (!hasDudi) return false;
       }
 
-      if (monthFilterIdx !== null && !isNaN(monthFilterIdx)) {
-        const coversMonth = relevantPlacements.some((p) => {
-          const span = getPlotingMonthSpanForYear(
-            p.tanggal_awal_pkl,
-            p.tanggal_akhir_pkl,
-            selectedYear
-          );
-          return span
-            ? monthFilterIdx >= span.startMonthIdx && monthFilterIdx <= span.endMonthIdx
-            : false;
-        });
-        if (!coversMonth) return false;
+      if (filterKota !== 'SEMUA') {
+        const hasKota = relevantPlacements.some(
+          (p) => normalizeText(resolvePlotingKota(p)) === normalizeText(filterKota)
+        );
+        if (!hasKota) return false;
+      }
+
+      if (filterBulan !== 'SEMUA') {
+        const matchesGelOrMonth = relevantPlacements.some((p) =>
+          matchesGelPeriodeBulan(p, filterBulan)
+        );
+        if (!matchesGelOrMonth) return false;
       }
 
       return true;
     });
   }, [
     unifiedStudentRows,
+    filterSiswaRowKey,
     searchQuery,
     filterKelas,
     filterJurusan,
     filterDudi,
+    filterKota,
     filterBulan,
     filterStatus,
     selectedYear,
     showInactiveHistory,
+    masterDudiKotaMap,
   ]);
 
   // Real-time Summary Stats derived from currently filtered view
@@ -564,16 +741,14 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         if (filterDudi !== 'SEMUA' && normalizeText(p.dudi) !== normalizeText(filterDudi)) {
           return;
         }
-        if (filterBulan !== 'SEMUA') {
-          const span = getPlotingMonthSpanForYear(
-            p.tanggal_awal_pkl,
-            p.tanggal_akhir_pkl,
-            selectedYear
-          );
-          const mIdx = Number(filterBulan);
-          if (!span || mIdx < span.startMonthIdx || mIdx > span.endMonthIdx) {
-            return;
-          }
+        if (
+          filterKota !== 'SEMUA' &&
+          normalizeText(resolvePlotingKota(p)) !== normalizeText(filterKota)
+        ) {
+          return;
+        }
+        if (filterBulan !== 'SEMUA' && !matchesGelPeriodeBulan(p, filterBulan)) {
+          return;
         }
 
         const groupKey = `${normalizeText(p.dudi)}|${normalizeIndoDateKey(
@@ -646,7 +821,16 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       uniqueDudiCount,
       dudiGroups,
     };
-  }, [filteredStudentRows, filterDudi, filterBulan, selectedYear, dudiList, siswaList]);
+  }, [
+    filteredStudentRows,
+    filterDudi,
+    filterKota,
+    filterBulan,
+    selectedYear,
+    dudiList,
+    siswaList,
+    masterDudiKotaMap,
+  ]);
 
   const filteredRekapDudiGroups = useMemo(() => {
     const q = normalizeText(rekapDudiSearch);
@@ -682,18 +866,22 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   }, [summaryStats.dudiGroups]);
 
   const hasActiveFilters =
+    filterSiswaRowKey !== 'SEMUA' ||
     searchQuery.trim() !== '' ||
     filterKelas !== 'SEMUA' ||
     filterJurusan !== 'SEMUA' ||
     filterDudi !== 'SEMUA' ||
+    filterKota !== 'SEMUA' ||
     filterBulan !== 'SEMUA' ||
     filterStatus !== 'semua';
 
   const resetFilters = () => {
+    setFilterSiswaRowKey('SEMUA');
     setSearchQuery('');
     setFilterKelas('SEMUA');
     setFilterJurusan('SEMUA');
     setFilterDudi('SEMUA');
+    setFilterKota('SEMUA');
     setFilterBulan('SEMUA');
     setFilterStatus('semua');
   };
@@ -2100,7 +2288,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
   const renderMultiCriteriaFilterBar = (compact = false) => (
     <section
-      className={`bg-white border border-slate-200 rounded-lg ${
+      className={`relative z-50 bg-white border border-slate-200 rounded-lg ${
         compact ? 'px-3.5 py-2.5 space-y-2 shrink-0' : 'p-4 space-y-3'
       }`}
     >
@@ -2132,100 +2320,80 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
             >
               <FilterX className="w-3.5 h-3.5" />
-              Reset Filter
+              Reset Semua Filter
             </button>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari Nama / NIPD..."
-            className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Hapus pencarian nama siswa"
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2">
+        <SearchableFilterSelect
+          value={filterSiswaRowKey}
+          onChange={setFilterSiswaRowKey}
+          textFilterValue={searchQuery}
+          onTextFilterChange={setSearchQuery}
+          options={siswaSelectOptions}
+          allLabel="Semua Siswa / NIPD"
+          ariaLabel="Filter Nama Siswa atau NIPD"
+          compact={compact}
+        />
 
-        <select
+        <SearchableFilterSelect
           value={filterKelas}
-          onChange={(e) => setFilterKelas(e.target.value)}
-          className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
-        >
-          <option value="SEMUA">Semua Kelas</option>
-          {kelasOptions.map((k) => (
-            <option key={k} value={k}>
-              {k}
-            </option>
-          ))}
-        </select>
+          onChange={setFilterKelas}
+          options={kelasSelectOptions}
+          allLabel="Semua Kelas"
+          ariaLabel="Filter Kelas"
+          compact={compact}
+        />
 
-        <select
+        <SearchableFilterSelect
           value={filterJurusan}
-          onChange={(e) => setFilterJurusan(e.target.value)}
-          className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
-        >
-          <option value="SEMUA">Semua Program Keahlian</option>
-          {jurusanOptions.map((j) => (
-            <option key={j} value={j}>
-              {j}
-            </option>
-          ))}
-        </select>
+          onChange={setFilterJurusan}
+          options={jurusanSelectOptions}
+          allLabel="Semua Program Keahlian"
+          ariaLabel="Filter Program Keahlian / Jurusan"
+          compact={compact}
+        />
 
-        <select
+        <SearchableFilterSelect
           value={filterDudi}
-          onChange={(e) => setFilterDudi(e.target.value)}
-          className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
-        >
-          <option value="SEMUA">Semua Industri / DUDI</option>
-          {dudiFilterOptions.map((d) => (
-            <option key={d} value={d}>
-              {d}
-            </option>
-          ))}
-        </select>
+          onChange={setFilterDudi}
+          options={dudiSelectOptions}
+          allLabel="Semua Industri / DUDI"
+          ariaLabel="Filter Nama DUDI / Industri"
+          compact={compact}
+        />
 
-        <select
+        <SearchableFilterSelect
+          value={filterKota}
+          onChange={setFilterKota}
+          options={kotaSelectOptions}
+          allLabel="Semua Kota / Wilayah"
+          ariaLabel="Filter Kota / Wilayah DUDI"
+          compact={compact}
+        />
+
+        <SearchableFilterSelect
           value={filterBulan}
-          onChange={(e) => setFilterBulan(e.target.value)}
-          className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
-        >
-          <option value="SEMUA">Semua Bulan ({selectedYear})</option>
-          {MONTH_FULL_LABELS.map((m, idx) => (
-            <option key={m} value={String(idx)}>
-              Bulan {m}
-            </option>
-          ))}
-        </select>
+          onChange={setFilterBulan}
+          options={gelBulanSelectOptions}
+          allLabel={`Semua Gelombang / Bulan (${selectedYear})`}
+          ariaLabel="Filter Gelombang, Periode, atau Bulan"
+          compact={compact}
+          alignRight
+        />
 
-        <select
+        <SearchableFilterSelect
           value={filterStatus}
-          onChange={(e) => setFilterStatus(e.target.value as PlotingFilterStatus)}
-          className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
-        >
-          <option value="semua">Semua Status Ploting</option>
-          <option value="sudah">Sudah Terplot (Aktif)</option>
-          <option value="belum">Belum Terplot</option>
-          <option value="rencana">Status: Rencana</option>
-          <option value="permohonan">Status: Permohonan</option>
-          <option value="pengantar">Status: Aktif / Pengantar</option>
-          <option value="pindah">Status: Pindah Tempat</option>
-          <option value="dibatalkan">Status: Dibatalkan</option>
-        </select>
+          onChange={(val) => setFilterStatus(val as PlotingFilterStatus)}
+          options={statusSelectOptions}
+          allValue="semua"
+          allLabel="Semua Status Ploting"
+          ariaLabel="Filter Status Ploting"
+          compact={compact}
+          alignRight
+        />
       </div>
     </section>
   );
@@ -3066,7 +3234,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   KELAS
                 </th>
                 {MONTH_SHORT_LABELS.map((m, mIdx) => {
-                  const isHighlighted = filterBulan !== 'SEMUA' && Number(filterBulan) === mIdx;
+                  const isHighlighted = getFilteredMonthIdx(filterBulan) === mIdx;
                   return (
                     <th
                       key={m}
@@ -3109,6 +3277,18 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                     if (
                       filterDudi !== 'SEMUA' &&
                       normalizeText(p.dudi) !== normalizeText(filterDudi)
+                    ) {
+                      return false;
+                    }
+                    if (
+                      filterKota !== 'SEMUA' &&
+                      normalizeText(resolvePlotingKota(p)) !== normalizeText(filterKota)
+                    ) {
+                      return false;
+                    }
+                    if (
+                      filterBulan !== 'SEMUA' &&
+                      !matchesGelPeriodeBulan(p, filterBulan)
                     ) {
                       return false;
                     }
@@ -3293,8 +3473,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                             style={{ gridTemplateColumns: 'repeat(12, minmax(100px, 1fr))' }}
                           >
                             {MONTH_SHORT_LABELS.map((m, mIdx) => {
-                              const isMonthFiltered =
-                                filterBulan !== 'SEMUA' && Number(filterBulan) === mIdx;
+                              const isMonthFiltered = getFilteredMonthIdx(filterBulan) === mIdx;
                               const isHoveredRow =
                                 dragHover !== null &&
                                 dragHover.rowKey === row.rowKey &&
