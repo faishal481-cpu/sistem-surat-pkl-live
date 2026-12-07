@@ -3,6 +3,7 @@ import { Calculator, Edit3, Eraser, Plus, RefreshCw, Save, Search, Trash2 } from
 import {
   CqJabatanItem,
   Dudi,
+  JenisSurat,
   LampiranRecord,
   PlotingRecord,
   ProgramKeahlianItem,
@@ -10,7 +11,9 @@ import {
 } from '../types';
 import { matchDudiWithMaster } from '../utils/dudiMatching';
 import {
+  buildDefaultPenarikanNarasi,
   buildDefaultPengantarNarasi,
+  buildPenarikanDudiLocation,
   buildPengantarNarasiPreset,
   compareIndoAlpha,
   computeChronologicalGelombang,
@@ -62,11 +65,15 @@ const GELOMBANG_OPTIONS = ['Gel 1', 'Gel 2', 'Gel 3', 'Gel 4', 'Gel 5', 'Gel 6',
 function createEmptySuratForm(nextNo: number, tempatSurat: string): Omit<SuratRecord, 'id'> {
   return {
     no: nextNo,
+    jenis_surat: 'pengantar',
     gel_pkl: 'Gel 1',
     tanggal_surat_permohonan: `${tempatSurat}, 2 Juli 2026`,
     nomor_surat_permohonan: '400.14.5/.../101.6.16.9/2026',
     tanggal_surat_pengantar: `${tempatSurat}, 30 November 2026`,
     nomor_surat_pengantar: '400.14.5/.../101.6.16.9/2026',
+    tanggal_surat_penarikan: `${tempatSurat}, 10 Desember 2026`,
+    nomor_surat_penarikan: '400.14.5.3/001/101.6.16.9/2026',
+    alamat_dudi: '',
     cq_jabatan: 'HRD Manager',
     dudi: '',
     kota_dudi: '',
@@ -136,6 +143,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
 
   const autoMatchedCount = useMemo(() => {
     const stage = form.jenis_surat;
+    if (stage === 'penarikan') return 0;
     return countMatchingLampiran(
       {
         id: selectedId || undefined,
@@ -158,11 +166,14 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
     lampiranList,
   ]);
 
-  const displayedCount = manualCountOverride
-    ? form.jumlah_siswa_perkelompok
-    : autoMatchedCount > 0
-      ? autoMatchedCount
-      : form.jumlah_siswa_perkelompok;
+  const displayedCount =
+    form.jenis_surat === 'penarikan'
+      ? 0
+      : manualCountOverride
+        ? form.jumlah_siswa_perkelompok
+        : autoMatchedCount > 0
+          ? autoMatchedCount
+          : form.jumlah_siswa_perkelompok;
 
   const handleDudiChange = (namaDudi: string) => {
     const matchRes = matchDudiWithMaster(namaDudi, dudiList);
@@ -254,6 +265,9 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
       nomor_surat_permohonan: row.nomor_surat_permohonan,
       tanggal_surat_pengantar: row.tanggal_surat_pengantar,
       nomor_surat_pengantar: row.nomor_surat_pengantar,
+      tanggal_surat_penarikan: row.tanggal_surat_penarikan || `${tempatSurat}, 10 Desember 2026`,
+      nomor_surat_penarikan: row.nomor_surat_penarikan || '400.14.5.3/001/101.6.16.9/2026',
+      alamat_dudi: row.alamat_dudi || '',
       cq_jabatan: row.cq_jabatan,
       dudi: row.dudi,
       kota_dudi: row.kota_dudi,
@@ -294,6 +308,16 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
     if (cleanForm.jenis_surat === undefined) delete cleanForm.jenis_surat;
     if (cleanForm.narasi_pembuka === undefined) delete cleanForm.narasi_pembuka;
     if (cleanForm.rincian_kelompok === undefined) delete cleanForm.rincian_kelompok;
+    if (cleanForm.tanggal_surat_penarikan === undefined) delete cleanForm.tanggal_surat_penarikan;
+    if (cleanForm.nomor_surat_penarikan === undefined) delete cleanForm.nomor_surat_penarikan;
+    if (cleanForm.alamat_dudi === undefined) delete cleanForm.alamat_dudi;
+    if (cleanForm.jenis_surat === 'penarikan') {
+      cleanForm.gel_pkl = '-';
+      cleanForm.tanggal_awal_pkl = '';
+      cleanForm.tanggal_akhir_pkl = '';
+      cleanForm.program_keahlian = '';
+      cleanForm.periode_pkl = '';
+    }
     const newRecord: SuratRecord = {
       id: generateUid('surat'),
       ...cleanForm,
@@ -321,6 +345,12 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
     if (cleanForm.jenis_surat === undefined) delete cleanForm.jenis_surat;
     if (cleanForm.narasi_pembuka === undefined) delete cleanForm.narasi_pembuka;
     if (cleanForm.rincian_kelompok === undefined) delete cleanForm.rincian_kelompok;
+    if (cleanForm.tanggal_surat_penarikan === undefined) delete cleanForm.tanggal_surat_penarikan;
+    if (cleanForm.nomor_surat_penarikan === undefined) delete cleanForm.nomor_surat_penarikan;
+    if (cleanForm.alamat_dudi === undefined) delete cleanForm.alamat_dudi;
+    if (cleanForm.jenis_surat === 'penarikan') {
+      cleanForm.gel_pkl = '-';
+    }
     const updated: SuratRecord = {
       id: selectedId,
       ...cleanForm,
@@ -334,21 +364,27 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
   const getArchiveMeta = (row: SuratRecord) => {
     const inferred = inferSuratStage(row);
     const jenisLabel =
-      inferred === 'permohonan'
-        ? 'Surat Permohonan'
-        : inferred === 'pengantar'
-          ? 'Surat Pengantar'
-          : 'Permohonan & Pengantar';
+      inferred === 'penarikan'
+        ? 'Surat Penarikan'
+        : inferred === 'permohonan'
+          ? 'Surat Permohonan'
+          : inferred === 'pengantar'
+            ? 'Surat Pengantar'
+            : 'Permohonan & Pengantar';
     const nomor =
-      inferred === 'permohonan'
-        ? row.nomor_surat_permohonan || row.nomor_surat_pengantar || '-'
-        : row.nomor_surat_pengantar || row.nomor_surat_permohonan || '-';
+      inferred === 'penarikan'
+        ? row.nomor_surat_penarikan || '-'
+        : inferred === 'permohonan'
+          ? row.nomor_surat_permohonan || row.nomor_surat_pengantar || '-'
+          : row.nomor_surat_pengantar || row.nomor_surat_permohonan || '-';
     const periodeLabel =
-      Array.isArray(row.rincian_kelompok) && row.rincian_kelompok.length > 1
-        ? row.rincian_kelompok
-            .map((rk) => `${rk.gel_pkl} (${rk.tanggal_awal_pkl} s/d ${rk.tanggal_akhir_pkl})`)
-            .join(' · ')
-        : `${row.gel_pkl || '-'} · ${row.tanggal_awal_pkl || '-'} s/d ${row.tanggal_akhir_pkl || '-'}`;
+      inferred === 'penarikan'
+        ? 'Penarikan Peserta PKL (1 Halaman Resmi)'
+        : Array.isArray(row.rincian_kelompok) && row.rincian_kelompok.length > 1
+          ? row.rincian_kelompok
+              .map((rk) => `${rk.gel_pkl} (${rk.tanggal_awal_pkl} s/d ${rk.tanggal_akhir_pkl})`)
+              .join(' · ')
+          : `${row.gel_pkl || '-'} · ${row.tanggal_awal_pkl || '-'} s/d ${row.tanggal_akhir_pkl || '-'}`;
     return { inferred, jenisLabel, nomor, periodeLabel };
   };
 
@@ -394,7 +430,8 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
           normalizeIndoDateKey(item.tanggal_awal_pkl) === targetDateKey ||
           normalizeIndoDateKey(item.tanggal_akhir_pkl) === targetDateKey ||
           normalizeIndoDateKey(item.tanggal_surat_pengantar) === targetDateKey ||
-          normalizeIndoDateKey(item.tanggal_surat_permohonan) === targetDateKey;
+          normalizeIndoDateKey(item.tanggal_surat_permohonan) === targetDateKey ||
+          normalizeIndoDateKey(item.tanggal_surat_penarikan || '') === targetDateKey;
 
         let inPklRange = false;
         if (targetDateObj) {
@@ -422,16 +459,19 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
       if (searchCriteria === 'nomor') {
         return (
           normalizeText(item.nomor_surat_permohonan).includes(q) ||
-          normalizeText(item.nomor_surat_pengantar).includes(q)
+          normalizeText(item.nomor_surat_pengantar).includes(q) ||
+          normalizeText(item.nomor_surat_penarikan).includes(q)
         );
       }
       return (
         normalizeText(item.dudi).includes(q) ||
+        normalizeText(item.alamat_dudi).includes(q) ||
         normalizeText(item.kota_dudi).includes(q) ||
         normalizeText(item.gel_pkl).includes(q) ||
         normalizeText(item.program_keahlian).includes(q) ||
         normalizeText(item.nomor_surat_permohonan).includes(q) ||
-        normalizeText(item.nomor_surat_pengantar).includes(q)
+        normalizeText(item.nomor_surat_pengantar).includes(q) ||
+        normalizeText(item.nomor_surat_penarikan).includes(q)
       );
     });
   }, [suratList, searchCriteria, searchQuery, appliedQuery, filterDate]);
@@ -535,68 +575,118 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
           </div>
 
           <div className="md:col-span-2">
-            <label className="block text-xs font-medium text-slate-700 mb-1">Gel PKL</label>
-            <GelombangInput
-              value={form.gel_pkl}
-              onChange={(val) => {
-                setGelManualOverride(true);
-                setForm((p) => ({ ...p, gel_pkl: val }));
+            <label className="block text-xs font-medium text-slate-700 mb-1">Jenis Surat</label>
+            <select
+              value={form.jenis_surat || 'pengantar'}
+              onChange={(e) => {
+                const nextJenis = e.target.value as JenisSurat;
+                setForm((p) => ({
+                  ...p,
+                  jenis_surat: nextJenis,
+                  ...(nextJenis === 'penarikan' && (!p.cq_jabatan || p.cq_jabatan === 'HRD Manager')
+                    ? { cq_jabatan: 'Pimpinan' }
+                    : {}),
+                }));
               }}
-              autoValue={autoGelPkl}
-              isManualOverride={gelManualOverride}
-              onResetToAuto={() => {
-                setGelManualOverride(false);
-                setForm((p) => ({ ...p, gel_pkl: autoGelPkl }));
-              }}
-              options={GELOMBANG_OPTIONS}
-            />
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+            >
+              <option value="pengantar">Pengantar PKL</option>
+              <option value="permohonan">Permohonan PKL</option>
+              <option value="penarikan">Surat Penarikan</option>
+            </select>
           </div>
 
-          <div className="md:col-span-2">
-            <IndoDateInput
-              label="Tanggal Surat Permohonan"
-              value={form.tanggal_surat_permohonan}
-              onChange={(val) => setForm((p) => ({ ...p, tanggal_surat_permohonan: val }))}
-              placeholder="Madiun, 2 Juli 2026"
-              prefixCity={tempatSurat}
-            />
-          </div>
+          {form.jenis_surat === 'penarikan' ? (
+            <>
+              <div className="md:col-span-4">
+                <IndoDateInput
+                  label="Tanggal Surat Penarikan"
+                  value={form.tanggal_surat_penarikan || ''}
+                  onChange={(val) => setForm((p) => ({ ...p, tanggal_surat_penarikan: val }))}
+                  placeholder="Madiun, 10 Desember 2026"
+                  prefixCity={tempatSurat}
+                />
+              </div>
+              <div className="md:col-span-5">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Nomor Surat Penarikan
+                </label>
+                <input
+                  type="text"
+                  value={form.nomor_surat_penarikan || ''}
+                  onChange={(e) => setForm((p) => ({ ...p, nomor_surat_penarikan: e.target.value }))}
+                  placeholder="400.14.5.3/001/101.6.16.9/2026"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md font-mono-tabular"
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">Gel PKL</label>
+                <GelombangInput
+                  value={form.gel_pkl}
+                  onChange={(val) => {
+                    setGelManualOverride(true);
+                    setForm((p) => ({ ...p, gel_pkl: val }));
+                  }}
+                  autoValue={autoGelPkl}
+                  isManualOverride={gelManualOverride}
+                  onResetToAuto={() => {
+                    setGelManualOverride(false);
+                    setForm((p) => ({ ...p, gel_pkl: autoGelPkl }));
+                  }}
+                  options={GELOMBANG_OPTIONS}
+                />
+              </div>
 
-          <div className="md:col-span-3">
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Nomor Surat Permohonan
-            </label>
-            <input
-              type="text"
-              value={form.nomor_surat_permohonan}
-              onChange={(e) => setForm((p) => ({ ...p, nomor_surat_permohonan: e.target.value }))}
-              placeholder="400.14.5/.../101.6.16.9/2026"
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md font-mono-tabular"
-            />
-          </div>
+              <div className="md:col-span-2">
+                <IndoDateInput
+                  label="Tanggal Surat Permohonan"
+                  value={form.tanggal_surat_permohonan}
+                  onChange={(val) => setForm((p) => ({ ...p, tanggal_surat_permohonan: val }))}
+                  placeholder="Madiun, 2 Juli 2026"
+                  prefixCity={tempatSurat}
+                />
+              </div>
 
-          <div className="md:col-span-2">
-            <IndoDateInput
-              label="Tanggal Surat Pengantar"
-              value={form.tanggal_surat_pengantar}
-              onChange={(val) => setForm((p) => ({ ...p, tanggal_surat_pengantar: val }))}
-              placeholder="Madiun, 30 November 2026"
-              prefixCity={tempatSurat}
-            />
-          </div>
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Nomor Surat Permohonan
+                </label>
+                <input
+                  type="text"
+                  value={form.nomor_surat_permohonan}
+                  onChange={(e) => setForm((p) => ({ ...p, nomor_surat_permohonan: e.target.value }))}
+                  placeholder="400.14.5/.../101.6.16.9/2026"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md font-mono-tabular"
+                />
+              </div>
 
-          <div className="md:col-span-2">
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Nomor Surat Pengantar
-            </label>
-            <input
-              type="text"
-              value={form.nomor_surat_pengantar}
-              onChange={(e) => setForm((p) => ({ ...p, nomor_surat_pengantar: e.target.value }))}
-              placeholder="400.14.5/.../101.6.16.9/2026"
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md font-mono-tabular"
-            />
-          </div>
+              <div className="md:col-span-2">
+                <IndoDateInput
+                  label="Tanggal Surat Pengantar"
+                  value={form.tanggal_surat_pengantar}
+                  onChange={(val) => setForm((p) => ({ ...p, tanggal_surat_pengantar: val }))}
+                  placeholder="Madiun, 30 November 2026"
+                  prefixCity={tempatSurat}
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Nomor Surat Pengantar
+                </label>
+                <input
+                  type="text"
+                  value={form.nomor_surat_pengantar}
+                  onChange={(e) => setForm((p) => ({ ...p, nomor_surat_pengantar: e.target.value }))}
+                  placeholder="400.14.5/.../101.6.16.9/2026"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md font-mono-tabular"
+                />
+              </div>
+            </>
+          )}
 
           <div className="md:col-span-3">
             <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -637,163 +727,219 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
             />
           </div>
 
-          <div className="md:col-span-2">
-            <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs font-medium text-slate-700">Jumlah Siswa</label>
-              <button
-                type="button"
-                onClick={() => {
-                  setManualCountOverride(false);
-                  setForm((p) => ({ ...p, jumlah_siswa_perkelompok: autoMatchedCount }));
-                }}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
-              >
-                <Calculator className="w-3 h-3" />
-                Auto ({autoMatchedCount})
-              </button>
-            </div>
-            <input
-              type="number"
-              min={0}
-              value={displayedCount}
-              onChange={(e) => {
-                setManualCountOverride(true);
-                setForm((p) => ({
-                  ...p,
-                  jumlah_siswa_perkelompok: parseInt(e.target.value, 10) || 0,
-                }));
-              }}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md font-mono-tabular"
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <IndoDateInput
-              label="Tanggal Awal PKL"
-              value={form.tanggal_awal_pkl}
-              onChange={(val) => handleDateChange('tanggal_awal_pkl', val)}
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <IndoDateInput
-              label="Tanggal Akhir PKL"
-              value={form.tanggal_akhir_pkl}
-              onChange={(val) => handleDateChange('tanggal_akhir_pkl', val)}
-            />
-          </div>
-
-          <div className="md:col-span-6">
-            <div className="flex items-center justify-between gap-2 mb-1">
-              <label className="block text-xs font-medium text-slate-700">
-                Program Keahlian (Multi-Jurusan)
-              </label>
-              <button
-                type="button"
-                onClick={handleDetectJurusanFromLampiran}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
-              >
-                <RefreshCw className="w-3 h-3" />
-                Auto dari Lampiran
-              </button>
-            </div>
-            <div className="mb-2">
-              <ProgramKeahlianCombobox
-                value={form.program_keahlian}
-                onChange={(val) => setForm((p) => ({ ...p, program_keahlian: val }))}
-                programKeahlianList={programKeahlianList}
-                extraOptions={programKeahlianExtraOptions}
-                placeholder="Pilih dari daftar, centang jurusan di bawah, atau ketik manual..."
-              />
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {OFFICIAL_JURUSAN_OPTIONS.map((jur) => {
-                const active = checkedJurusans.includes(jur);
-                return (
-                  <label
-                    key={jur}
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] rounded border cursor-pointer transition-colors ${
-                      active
-                        ? 'bg-blue-50 text-blue-900 border-blue-300 font-semibold'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={active}
-                      onChange={() => handleToggleJurusan(jur)}
-                      className="rounded border-slate-300 text-blue-700 cursor-pointer"
-                    />
-                    <span>{jur}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="md:col-span-3">
-            <label className="block text-xs font-medium text-slate-700 mb-1">Periode PKL</label>
-            <select
-              value={form.periode_pkl}
-              onChange={(e) => setForm((p) => ({ ...p, periode_pkl: e.target.value }))}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
-            >
-              {!PERIODE_PKL_OPTIONS.includes(
-                form.periode_pkl as (typeof PERIODE_PKL_OPTIONS)[number]
-              ) &&
-                form.periode_pkl && (
-                  <option value={form.periode_pkl}>{form.periode_pkl}</option>
-                )}
-              {PERIODE_PKL_OPTIONS.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {form.jenis_surat !== 'permohonan' && (
-            <div className="md:col-span-12 pt-2 border-t border-slate-100 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="block text-xs font-medium text-slate-700">
-                  Narasi Pembuka Surat Pengantar (Dasar Surat / Email Balasan — Opsional)
+          {form.jenis_surat === 'penarikan' ? (
+            <>
+              <div className="md:col-span-12">
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Alamat / Lokasi Singkat DUDI (Opsional)
                 </label>
-                <div className="flex flex-wrap items-center gap-1">
+                <input
+                  type="text"
+                  value={form.alamat_dudi || ''}
+                  onChange={(e) => setForm((p) => ({ ...p, alamat_dudi: e.target.value }))}
+                  placeholder="Contoh: Kertosari atau Jl. Raya Ngawi No. 12"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                />
+              </div>
+
+              <div className="md:col-span-12 pt-2 border-t border-slate-100 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Narasi Surat Penarikan Peserta PKL (Dapat Diedit Manual)
+                  </label>
                   <button
                     type="button"
-                    onClick={() => handleApplyNarasiPreset('default')}
-                    className="px-2 py-0.5 text-[10.5px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer"
+                    onClick={() =>
+                      setForm((p) => ({
+                        ...p,
+                        narasi_pembuka: buildDefaultPenarikanNarasi(
+                          buildPenarikanDudiLocation(p.dudi, p.alamat_dudi, p.kota_dudi),
+                          namaSekolah
+                        ),
+                      }))
+                    }
+                    className="px-2 py-0.5 text-[10.5px] font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded cursor-pointer"
                   >
-                    Default (Umum)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleApplyNarasiPreset('surat_balasan')}
-                    className="px-2 py-0.5 text-[10.5px] font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
-                  >
-                    Dasar Surat Balasan
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleApplyNarasiPreset('balasan_email')}
-                    className="px-2 py-0.5 text-[10.5px] font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded cursor-pointer"
-                  >
-                    Dasar Balasan Email
+                    Reset Teks Standar Penarikan
                   </button>
                 </div>
+                <textarea
+                  rows={5}
+                  value={
+                    form.narasi_pembuka !== undefined
+                      ? form.narasi_pembuka
+                      : buildDefaultPenarikanNarasi(
+                          buildPenarikanDudiLocation(form.dudi, form.alamat_dudi, form.kota_dudi),
+                          namaSekolah
+                        )
+                  }
+                  onChange={(e) => setForm((p) => ({ ...p, narasi_pembuka: e.target.value }))}
+                  placeholder="Isi narasi Surat Penarikan PKL..."
+                  className="w-full px-3 py-2 text-xs leading-relaxed bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+                />
               </div>
-              <textarea
-                rows={3}
-                value={
-                  form.narasi_pembuka !== undefined
-                    ? form.narasi_pembuka
-                    : buildDefaultPengantarNarasi(namaSekolah, tahunPkl)
-                }
-                onChange={(e) => setForm((p) => ({ ...p, narasi_pembuka: e.target.value }))}
-                placeholder="Kosongkan atau isi narasi pembuka khusus untuk Surat Pengantar ini..."
-                className="w-full px-3 py-2 text-xs leading-relaxed bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-              />
-            </div>
+            </>
+          ) : (
+            <>
+              <div className="md:col-span-2">
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-medium text-slate-700">Jumlah Siswa</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManualCountOverride(false);
+                      setForm((p) => ({ ...p, jumlah_siswa_perkelompok: autoMatchedCount }));
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
+                  >
+                    <Calculator className="w-3 h-3" />
+                    Auto ({autoMatchedCount})
+                  </button>
+                </div>
+                <input
+                  type="number"
+                  min={0}
+                  value={displayedCount}
+                  onChange={(e) => {
+                    setManualCountOverride(true);
+                    setForm((p) => ({
+                      ...p,
+                      jumlah_siswa_perkelompok: parseInt(e.target.value, 10) || 0,
+                    }));
+                  }}
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md font-mono-tabular"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <IndoDateInput
+                  label="Tanggal Awal PKL"
+                  value={form.tanggal_awal_pkl}
+                  onChange={(val) => handleDateChange('tanggal_awal_pkl', val)}
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <IndoDateInput
+                  label="Tanggal Akhir PKL"
+                  value={form.tanggal_akhir_pkl}
+                  onChange={(val) => handleDateChange('tanggal_akhir_pkl', val)}
+                />
+              </div>
+
+              <div className="md:col-span-6">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Program Keahlian (Multi-Jurusan)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleDetectJurusanFromLampiran}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Auto dari Lampiran
+                  </button>
+                </div>
+                <div className="mb-2">
+                  <ProgramKeahlianCombobox
+                    value={form.program_keahlian}
+                    onChange={(val) => setForm((p) => ({ ...p, program_keahlian: val }))}
+                    programKeahlianList={programKeahlianList}
+                    extraOptions={programKeahlianExtraOptions}
+                    placeholder="Pilih dari daftar, centang jurusan di bawah, atau ketik manual..."
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {OFFICIAL_JURUSAN_OPTIONS.map((jur) => {
+                    const active = checkedJurusans.includes(jur);
+                    return (
+                      <label
+                        key={jur}
+                        className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] rounded border cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-blue-50 text-blue-900 border-blue-300 font-semibold'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={active}
+                          onChange={() => handleToggleJurusan(jur)}
+                          className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                        />
+                        <span>{jur}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="md:col-span-3">
+                <label className="block text-xs font-medium text-slate-700 mb-1">Periode PKL</label>
+                <select
+                  value={form.periode_pkl}
+                  onChange={(e) => setForm((p) => ({ ...p, periode_pkl: e.target.value }))}
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                >
+                  {!PERIODE_PKL_OPTIONS.includes(
+                    form.periode_pkl as (typeof PERIODE_PKL_OPTIONS)[number]
+                  ) &&
+                    form.periode_pkl && (
+                      <option value={form.periode_pkl}>{form.periode_pkl}</option>
+                    )}
+                  {PERIODE_PKL_OPTIONS.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {form.jenis_surat !== 'permohonan' && (
+                <div className="md:col-span-12 pt-2 border-t border-slate-100 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block text-xs font-medium text-slate-700">
+                      Narasi Pembuka Surat Pengantar (Dasar Surat / Email Balasan — Opsional)
+                    </label>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleApplyNarasiPreset('default')}
+                        className="px-2 py-0.5 text-[10.5px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer"
+                      >
+                        Default (Umum)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyNarasiPreset('surat_balasan')}
+                        className="px-2 py-0.5 text-[10.5px] font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
+                      >
+                        Dasar Surat Balasan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyNarasiPreset('balasan_email')}
+                        className="px-2 py-0.5 text-[10.5px] font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded cursor-pointer"
+                      >
+                        Dasar Balasan Email
+                      </button>
+                    </div>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={
+                      form.narasi_pembuka !== undefined
+                        ? form.narasi_pembuka
+                        : buildDefaultPengantarNarasi(namaSekolah, tahunPkl)
+                    }
+                    onChange={(e) => setForm((p) => ({ ...p, narasi_pembuka: e.target.value }))}
+                    placeholder="Kosongkan atau isi narasi pembuka khusus untuk Surat Pengantar ini..."
+                    className="w-full px-3 py-2 text-xs leading-relaxed bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  />
+                </div>
+              )}
+            </>
           )}
         </div>
       </section>
@@ -931,9 +1077,18 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                 filteredSurat.map((row) => {
                   const isSelected = row.id === selectedId;
                   const inferred = inferSuratStage(row);
-                  const stageArg = inferred === 'keduanya' ? undefined : inferred;
-                  const liveCount = countMatchingLampiran(row, lampiranList, stageArg);
-                  const displayCount = liveCount > 0 ? liveCount : row.jumlah_siswa_perkelompok;
+                  const stageArg =
+                    inferred === 'keduanya' || inferred === 'penarikan' ? undefined : inferred;
+                  const liveCount =
+                    inferred === 'penarikan'
+                      ? 0
+                      : countMatchingLampiran(row, lampiranList, stageArg);
+                  const displayCount =
+                    inferred === 'penarikan'
+                      ? 0
+                      : liveCount > 0
+                        ? liveCount
+                        : row.jumlah_siswa_perkelompok;
                   return (
                     <tr
                       key={row.id}
@@ -957,13 +1112,19 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                         {row.no}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap font-medium">
-                        <div>{row.gel_pkl}</div>
-                        <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                          {inferred === 'permohonan'
-                            ? 'Permohonan'
-                            : inferred === 'pengantar'
-                              ? 'Pengantar'
-                              : 'Gabungan'}
+                        <div>{inferred === 'penarikan' ? '-' : row.gel_pkl}</div>
+                        <div
+                          className={`text-[10px] font-semibold uppercase tracking-wide ${
+                            inferred === 'penarikan' ? 'text-teal-700' : 'text-slate-500'
+                          }`}
+                        >
+                          {inferred === 'penarikan'
+                            ? 'Penarikan'
+                            : inferred === 'permohonan'
+                              ? 'Permohonan'
+                              : inferred === 'pengantar'
+                                ? 'Pengantar'
+                                : 'Gabungan'}
                         </div>
                         {Array.isArray(row.rincian_kelompok) &&
                           row.rincian_kelompok.length > 1 && (
@@ -973,26 +1134,43 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                           )}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
-                        {inferred === 'permohonan'
-                          ? row.tanggal_surat_permohonan || row.tanggal_surat_pengantar
-                          : row.tanggal_surat_pengantar || row.tanggal_surat_permohonan}
+                        {inferred === 'penarikan'
+                          ? row.tanggal_surat_penarikan || '-'
+                          : inferred === 'permohonan'
+                            ? row.tanggal_surat_permohonan || row.tanggal_surat_pengantar
+                            : row.tanggal_surat_pengantar || row.tanggal_surat_permohonan}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap font-mono-tabular text-slate-800">
-                        {inferred === 'permohonan'
-                          ? row.nomor_surat_permohonan || row.nomor_surat_pengantar
-                          : row.nomor_surat_pengantar || row.nomor_surat_permohonan}
+                        {inferred === 'penarikan'
+                          ? row.nomor_surat_penarikan || '-'
+                          : inferred === 'permohonan'
+                            ? row.nomor_surat_permohonan || row.nomor_surat_pengantar
+                            : row.nomor_surat_pengantar || row.nomor_surat_permohonan}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">{row.cq_jabatan}</td>
                       <td className="py-2.5 px-3">
                         <div className="font-medium text-slate-900">{row.dudi}</div>
-                        <div className="text-[11px] text-slate-500">{row.kota_dudi}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {row.alamat_dudi ? `${row.alamat_dudi} · ` : ''}
+                          {row.kota_dudi}
+                        </div>
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono-tabular whitespace-nowrap">
-                        <span className="font-semibold text-slate-900">{displayCount}</span> Siswa
+                        {inferred === 'penarikan' ? (
+                          <span className="font-semibold text-teal-800">1 Hal</span>
+                        ) : (
+                          <>
+                            <span className="font-semibold text-slate-900">{displayCount}</span> Siswa
+                          </>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
-                        {Array.isArray(row.rincian_kelompok) &&
-                        row.rincian_kelompok.length > 1 ? (
+                        {inferred === 'penarikan' ? (
+                          <span className="inline-block px-1.5 py-0.5 text-[10px] font-semibold bg-teal-50 text-teal-800 border border-teal-200 rounded">
+                            Penarikan Peserta PKL
+                          </span>
+                        ) : Array.isArray(row.rincian_kelompok) &&
+                          row.rincian_kelompok.length > 1 ? (
                           <div className="space-y-0.5 text-[11px]">
                             {row.rincian_kelompok.map((rk, rkIdx) => (
                               <div key={rk.id || rkIdx} className="font-mono-tabular">
@@ -1007,7 +1185,11 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                           </>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap">{row.program_keahlian}</td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        {inferred === 'penarikan'
+                          ? row.alamat_dudi || 'Tanpa Lampiran'
+                          : row.program_keahlian}
+                      </td>
                       <td
                         className="py-2.5 px-3 text-right whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}

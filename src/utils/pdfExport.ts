@@ -35,7 +35,12 @@ export function buildPdfFilename(
   namaDudi: string,
   tanggalSuratFull: string
 ): string {
-  const prefix = jenisSurat === 'permohonan' ? 'Surat Permohonan' : 'Surat Pengantar';
+  const prefix =
+    jenisSurat === 'permohonan'
+      ? 'Surat Permohonan'
+      : jenisSurat === 'penarikan'
+        ? 'Surat Penarikan'
+        : 'Surat Pengantar';
 
   const rawDudi = (namaDudi || '').trim();
   const sanitizedDudi = rawDudi && rawDudi !== '-' ? sanitizeFilenameSegment(rawDudi) : '';

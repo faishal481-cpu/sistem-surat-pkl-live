@@ -8,7 +8,10 @@ import {
 } from '../types';
 import {
   buildDefaultPengantarNarasi,
+  buildDefaultPenarikanNarasi,
+  buildPenarikanDudiLocation,
   estimatePeriodeFromDates,
+  formatCityDisplay,
 } from '../utils/formatters';
 import { BuiltInSchoolStampSvg, JawaTimurLogoSvg } from './KopLogoSvg';
 
@@ -41,11 +44,13 @@ interface OfficialLetterPreviewProps {
   nomorSurat: string;
   cqJabatan: string;
   namaDudi: string;
+  alamatDudi?: string;
   kotaDudi: string;
   totalPeserta: number;
   suratRows: PreviewSuratRow[];
   lampiranGroups: PreviewLampiranGroup[];
   narasiPengantar?: string;
+  narasiPenarikan?: string;
   containerRef?: React.RefObject<HTMLDivElement | null>;
   onUpdateLogoOffset?: (offsetX: number, offsetY: number) => void;
 }
@@ -61,11 +66,13 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
   nomorSurat,
   cqJabatan,
   namaDudi,
+  alamatDudi,
   kotaDudi,
   totalPeserta,
   suratRows,
   lampiranGroups,
   narasiPengantar,
+  narasiPenarikan,
   containerRef,
   onUpdateLogoOffset,
 }) => {
@@ -254,262 +261,391 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
               }}
             />
 
-            {/* Tanggal Surat */}
-            <div className="text-right mb-2 text-[12pt]">{tanggalSuratFull || `${settings.tempatSurat}, ...`}</div>
-
-            {/* Nomor, Lampiran, Perihal */}
-            <div className="mb-5">
-              <table className="text-[12pt] leading-[1.35]">
-                <tbody>
-                  <tr>
-                    <td className="w-[90px] align-top">Nomor</td>
-                    <td className="w-[14px] align-top">:</td>
-                    <td className="align-top">{nomorSurat || '-'}</td>
-                  </tr>
-                  <tr>
-                    <td className="align-top">Lampiran</td>
-                    <td className="align-top">:</td>
-                    <td className="align-top">{settings.lampiranText}</td>
-                  </tr>
-                  <tr>
-                    <td className="align-top">Perihal</td>
-                    <td className="align-top">:</td>
-                    <td className="align-top font-bold italic max-w-[290px]">
-                      {jenisSurat === 'permohonan'
-                        ? `Permohonan Izin Praktik Kerja Lapangan Tahun ${settings.tahunPkl}`
-                        : `Pengantar Praktik Kerja Lapangan Tahun ${settings.tahunPkl}`}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            {/* Blok Tujuan Kepada */}
-            <div className="mb-5 text-[12pt] leading-[1.35]">
-              <div>Kepada :</div>
-              <div className="flex font-bold">
-                <span className="w-[62px] shrink-0">Yth.</span>
-                <div>
-                  <div>{cqJabatan || '[CQ / Jabatan Pimpinan]'}</div>
-                  <div>{namaDudi || '[NAMA DUDI]'}</div>
-                  <div>di</div>
-                  <div>{kotaDudi || '[KOTA DUDI]'}</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Isi Surat */}
-            <div className="text-[12pt] leading-[1.42] overflow-visible">
-              <p className="mb-3">Dengan hormat,</p>
-
-              {jenisSurat === 'permohonan' ? (
-                <>
-                  <p className="text-justify mb-3">
-                    Sesuai Kurikulum SMK yang mewajibkan setiap siswa SMK melaksanakan Praktik Kerja
-                    Lapangan (PKL) di bawah bimbingan instruktur dari Industri dan seorang guru di
-                    sekolah, serta masih terbatasnya institusi pasangan saat ini, maka dengan ini kami
-                    mengajukan permohonan agar berkenan memberikan kesempatan yang sangat bermanfaat,
-                    berharga, dan berarti bagi siswa kami untuk melaksanakan Praktik Kerja Lapangan
-                    (PKL) sesuai kompetensi yang dimiliki Tahun {settings.tahunPkl} di
-                  </p>
-                  <p className="font-bold mb-3">
-                    {namaDudi || '[NAMA DUDI]'} - {kotaDudi || '[KOTA DUDI]'}
-                  </p>
-                  <p className="mb-2">
-                    Dalam PKL dimaksud, kami mengajukan:{' '}
-                    <span className="font-bold italic">
-                      {totalPeserta} peserta dengan rincian:
-                    </span>
-                  </p>
-                </>
-              ) : (
-                (() => {
-                  const resolvedNarasi =
-                    (narasiPengantar && narasiPengantar.trim()) ||
-                    buildDefaultPengantarNarasi(settings.namaSekolah, settings.tahunPkl);
-                  const endsWithPunctuation = /[:.]$/.test(resolvedNarasi.trim());
-                  return (
-                    <>
-                      <p className="text-justify mb-3 whitespace-pre-line">{resolvedNarasi}</p>
-                      {!endsWithPunctuation && (
-                        <p className="font-bold mb-3">
-                          {namaDudi || '[NAMA DUDI]'} - {kotaDudi || '[KOTA DUDI]'}
-                        </p>
-                      )}
-                      <p className="mb-2">
-                        {endsWithPunctuation ? (
-                          <>
-                            Tempat PKL:{' '}
-                            <span className="font-bold">
-                              {namaDudi || '[NAMA DUDI]'} - {kotaDudi || '[KOTA DUDI]'}
-                            </span>{' '}
-                            (<span className="font-bold italic">{totalPeserta} peserta</span>):
-                          </>
-                        ) : (
-                          <>
-                            Dalam PKL dimaksud, kami menyerahkan/mengantarkan:{' '}
-                            <span className="font-bold italic">
-                              {totalPeserta} peserta dengan rincian:
-                            </span>
-                          </>
-                        )}
-                      </p>
-                    </>
-                  );
-                })()
-              )}
-
-              {/* Tabel Rincian Gelombang & Periode */}
-              <table className="official-data-table w-full border border-black text-[11pt] mb-5">
-                <thead>
-                  <tr className="font-bold text-center">
-                    <th
-                      className="border border-black py-1.5 px-2 w-[38px] align-middle"
-                      style={{ verticalAlign: 'middle' }}
-                    >
-                      No
-                    </th>
-                    <th
-                      className="border border-black py-1.5 px-2 w-[96px] align-middle"
-                      style={{ verticalAlign: 'middle' }}
-                      colSpan={2}
-                    >
-                      Jumlah Peserta
-                    </th>
-                    <th
-                      className="border border-black py-1.5 px-2 align-middle"
-                      style={{ verticalAlign: 'middle' }}
-                    >
-                      Pelaksanaan
-                    </th>
-                    <th
-                      className="border border-black py-1.5 px-2 w-[185px] align-middle"
-                      style={{ verticalAlign: 'middle' }}
-                    >
-                      Program Keahlian
-                    </th>
-                    <th
-                      className="border border-black py-1.5 px-2 w-[56px] align-middle"
-                      style={{ verticalAlign: 'middle' }}
-                    >
-                      Ket.
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {suratRows.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={6}
-                        className="border border-black py-3 px-2 text-center italic align-middle"
-                        style={{ verticalAlign: 'middle' }}
-                      >
-                        Belum ada rincian jadwal/gelombang PKL.
-                      </td>
-                    </tr>
-                  ) : (
-                    suratRows.map((row, idx) => (
-                      <tr key={row.id}>
-                        <td
-                          className="border border-black py-1.5 px-2 text-center align-middle"
-                          style={{ verticalAlign: 'middle' }}
-                        >
-                          {idx + 1}
-                        </td>
-                        <td
-                          className="border-y border-l border-black py-1.5 pl-2 pr-1 text-center w-[38px] align-middle"
-                          style={{ verticalAlign: 'middle' }}
-                        >
-                          {row.jumlah}
-                        </td>
-                        <td
-                          className="border-y border-r border-black py-1.5 pl-1 pr-2 text-center w-[58px] align-middle"
-                          style={{ verticalAlign: 'middle' }}
-                        >
-                          Siswa
-                        </td>
-                        <td
-                          className="border border-black py-1.5 px-2 text-center align-middle"
-                          style={{ verticalAlign: 'middle' }}
-                        >
-                          {row.tanggal_awal_pkl || '...'} &nbsp;s/d&nbsp;{' '}
-                          {row.tanggal_akhir_pkl || '...'}
-                        </td>
-                        <td
-                          className="border border-black py-1.5 px-2 text-center align-middle"
-                          style={{ verticalAlign: 'middle' }}
-                        >
-                          {row.program_keahlian || '-'}
-                        </td>
-                        <td
-                          className="border border-black py-1.5 px-2 text-center align-middle"
-                          style={{ verticalAlign: 'middle' }}
-                        >
-                          {row.gel_pkl}
+            {jenisSurat === 'penarikan' ? (
+              <>
+                {/* Tanggal Surat (kanan atas) & Nomor / Lampiran / Perihal */}
+                <div className="mb-5 flex justify-between items-start gap-4 text-[12pt] leading-[1.35]">
+                  <table className="text-[12pt] leading-[1.35]">
+                    <tbody>
+                      <tr>
+                        <td className="w-[90px] align-top">Nomor</td>
+                        <td className="w-[14px] align-top">:</td>
+                        <td className="align-top">{nomorSurat || '-'}</td>
+                      </tr>
+                      <tr>
+                        <td className="align-top">Lampiran</td>
+                        <td className="align-top">:</td>
+                        <td className="align-top">-</td>
+                      </tr>
+                      <tr>
+                        <td className="align-top">Perihal</td>
+                        <td className="align-top">:</td>
+                        <td className="align-top font-bold max-w-[290px]">
+                          Penarikan Peserta Praktik Kerja Lapangan (PKL)
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-
-              {/* Paragraf Penutup */}
-              <p className="text-justify mb-8">
-                {jenisSurat === 'permohonan'
-                  ? 'Demikian surat tugas ini dibuat untuk dilaksanakan dengan sebaik-baiknya, atas perhatiannya disampaikan terima kasih'
-                  : 'Demikian surat pengantar ini dibuat untuk dilaksanakan dengan sebaik-baiknya, atas perhatian dan kerja samanya disampaikan terima kasih.'}
-              </p>
-
-              {/* Blok Tanda Tangan Kepala Sekolah */}
-              <div
-                className="surat-signature-block print-avoid-break flex justify-end overflow-visible"
-                style={{ paddingBottom: '20px' }}
-              >
-                <div
-                  className="w-[285px] relative text-[12pt] overflow-visible"
-                  style={{ lineHeight: 1.38 }}
-                >
-                  <div>Mengetahui,</div>
-                  <div>Kepala SMK Negeri 3 Kota Madiun</div>
-
-                  {/* Ruang TTD & Stempel */}
-                  <div className="relative h-[78px] my-1">
-                    {showStamp && (
-                      <div className="absolute -left-14 -top-4 pointer-events-none select-none">
-                        {settings.stempelDataUrl ? (
-                          <img
-                            src={settings.stempelDataUrl}
-                            alt="Stempel Sekolah"
-                            className="w-28 h-28 object-contain opacity-85"
-                          />
-                        ) : (
-                          <BuiltInSchoolStampSvg className="w-28 h-28" />
-                        )}
-                      </div>
-                    )}
-                    {settings.ttdDataUrl && (
-                      <img
-                        src={settings.ttdDataUrl}
-                        alt="Tanda Tangan Kepala Sekolah"
-                        className="relative z-10 h-[72px] object-contain ml-4"
-                      />
-                    )}
-                  </div>
-
-                  <div className="font-bold underline">{settings.kepalaSekolah}</div>
-                  <div>{settings.pangkat}</div>
-                  <div
-                    className="surat-nip-line overflow-visible"
-                    style={{ lineHeight: 1.5, paddingBottom: '8px' }}
-                  >
-                    NIP. {settings.nip}
+                    </tbody>
+                  </table>
+                  <div className="text-right shrink-0 pt-[1.35em]">
+                    {tanggalSuratFull || `${settings.tempatSurat}, ...`}
                   </div>
                 </div>
-              </div>
-            </div>
+
+                {/* Blok Tujuan Kepada */}
+                <div className="mb-6 text-[12pt] leading-[1.4]">
+                  <div>Kepada :</div>
+                  <div className="flex">
+                    <span className="w-[62px] shrink-0">Yth.</span>
+                    <div>
+                      <div>{cqJabatan || 'Pimpinan'}</div>
+                      <div>
+                        {buildPenarikanDudiLocation(namaDudi, alamatDudi, kotaDudi) ||
+                          '[Nama DUDI, Alamat/Kota]'}
+                      </div>
+                      <div>di</div>
+                      <div className="pl-6">
+                        {formatCityDisplay(kotaDudi) || '[Kota]'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Isi Surat Penarikan */}
+                <div className="text-[12pt] leading-[1.5] overflow-visible">
+                  {(() => {
+                    const dudiLoc = buildPenarikanDudiLocation(namaDudi, alamatDudi, kotaDudi);
+                    const rawNarasi =
+                      (narasiPenarikan && narasiPenarikan.trim()) ||
+                      buildDefaultPenarikanNarasi(dudiLoc, settings.namaSekolah);
+                    const paragraphs = rawNarasi
+                      .split(/\n\s*\n/)
+                      .map((p) => p.trim())
+                      .filter(Boolean);
+                    return (
+                      <div className="space-y-4 mb-10">
+                        {paragraphs.map((para, pIdx) => (
+                          <p
+                            key={pIdx}
+                            className={`${pIdx === 0 ? '' : 'text-justify'} whitespace-pre-line`}
+                          >
+                            {para}
+                          </p>
+                        ))}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Blok Tanda Tangan Kepala Sekolah */}
+                  <div
+                    className="surat-signature-block print-avoid-break flex justify-end overflow-visible"
+                    style={{ paddingBottom: '20px' }}
+                  >
+                    <div
+                      className="w-[285px] relative text-[12pt] overflow-visible"
+                      style={{ lineHeight: 1.38 }}
+                    >
+                      <div>Kepala SMK Negeri 3 Kota Madiun</div>
+
+                      {/* Ruang TTD & Stempel */}
+                      <div className="relative h-[78px] my-1">
+                        {showStamp && (
+                          <div className="absolute -left-14 -top-4 pointer-events-none select-none">
+                            {settings.stempelDataUrl ? (
+                              <img
+                                src={settings.stempelDataUrl}
+                                alt="Stempel Sekolah"
+                                className="w-28 h-28 object-contain opacity-85"
+                              />
+                            ) : (
+                              <BuiltInSchoolStampSvg className="w-28 h-28" />
+                            )}
+                          </div>
+                        )}
+                        {settings.ttdDataUrl && (
+                          <img
+                            src={settings.ttdDataUrl}
+                            alt="Tanda Tangan Kepala Sekolah"
+                            className="relative z-10 h-[72px] object-contain ml-4"
+                          />
+                        )}
+                      </div>
+
+                      <div className="font-bold underline">{settings.kepalaSekolah}</div>
+                      <div>{settings.pangkat}</div>
+                      <div
+                        className="surat-nip-line overflow-visible"
+                        style={{ lineHeight: 1.5, paddingBottom: '8px' }}
+                      >
+                        NIP. {settings.nip}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                {/* Tanggal Surat */}
+                <div className="text-right mb-2 text-[12pt]">
+                  {tanggalSuratFull || `${settings.tempatSurat}, ...`}
+                </div>
+
+                {/* Nomor, Lampiran, Perihal */}
+                <div className="mb-5">
+                  <table className="text-[12pt] leading-[1.35]">
+                    <tbody>
+                      <tr>
+                        <td className="w-[90px] align-top">Nomor</td>
+                        <td className="w-[14px] align-top">:</td>
+                        <td className="align-top">{nomorSurat || '-'}</td>
+                      </tr>
+                      <tr>
+                        <td className="align-top">Lampiran</td>
+                        <td className="align-top">:</td>
+                        <td className="align-top">{settings.lampiranText}</td>
+                      </tr>
+                      <tr>
+                        <td className="align-top">Perihal</td>
+                        <td className="align-top">:</td>
+                        <td className="align-top font-bold italic max-w-[290px]">
+                          {jenisSurat === 'permohonan'
+                            ? `Permohonan Izin Praktik Kerja Lapangan Tahun ${settings.tahunPkl}`
+                            : `Pengantar Praktik Kerja Lapangan Tahun ${settings.tahunPkl}`}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Blok Tujuan Kepada */}
+                <div className="mb-5 text-[12pt] leading-[1.35]">
+                  <div>Kepada :</div>
+                  <div className="flex font-bold">
+                    <span className="w-[62px] shrink-0">Yth.</span>
+                    <div>
+                      <div>{cqJabatan || '[CQ / Jabatan Pimpinan]'}</div>
+                      <div>{namaDudi || '[NAMA DUDI]'}</div>
+                      <div>di</div>
+                      <div>{kotaDudi || '[KOTA DUDI]'}</div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Isi Surat */}
+                <div className="text-[12pt] leading-[1.42] overflow-visible">
+                  <p className="mb-3">Dengan hormat,</p>
+
+                  {jenisSurat === 'permohonan' ? (
+                    <>
+                      <p className="text-justify mb-3">
+                        Sesuai Kurikulum SMK yang mewajibkan setiap siswa SMK melaksanakan Praktik
+                        Kerja Lapangan (PKL) di bawah bimbingan instruktur dari Industri dan seorang
+                        guru di sekolah, serta masih terbatasnya institusi pasangan saat ini, maka
+                        dengan ini kami mengajukan permohonan agar berkenan memberikan kesempatan
+                        yang sangat bermanfaat, berharga, dan berarti bagi siswa kami untuk
+                        melaksanakan Praktik Kerja Lapangan (PKL) sesuai kompetensi yang dimiliki
+                        Tahun {settings.tahunPkl} di
+                      </p>
+                      <p className="font-bold mb-3">
+                        {namaDudi || '[NAMA DUDI]'} - {kotaDudi || '[KOTA DUDI]'}
+                      </p>
+                      <p className="mb-2">
+                        Dalam PKL dimaksud, kami mengajukan:{' '}
+                        <span className="font-bold italic">
+                          {totalPeserta} peserta dengan rincian:
+                        </span>
+                      </p>
+                    </>
+                  ) : (
+                    (() => {
+                      const resolvedNarasi =
+                        (narasiPengantar && narasiPengantar.trim()) ||
+                        buildDefaultPengantarNarasi(settings.namaSekolah, settings.tahunPkl);
+                      const endsWithPunctuation = /[:.]$/.test(resolvedNarasi.trim());
+                      return (
+                        <>
+                          <p className="text-justify mb-3 whitespace-pre-line">{resolvedNarasi}</p>
+                          {!endsWithPunctuation && (
+                            <p className="font-bold mb-3">
+                              {namaDudi || '[NAMA DUDI]'} - {kotaDudi || '[KOTA DUDI]'}
+                            </p>
+                          )}
+                          <p className="mb-2">
+                            {endsWithPunctuation ? (
+                              <>
+                                Tempat PKL:{' '}
+                                <span className="font-bold">
+                                  {namaDudi || '[NAMA DUDI]'} - {kotaDudi || '[KOTA DUDI]'}
+                                </span>{' '}
+                                (<span className="font-bold italic">{totalPeserta} peserta</span>):
+                              </>
+                            ) : (
+                              <>
+                                Dalam PKL dimaksud, kami menyerahkan/mengantarkan:{' '}
+                                <span className="font-bold italic">
+                                  {totalPeserta} peserta dengan rincian:
+                                </span>
+                              </>
+                            )}
+                          </p>
+                        </>
+                      );
+                    })()
+                  )}
+
+                  {/* Tabel Rincian Gelombang & Periode */}
+                  <table className="official-data-table w-full border border-black text-[11pt] mb-5">
+                    <thead>
+                      <tr className="font-bold text-center">
+                        <th
+                          className="border border-black py-1.5 px-2 w-[38px] align-middle"
+                          style={{ verticalAlign: 'middle' }}
+                        >
+                          No
+                        </th>
+                        <th
+                          className="border border-black py-1.5 px-2 w-[96px] align-middle"
+                          style={{ verticalAlign: 'middle' }}
+                          colSpan={2}
+                        >
+                          Jumlah Peserta
+                        </th>
+                        <th
+                          className="border border-black py-1.5 px-2 align-middle"
+                          style={{ verticalAlign: 'middle' }}
+                        >
+                          Pelaksanaan
+                        </th>
+                        <th
+                          className="border border-black py-1.5 px-2 w-[185px] align-middle"
+                          style={{ verticalAlign: 'middle' }}
+                        >
+                          Program Keahlian
+                        </th>
+                        <th
+                          className="border border-black py-1.5 px-2 w-[56px] align-middle"
+                          style={{ verticalAlign: 'middle' }}
+                        >
+                          Ket.
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {suratRows.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            className="border border-black py-3 px-2 text-center italic align-middle"
+                            style={{ verticalAlign: 'middle' }}
+                          >
+                            Belum ada rincian jadwal/gelombang PKL.
+                          </td>
+                        </tr>
+                      ) : (
+                        suratRows.map((row, idx) => (
+                          <tr key={row.id}>
+                            <td
+                              className="border border-black py-1.5 px-2 text-center align-middle"
+                              style={{ verticalAlign: 'middle' }}
+                            >
+                              {idx + 1}
+                            </td>
+                            <td
+                              className="border-y border-l border-black py-1.5 pl-2 pr-1 text-center w-[38px] align-middle"
+                              style={{ verticalAlign: 'middle' }}
+                            >
+                              {row.jumlah}
+                            </td>
+                            <td
+                              className="border-y border-r border-black py-1.5 pl-1 pr-2 text-center w-[58px] align-middle"
+                              style={{ verticalAlign: 'middle' }}
+                            >
+                              Siswa
+                            </td>
+                            <td
+                              className="border border-black py-1.5 px-2 text-center align-middle"
+                              style={{ verticalAlign: 'middle' }}
+                            >
+                              {row.tanggal_awal_pkl || '...'} &nbsp;s/d&nbsp;{' '}
+                              {row.tanggal_akhir_pkl || '...'}
+                            </td>
+                            <td
+                              className="border border-black py-1.5 px-2 text-center align-middle"
+                              style={{ verticalAlign: 'middle' }}
+                            >
+                              {row.program_keahlian || '-'}
+                            </td>
+                            <td
+                              className="border border-black py-1.5 px-2 text-center align-middle"
+                              style={{ verticalAlign: 'middle' }}
+                            >
+                              {row.gel_pkl}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+
+                  {/* Paragraf Penutup */}
+                  <p className="text-justify mb-8">
+                    {jenisSurat === 'permohonan'
+                      ? 'Demikian surat tugas ini dibuat untuk dilaksanakan dengan sebaik-baiknya, atas perhatiannya disampaikan terima kasih'
+                      : 'Demikian surat pengantar ini dibuat untuk dilaksanakan dengan sebaik-baiknya, atas perhatian dan kerja samanya disampaikan terima kasih.'}
+                  </p>
+
+                  {/* Blok Tanda Tangan Kepala Sekolah */}
+                  <div
+                    className="surat-signature-block print-avoid-break flex justify-end overflow-visible"
+                    style={{ paddingBottom: '20px' }}
+                  >
+                    <div
+                      className="w-[285px] relative text-[12pt] overflow-visible"
+                      style={{ lineHeight: 1.38 }}
+                    >
+                      <div>Mengetahui,</div>
+                      <div>Kepala SMK Negeri 3 Kota Madiun</div>
+
+                      {/* Ruang TTD & Stempel */}
+                      <div className="relative h-[78px] my-1">
+                        {showStamp && (
+                          <div className="absolute -left-14 -top-4 pointer-events-none select-none">
+                            {settings.stempelDataUrl ? (
+                              <img
+                                src={settings.stempelDataUrl}
+                                alt="Stempel Sekolah"
+                                className="w-28 h-28 object-contain opacity-85"
+                              />
+                            ) : (
+                              <BuiltInSchoolStampSvg className="w-28 h-28" />
+                            )}
+                          </div>
+                        )}
+                        {settings.ttdDataUrl && (
+                          <img
+                            src={settings.ttdDataUrl}
+                            alt="Tanda Tangan Kepala Sekolah"
+                            className="relative z-10 h-[72px] object-contain ml-4"
+                          />
+                        )}
+                      </div>
+
+                      <div className="font-bold underline">{settings.kepalaSekolah}</div>
+                      <div>{settings.pangkat}</div>
+                      <div
+                        className="surat-nip-line overflow-visible"
+                        style={{ lineHeight: 1.5, paddingBottom: '8px' }}
+                      >
+                        NIP. {settings.nip}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
           </article>
 
-          {/* HALAMAN 2 DST.: LAMPIRAN DAFTAR CALON PESERTA PKL */}
+          {/* HALAMAN 2 DST.: LAMPIRAN DAFTAR CALON PESERTA PKL (Disembunyikan untuk Surat Penarikan) */}
+          {jenisSurat !== 'penarikan' && (
           <article
             className={`official-document page-lampiran-section print-page-break ${lampiranSheetClass} shadow-md border border-slate-300 print:shadow-none print:border-0 text-[10.5pt] overflow-visible`}
           >
@@ -673,6 +809,7 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
               </div>
             )}
           </article>
+          )}
         </div>
       </div>
     </>

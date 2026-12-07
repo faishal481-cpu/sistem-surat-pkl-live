@@ -334,6 +334,7 @@ export function syncPlotingFromSuratBatch(params: {
 }): PlotingRecord[] {
   const { currentPloting, suratRecord, lampiranRecords, siswaList, dudiList, oldSurat } = params;
   const stage = inferSuratStage(suratRecord);
+  if (stage === 'penarikan') return currentPloting;
   const targetStatus: PlotingStatus = stage === 'permohonan' ? 'permohonan' : 'pengantar';
   const matchedDudi = findMatchingDudi(suratRecord.dudi, dudiList);
   const now = Date.now();

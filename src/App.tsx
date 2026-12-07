@@ -699,6 +699,13 @@ export default function App() {
           p.surat_id === stampedSurat.id ? { ...p, updatedBy: editor, updatedAt: nowTs } : p
         );
 
+        const st = inferSuratStage(stampedSurat);
+        const nomorDisp =
+          st === 'penarikan'
+            ? stampedSurat.nomor_surat_penarikan || '-'
+            : st === 'permohonan'
+              ? stampedSurat.nomor_surat_permohonan || stampedSurat.nomor_surat_pengantar
+              : stampedSurat.nomor_surat_pengantar || stampedSurat.nomor_surat_permohonan;
         const studentNames = stampedLampiran.map((l) => l.nama_siswa).slice(0, 4).join(', ');
         const extraCount = stampedLampiran.length > 4 ? ` (+${stampedLampiran.length - 4} lainnya)` : '';
         newLogs.unshift(
@@ -707,8 +714,14 @@ export default function App() {
             action: 'CREATE',
             source: 'Input Terpadu',
             updatedBy: editor,
-            summary: `Membuat Surat #${nextSurat.length} & ${stampedLampiran.length} peserta untuk ${stampedSurat.dudi} (${stampedSurat.gel_pkl})`,
-            detail: `Nomor: ${stampedSurat.nomor_surat_pengantar || stampedSurat.nomor_surat_permohonan} · Jadwal: ${stampedSurat.tanggal_awal_pkl} s/d ${stampedSurat.tanggal_akhir_pkl} · Siswa: ${studentNames}${extraCount}`,
+            summary:
+              st === 'penarikan'
+                ? `Membuat Surat Penarikan #${nextSurat.length} untuk ${stampedSurat.dudi}`
+                : `Membuat Surat #${nextSurat.length} & ${stampedLampiran.length} peserta untuk ${stampedSurat.dudi} (${stampedSurat.gel_pkl})`,
+            detail:
+              st === 'penarikan'
+                ? `Nomor: ${nomorDisp} · Tanggal: ${stampedSurat.tanggal_surat_penarikan || '-'}`
+                : `Nomor: ${nomorDisp} · Jadwal: ${stampedSurat.tanggal_awal_pkl} s/d ${stampedSurat.tanggal_akhir_pkl} · Siswa: ${studentNames}${extraCount}`,
           })
         );
       });
@@ -840,13 +853,26 @@ export default function App() {
         updatedAt: nowTs,
       };
       const nextSurat = renumberSequential([...prev.surat, stamped]);
+      const st = inferSuratStage(stamped);
+      const nomorDisp =
+        st === 'penarikan'
+          ? stamped.nomor_surat_penarikan || '-'
+          : st === 'permohonan'
+            ? stamped.nomor_surat_permohonan || '-'
+            : stamped.nomor_surat_pengantar || '-';
       const entry = createChangeLogEntry({
         entity: 'surat',
         action: 'CREATE',
         source: 'Database Surat',
         updatedBy: editor,
-        summary: `Menambahkan Surat #${nextSurat.length} — ${stamped.dudi} (${stamped.gel_pkl})`,
-        detail: `No. Pengantar: ${stamped.nomor_surat_pengantar || '-'} · Program: ${stamped.program_keahlian || '-'} · Jadwal: ${stamped.tanggal_awal_pkl || '-'} s/d ${stamped.tanggal_akhir_pkl || '-'}`,
+        summary:
+          st === 'penarikan'
+            ? `Menambahkan Surat Penarikan #${nextSurat.length} — ${stamped.dudi}`
+            : `Menambahkan Surat #${nextSurat.length} — ${stamped.dudi} (${stamped.gel_pkl})`,
+        detail:
+          st === 'penarikan'
+            ? `No. Penarikan: ${nomorDisp} · Tanggal: ${stamped.tanggal_surat_penarikan || '-'}`
+            : `No. Pengantar: ${stamped.nomor_surat_pengantar || '-'} · Program: ${stamped.program_keahlian || '-'} · Jadwal: ${stamped.tanggal_awal_pkl || '-'} s/d ${stamped.tanggal_akhir_pkl || '-'}`,
       });
       return {
         ...prev,
@@ -1043,10 +1069,14 @@ export default function App() {
         .map((s) => {
           const st = inferSuratStage(s);
           const nomor =
-            st === 'permohonan'
-              ? s.nomor_surat_permohonan || '-'
-              : s.nomor_surat_pengantar || s.nomor_surat_permohonan || '-';
-          return `${st === 'permohonan' ? 'Permohonan' : 'Pengantar'} ${nomor} (${s.dudi} · ${s.gel_pkl})`;
+            st === 'penarikan'
+              ? s.nomor_surat_penarikan || '-'
+              : st === 'permohonan'
+                ? s.nomor_surat_permohonan || '-'
+                : s.nomor_surat_pengantar || s.nomor_surat_permohonan || '-';
+          const stageLabel =
+            st === 'penarikan' ? 'Penarikan' : st === 'permohonan' ? 'Permohonan' : 'Pengantar';
+          return `${stageLabel} ${nomor} (${s.dudi}${st === 'penarikan' ? '' : ` · ${s.gel_pkl}`})`;
         })
         .join('; ');
       const extra = deletedRows.length > 4 ? ` (+${deletedRows.length - 4} lainnya)` : '';
@@ -1894,6 +1924,7 @@ export default function App() {
       const draftSuratIds = new Set<string>(deletedPlotingSuratIds);
       prev.surat.forEach((s) => {
         const stage = inferSuratStage(s);
+        if (stage === 'penarikan') return;
         const nomorPermohonan = (s.nomor_surat_permohonan || '').trim();
         const nomorPengantar = (s.nomor_surat_pengantar || '').trim();
         const hasRealPermohonan = Boolean(nomorPermohonan) && !nomorPermohonan.includes('...');
@@ -2773,9 +2804,11 @@ export default function App() {
                 setActiveTab('terpadu');
                 const st = inferSuratStage(surat);
                 const nomor =
-                  st === 'permohonan'
-                    ? surat.nomor_surat_permohonan || surat.nomor_surat_pengantar || '-'
-                    : surat.nomor_surat_pengantar || surat.nomor_surat_permohonan || '-';
+                  st === 'penarikan'
+                    ? surat.nomor_surat_penarikan || '-'
+                    : st === 'permohonan'
+                      ? surat.nomor_surat_permohonan || surat.nomor_surat_pengantar || '-'
+                      : surat.nomor_surat_pengantar || surat.nomor_surat_permohonan || '-';
                 notify(
                   `Membuka arsip surat ${nomor} (${surat.dudi}) untuk diedit di Input Terpadu & Preview.`,
                   'info'

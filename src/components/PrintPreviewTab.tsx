@@ -68,7 +68,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
   const [deleteTargets, setDeleteTargets] = useState<SuratRecord[]>([]);
   const [archiveSearch, setArchiveSearch] = useState<string>('');
   const [archiveJenisFilter, setArchiveJenisFilter] = useState<
-    'semua' | 'permohonan' | 'pengantar'
+    'semua' | 'permohonan' | 'pengantar' | 'penarikan'
   >('semua');
   const [focusedSuratId, setFocusedSuratId] = useState<string | null>(null);
 
@@ -219,18 +219,24 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
   const primarySurat = dudiSuratRows[0];
   const dudiInfo = uniqueDudis.find((d) => normalizeText(d.dudi) === activeDudiKey);
   const namaDudi = primarySurat?.dudi || dudiInfo?.dudi || '-';
+  const alamatDudi = primarySurat?.alamat_dudi || '';
   const kotaDudi = primarySurat?.kota_dudi || dudiInfo?.kota_dudi || '-';
-  const cqJabatan = primarySurat?.cq_jabatan || 'HRD Manager';
+  const cqJabatan =
+    primarySurat?.cq_jabatan || (jenisSurat === 'penarikan' ? 'Pimpinan' : 'HRD Manager');
 
   const tanggalSurat =
-    jenisSurat === 'permohonan'
-      ? primarySurat?.tanggal_surat_permohonan || `${settings.tempatSurat}, 2 Juli 2026`
-      : primarySurat?.tanggal_surat_pengantar || `${settings.tempatSurat}, 30 November 2026`;
+    jenisSurat === 'penarikan'
+      ? primarySurat?.tanggal_surat_penarikan || `${settings.tempatSurat}, 10 Desember 2026`
+      : jenisSurat === 'permohonan'
+        ? primarySurat?.tanggal_surat_permohonan || `${settings.tempatSurat}, 2 Juli 2026`
+        : primarySurat?.tanggal_surat_pengantar || `${settings.tempatSurat}, 30 November 2026`;
 
   const nomorSurat =
-    jenisSurat === 'permohonan'
-      ? primarySurat?.nomor_surat_permohonan || '400.14.5/.../101.6.16.9/2026'
-      : primarySurat?.nomor_surat_pengantar || '400.14.5/.../101.6.16.9/2026';
+    jenisSurat === 'penarikan'
+      ? primarySurat?.nomor_surat_penarikan || '400.14.5.3/001/101.6.16.9/2026'
+      : jenisSurat === 'permohonan'
+        ? primarySurat?.nomor_surat_permohonan || '400.14.5/.../101.6.16.9/2026'
+        : primarySurat?.nomor_surat_pengantar || '400.14.5/.../101.6.16.9/2026';
 
   const previewSuratRows = useMemo<PreviewSuratRow[]>(() => {
     const rows: PreviewSuratRow[] = [];
@@ -357,6 +363,11 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
     return dudiSuratRows.find((s) => Boolean(s.narasi_pembuka?.trim()))?.narasi_pembuka;
   }, [jenisSurat, dudiSuratRows]);
 
+  const savedNarasiPenarikan = useMemo(() => {
+    if (jenisSurat !== 'penarikan') return undefined;
+    return dudiSuratRows.find((s) => Boolean(s.narasi_pembuka?.trim()))?.narasi_pembuka;
+  }, [jenisSurat, dudiSuratRows]);
+
   const handleDownloadPdf = async () => {
     if (!previewContainerRef.current || !activeDudiKey) return;
     setIsExportingPdf(true);
@@ -384,28 +395,37 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
   const getArchiveDisplayInfo = (row: SuratRecord) => {
     const stage = inferSuratStage(row);
     const jenisLabel =
-      stage === 'permohonan'
-        ? 'Surat Permohonan'
-        : stage === 'pengantar'
-          ? 'Surat Pengantar'
-          : 'Permohonan & Pengantar';
+      stage === 'penarikan'
+        ? 'Surat Penarikan'
+        : stage === 'permohonan'
+          ? 'Surat Permohonan'
+          : stage === 'pengantar'
+            ? 'Surat Pengantar'
+            : 'Permohonan & Pengantar';
     const nomor =
-      stage === 'permohonan'
-        ? row.nomor_surat_permohonan || row.nomor_surat_pengantar || '-'
-        : row.nomor_surat_pengantar || row.nomor_surat_permohonan || '-';
+      stage === 'penarikan'
+        ? row.nomor_surat_penarikan || '-'
+        : stage === 'permohonan'
+          ? row.nomor_surat_permohonan || row.nomor_surat_pengantar || '-'
+          : row.nomor_surat_pengantar || row.nomor_surat_permohonan || '-';
     const tanggal =
-      stage === 'permohonan'
-        ? row.tanggal_surat_permohonan || row.tanggal_surat_pengantar || '-'
-        : row.tanggal_surat_pengantar || row.tanggal_surat_permohonan || '-';
+      stage === 'penarikan'
+        ? row.tanggal_surat_penarikan || '-'
+        : stage === 'permohonan'
+          ? row.tanggal_surat_permohonan || row.tanggal_surat_pengantar || '-'
+          : row.tanggal_surat_pengantar || row.tanggal_surat_permohonan || '-';
     const periodeLabel =
-      Array.isArray(row.rincian_kelompok) && row.rincian_kelompok.length > 1
-        ? row.rincian_kelompok
-            .map((rk) => `${rk.gel_pkl} (${rk.tanggal_awal_pkl} s/d ${rk.tanggal_akhir_pkl})`)
-            .join(' · ')
-        : `${row.gel_pkl || '-'} · ${row.tanggal_awal_pkl || '-'} s/d ${row.tanggal_akhir_pkl || '-'}`;
-    const stageArg = stage === 'keduanya' ? undefined : stage;
-    const liveCount = countMatchingLampiran(row, lampiranList, stageArg);
-    const pesertaCount = liveCount > 0 ? liveCount : row.jumlah_siswa_perkelompok;
+      stage === 'penarikan'
+        ? 'Penarikan Peserta PKL (1 Halaman)'
+        : Array.isArray(row.rincian_kelompok) && row.rincian_kelompok.length > 1
+          ? row.rincian_kelompok
+              .map((rk) => `${rk.gel_pkl} (${rk.tanggal_awal_pkl} s/d ${rk.tanggal_akhir_pkl})`)
+              .join(' · ')
+          : `${row.gel_pkl || '-'} · ${row.tanggal_awal_pkl || '-'} s/d ${row.tanggal_akhir_pkl || '-'}`;
+    const stageArg = stage === 'keduanya' || stage === 'penarikan' ? undefined : stage;
+    const liveCount = stage === 'penarikan' ? 0 : countMatchingLampiran(row, lampiranList, stageArg);
+    const pesertaCount =
+      stage === 'penarikan' ? 0 : liveCount > 0 ? liveCount : row.jumlah_siswa_perkelompok;
     return { stage, jenisLabel, nomor, tanggal, periodeLabel, pesertaCount };
   };
 
@@ -415,6 +435,9 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
       .sort((a, b) => (a.no || 0) - (b.no || 0))
       .filter((row) => {
         const stage = inferSuratStage(row);
+        if (archiveJenisFilter === 'penarikan' && stage !== 'penarikan') {
+          return false;
+        }
         if (archiveJenisFilter === 'permohonan' && stage !== 'permohonan' && stage !== 'keduanya') {
           return false;
         }
@@ -424,12 +447,14 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
         if (!q) return true;
         return (
           normalizeText(row.dudi).includes(q) ||
+          normalizeText(row.alamat_dudi).includes(q) ||
           normalizeText(row.kota_dudi).includes(q) ||
           normalizeText(row.cq_jabatan).includes(q) ||
           normalizeText(row.gel_pkl).includes(q) ||
           normalizeText(row.program_keahlian).includes(q) ||
           normalizeText(row.nomor_surat_permohonan).includes(q) ||
-          normalizeText(row.nomor_surat_pengantar).includes(q)
+          normalizeText(row.nomor_surat_pengantar).includes(q) ||
+          normalizeText(row.nomor_surat_penarikan).includes(q)
         );
       });
   }, [suratList, archiveSearch, archiveJenisFilter]);
@@ -464,11 +489,23 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
     setFocusedSuratId(null);
     setDudiSearchQuery('');
     setDudiDropdownOpen(false);
+    const matchingRows = suratList.filter((s) => normalizeText(s.dudi) === key);
+    if (matchingRows.length > 0) {
+      const hasCurrentStage = matchingRows.some((s) => {
+        const st = inferSuratStage(s);
+        return st === jenisSurat || (st === 'keduanya' && jenisSurat !== 'penarikan');
+      });
+      if (!hasCurrentStage) {
+        const fallbackStage = inferSuratStage(matchingRows[0]);
+        setJenisSurat(fallbackStage === 'keduanya' ? 'pengantar' : fallbackStage);
+      }
+    }
   };
 
   const handleOpenRowPreview = (row: SuratRecord) => {
     const info = getArchiveDisplayInfo(row);
-    const targetJenis: JenisSurat = info.stage === 'permohonan' ? 'permohonan' : 'pengantar';
+    const targetJenis: JenisSurat =
+      info.stage === 'keduanya' ? 'pengantar' : info.stage;
     setSelectedDudiKey(normalizeText(row.dudi));
     setDudiResetReason(null);
     setJenisSurat(targetJenis);
@@ -498,8 +535,8 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              Kelola seluruh arsip Surat Permohonan dan Surat Pengantar yang tersimpan di database:
-              Edit ke Input Terpadu, Cetak / PDF, atau Hapus arsip lama.
+              Kelola seluruh arsip Surat Permohonan, Surat Pengantar, dan Surat Penarikan yang
+              tersimpan di database: Edit ke Input Terpadu, Cetak / PDF, atau Hapus arsip lama.
             </p>
           </div>
 
@@ -528,7 +565,9 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
             <select
               value={archiveJenisFilter}
               onChange={(e) =>
-                setArchiveJenisFilter(e.target.value as 'semua' | 'permohonan' | 'pengantar')
+                setArchiveJenisFilter(
+                  e.target.value as 'semua' | 'permohonan' | 'pengantar' | 'penarikan'
+                )
               }
               aria-label="Filter Jenis Surat"
               className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
@@ -536,6 +575,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
               <option value="semua">Semua Jenis Surat</option>
               <option value="permohonan">Surat Permohonan</option>
               <option value="pengantar">Surat Pengantar</option>
+              <option value="penarikan">Surat Penarikan</option>
             </select>
 
             {validCheckedArchiveIds.length > 0 && onDeleteArchives && (
@@ -626,11 +666,13 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                       <td className="py-2.5 px-3 align-top whitespace-nowrap">
                         <span
                           className={`inline-flex items-center px-2 py-0.5 text-[10.5px] font-semibold rounded border ${
-                            info.stage === 'permohonan'
-                              ? 'bg-amber-50 text-amber-800 border-amber-200'
-                              : info.stage === 'pengantar'
-                                ? 'bg-blue-50 text-blue-800 border-blue-200'
-                                : 'bg-slate-100 text-slate-700 border-slate-300'
+                            info.stage === 'penarikan'
+                              ? 'bg-teal-50 text-teal-800 border-teal-200'
+                              : info.stage === 'permohonan'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : info.stage === 'pengantar'
+                                  ? 'bg-blue-50 text-blue-800 border-blue-200'
+                                  : 'bg-slate-100 text-slate-700 border-slate-300'
                           }`}
                         >
                           {info.jenisLabel}
@@ -639,13 +681,18 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                       <td className="py-2.5 px-3 align-top">
                         <div className="font-semibold text-slate-900">{row.dudi}</div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
-                          CQ: {row.cq_jabatan || 'Pimpinan / HRD'}
+                          CQ: {row.cq_jabatan || (info.stage === 'penarikan' ? 'Pimpinan' : 'Pimpinan / HRD')}
+                          {row.alamat_dudi ? ` · ${row.alamat_dudi}` : ''}
                           {row.kota_dudi ? ` · ${row.kota_dudi}` : ''}
                         </div>
                       </td>
                       <td className="py-2.5 px-3 align-top">
-                        {Array.isArray(row.rincian_kelompok) &&
-                        row.rincian_kelompok.length > 1 ? (
+                        {info.stage === 'penarikan' ? (
+                          <span className="inline-block px-1.5 py-0.5 text-[10px] font-semibold bg-teal-50 text-teal-800 border border-teal-200 rounded">
+                            Penarikan Peserta PKL
+                          </span>
+                        ) : Array.isArray(row.rincian_kelompok) &&
+                          row.rincian_kelompok.length > 1 ? (
                           <div className="space-y-0.5 text-[11px]">
                             {row.rincian_kelompok.map((rk, rkIdx) => (
                               <div key={rk.id || rkIdx} className="font-mono-tabular text-slate-700">
@@ -666,12 +713,21 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                         )}
                       </td>
                       <td className="py-2.5 px-3 align-top">
-                        <div className="font-semibold text-slate-900 font-mono-tabular">
-                          {info.pesertaCount} Siswa
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
-                          {row.program_keahlian || '-'}
-                        </div>
+                        {info.stage === 'penarikan' ? (
+                          <>
+                            <div className="font-semibold text-teal-800">1 Halaman Resmi</div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">Tanpa Lampiran</div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="font-semibold text-slate-900 font-mono-tabular">
+                              {info.pesertaCount} Siswa
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              {row.program_keahlian || '-'}
+                            </div>
+                          </>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 text-right align-top whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1.5">
@@ -894,32 +950,37 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
               >
                 <option value="pengantar">Surat Pengantar PKL</option>
                 <option value="permohonan">Surat Permohonan Izin PKL</option>
+                <option value="penarikan">Surat Penarikan PKL</option>
               </select>
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Ukuran Kertas &amp; Lampiran
+                {jenisSurat === 'penarikan' ? 'Ukuran Kertas' : 'Ukuran Kertas & Lampiran'}
               </label>
               <div className="flex items-center gap-1.5">
                 <select
                   value={paperSize}
                   onChange={(e) => setPaperSize(e.target.value as PaperSize)}
-                  className="w-1/2 px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                  className={`${
+                    jenisSurat === 'penarikan' ? 'w-full' : 'w-1/2'
+                  } px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-md`}
                 >
                   <option value="F4">F4 (215×330)</option>
                   <option value="A4">A4 (210×297)</option>
                 </select>
-                <select
-                  value={lampiranOrientation}
-                  onChange={(e) =>
-                    setLampiranOrientation(e.target.value as LampiranOrientation)
-                  }
-                  className="w-1/2 px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-md"
-                >
-                  <option value="landscape">Lamp. Landscape</option>
-                  <option value="portrait">Lamp. Portrait</option>
-                </select>
+                {jenisSurat !== 'penarikan' && (
+                  <select
+                    value={lampiranOrientation}
+                    onChange={(e) =>
+                      setLampiranOrientation(e.target.value as LampiranOrientation)
+                    }
+                    className="w-1/2 px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                  >
+                    <option value="landscape">Lamp. Landscape</option>
+                    <option value="portrait">Lamp. Portrait</option>
+                  </select>
+                )}
               </div>
             </div>
 
@@ -1025,11 +1086,13 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
           nomorSurat={nomorSurat}
           cqJabatan={cqJabatan}
           namaDudi={namaDudi}
+          alamatDudi={alamatDudi}
           kotaDudi={kotaDudi}
           totalPeserta={totalPesertaDudi}
           suratRows={previewSuratRows}
           lampiranGroups={lampiranGroups}
           narasiPengantar={savedNarasiPengantar}
+          narasiPenarikan={savedNarasiPenarikan}
         />
       )}
 

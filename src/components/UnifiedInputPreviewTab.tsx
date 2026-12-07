@@ -39,7 +39,9 @@ import {
 } from '../types';
 import { canonicalizeDudiName, matchDudiWithMaster } from '../utils/dudiMatching';
 import {
+  buildDefaultPenarikanNarasi,
   buildDefaultPengantarNarasi,
+  buildPenarikanDudiLocation,
   buildPengantarNarasiPreset,
   compareIndoAlpha,
   computeChronologicalGelombang,
@@ -131,7 +133,9 @@ interface PersistedTerpaduDraft {
   tanggalSuratIndo: string;
   nomorSurat: string;
   narasiPengantar?: string;
+  narasiPenarikan?: string;
   dudiInput: string;
+  alamatDudi?: string;
   kotaDudi: string;
   cqJabatan: string;
   programKeahlian: string;
@@ -169,6 +173,12 @@ function getTodayIso(): string {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function buildDefaultPenarikanNomor(suratList: SuratRecord[], tahunPkl: string): string {
+  const count = suratList.filter((s) => inferSuratStage(s) === 'penarikan').length + 1;
+  const tahun = (tahunPkl || '').trim() || String(new Date().getFullYear());
+  return `400.14.5.3/${String(count).padStart(3, '0')}/101.6.16.9/${tahun}`;
 }
 
 function formatWaveRangeLabel(startIndo: string, endIndo: string): string {
@@ -366,6 +376,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const [dudiInput, setDudiInput] = useState<string>(
     () => initialDraft?.dudiInput ?? (dudiList[0]?.nama_dudi || 'PT. KENINDO GRAND SEJAHTERA')
   );
+  const [alamatDudi, setAlamatDudi] = useState<string>(() => initialDraft?.alamatDudi || '');
   const [showDudiDropdown, setShowDudiDropdown] = useState(false);
   const [dudiFilterActive, setDudiFilterActive] = useState(false);
   const [kotaDudi, setKotaDudi] = useState<string>(
@@ -374,6 +385,17 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const [cqJabatan, setCqJabatan] = useState<string>(
     () => initialDraft?.cqJabatan ?? (dudiList[0]?.cq_jabatan || cqList[0]?.cq_jabatan || 'HRD Manager')
   );
+  const initialPenarikanLocation = buildPenarikanDudiLocation(
+    initialDraft?.dudiInput ?? (dudiList[0]?.nama_dudi || 'PT. KENINDO GRAND SEJAHTERA'),
+    initialDraft?.alamatDudi || '',
+    initialDraft?.kotaDudi ?? (dudiList[0]?.kota_dudi || 'KARANGANYAR')
+  );
+  const [narasiPenarikan, setNarasiPenarikan] = useState<string>(
+    () =>
+      initialDraft?.narasiPenarikan ||
+      buildDefaultPenarikanNarasi(initialPenarikanLocation, settings.namaSekolah)
+  );
+  const prevPenarikanLocationRef = useRef<string>(initialPenarikanLocation);
   const [programKeahlian, setProgramKeahlian] = useState<string>(() => {
     if (initialDraft?.programKeahlian !== undefined) return initialDraft.programKeahlian;
     const detected = detectOfficialJurusansFromStudents(siswaList.slice(0, 4));
@@ -546,6 +568,28 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     return selectedSiswaIds.some((id) => !permSet.has(id));
   }, [jenisSurat, permohonanSource, selectedSiswaIds]);
 
+  // Sync Penarikan narrative dynamically when DUDI name, address, or city changes
+  useEffect(() => {
+    const nextLoc = buildPenarikanDudiLocation(dudiInput, alamatDudi, kotaDudi);
+    const prevLoc = prevPenarikanLocationRef.current;
+    if (prevLoc === nextLoc) return;
+    prevPenarikanLocationRef.current = nextLoc;
+
+    const replacement = nextLoc || '[Nama DUDI, Alamat/Kota]';
+    setNarasiPenarikan((prev) => {
+      if (!prev.trim()) {
+        return buildDefaultPenarikanNarasi(nextLoc, settings.namaSekolah);
+      }
+      if (prev.includes('[Nama DUDI, Alamat/Kota]')) {
+        return prev.split('[Nama DUDI, Alamat/Kota]').join(replacement);
+      }
+      if (prevLoc && prev.includes(prevLoc)) {
+        return prev.split(prevLoc).join(replacement);
+      }
+      return prev;
+    });
+  }, [dudiInput, alamatDudi, kotaDudi, settings.namaSekolah]);
+
   // Sync form fields when user opens a saved SuratRecord for Unified Editing
   useEffect(() => {
     if (!editingSurat) {
@@ -553,6 +597,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       return;
     }
 
+    const hasRealPenarikan = Boolean(
+      editingSurat.nomor_surat_penarikan &&
+        !editingSurat.nomor_surat_penarikan.includes('...')
+    );
     const hasRealPengantar =
       Boolean(editingSurat.nomor_surat_pengantar) &&
       !editingSurat.nomor_surat_pengantar.includes('...');
@@ -562,7 +610,11 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
     const inferredJenis: JenisSurat =
       editingSurat.jenis_surat ??
-      (!hasRealPengantar && hasRealPermohonan ? 'permohonan' : 'pengantar');
+      (hasRealPenarikan && !hasRealPengantar && !hasRealPermohonan
+        ? 'penarikan'
+        : !hasRealPengantar && hasRealPermohonan
+          ? 'permohonan'
+          : 'pengantar');
 
     skipNextAutoJurusanRef.current = true;
     lastLoadedDudiRef.current = canonicalizeDudiName(editingSurat.dudi || '');
@@ -571,9 +623,13 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     setJenisSurat(inferredJenis);
 
     const rawDate =
-      inferredJenis === 'permohonan'
-        ? editingSurat.tanggal_surat_permohonan || editingSurat.tanggal_surat_pengantar
-        : editingSurat.tanggal_surat_pengantar || editingSurat.tanggal_surat_permohonan;
+      inferredJenis === 'penarikan'
+        ? editingSurat.tanggal_surat_penarikan ||
+          editingSurat.tanggal_surat_pengantar ||
+          editingSurat.tanggal_surat_permohonan
+        : inferredJenis === 'permohonan'
+          ? editingSurat.tanggal_surat_permohonan || editingSurat.tanggal_surat_pengantar
+          : editingSurat.tanggal_surat_pengantar || editingSurat.tanggal_surat_permohonan;
 
     if (rawDate && rawDate.includes(',')) {
       const commaIdx = rawDate.indexOf(',');
@@ -587,20 +643,49 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     }
 
     const rawNomor =
-      inferredJenis === 'permohonan'
-        ? editingSurat.nomor_surat_permohonan
-        : editingSurat.nomor_surat_pengantar;
+      inferredJenis === 'penarikan'
+        ? editingSurat.nomor_surat_penarikan ||
+          buildDefaultPenarikanNomor(suratList, settings.tahunPkl)
+        : inferredJenis === 'permohonan'
+          ? editingSurat.nomor_surat_permohonan
+          : editingSurat.nomor_surat_pengantar;
     setNomorSurat(rawNomor || '400.14.5/.../101.6.16.9/2026');
     setNarasiEditedByUser(false);
     setNarasiPengantar(
-      editingSurat.narasi_pembuka ||
-        buildDefaultPengantarNarasi(settings.namaSekolah, settings.tahunPkl)
+      inferredJenis === 'pengantar' && editingSurat.narasi_pembuka
+        ? editingSurat.narasi_pembuka
+        : buildDefaultPengantarNarasi(settings.namaSekolah, settings.tahunPkl)
+    );
+
+    const loadedLoc = buildPenarikanDudiLocation(
+      editingSurat.dudi || '',
+      editingSurat.alamat_dudi || '',
+      editingSurat.kota_dudi || ''
+    );
+    prevPenarikanLocationRef.current = loadedLoc;
+    setAlamatDudi(editingSurat.alamat_dudi || '');
+    setNarasiPenarikan(
+      inferredJenis === 'penarikan' && editingSurat.narasi_pembuka
+        ? editingSurat.narasi_pembuka
+        : buildDefaultPenarikanNarasi(loadedLoc, settings.namaSekolah)
     );
 
     setDudiInput(editingSurat.dudi || '');
     setKotaDudi(editingSurat.kota_dudi || '');
-    setCqJabatan(editingSurat.cq_jabatan || '');
+    setCqJabatan(editingSurat.cq_jabatan || (inferredJenis === 'penarikan' ? 'Pimpinan' : ''));
     setProgramKeahlian(editingSurat.program_keahlian || '');
+
+    if (inferredJenis === 'penarikan') {
+      setEditingSubWaves([]);
+      setSelectedWaveKeys([]);
+      setSelectedSiswaIds([]);
+      setShowManualSiswaFallback(false);
+      setShowStamp(false);
+      setPreviewMode('draft');
+      setLayoutView('split');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
 
     const loadedGel = (editingSurat.gel_pkl || '').trim();
     const expectedAutoGel = computeChronologicalGelombang({
@@ -640,7 +725,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       }
     });
 
-      const resolvedStudents = siswaList.filter((s) => matchedSiswaIds.includes(s.id));
+    const resolvedStudents = siswaList.filter((s) => matchedSiswaIds.includes(s.id));
     // Preserve sub-waves using canonical keys so checkboxes & multi-group merging stay aligned
     const subWaveMap = new Map<string, PlotingWaveOption>();
     if (Array.isArray(editingSurat.rincian_kelompok) && editingSurat.rincian_kelompok.length > 0) {
@@ -838,7 +923,9 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         tanggalSuratIndo,
         nomorSurat,
         narasiPengantar,
+        narasiPenarikan,
         dudiInput,
+        alamatDudi,
         kotaDudi,
         cqJabatan,
         programKeahlian,
@@ -868,7 +955,9 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     tanggalSuratIndo,
     nomorSurat,
     narasiPengantar,
+    narasiPenarikan,
     dudiInput,
+    alamatDudi,
     kotaDudi,
     cqJabatan,
     programKeahlian,
@@ -1115,7 +1204,40 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   };
 
   const handleChangeJenisSurat = (nextJenis: JenisSurat) => {
+    const prevJenis = jenisSurat;
     setJenisSurat(nextJenis);
+
+    if (nextJenis === 'penarikan') {
+      setPreviewMode('draft');
+      if (!cqJabatan.trim() || cqJabatan === 'HRD Manager') {
+        setCqJabatan('Pimpinan');
+      }
+      if (!nomorSurat.trim() || nomorSurat.startsWith('400.14.5/')) {
+        setNomorSurat(buildDefaultPenarikanNomor(suratList, settings.tahunPkl));
+      }
+      const loc = buildPenarikanDudiLocation(dudiInput, alamatDudi, kotaDudi);
+      prevPenarikanLocationRef.current = loc;
+      if (!narasiPenarikan.trim()) {
+        setNarasiPenarikan(buildDefaultPenarikanNarasi(loc, settings.namaSekolah));
+      }
+      return;
+    }
+
+    if (prevJenis === 'penarikan') {
+      if (cqJabatan === 'Pimpinan') {
+        const matchRes = matchDudiWithMaster(dudiInput, dudiList);
+        const masterCq =
+          matchRes.dudi &&
+          (matchRes.matchType === 'exact' || matchRes.matchType === 'normalized')
+            ? matchRes.dudi.cq_jabatan
+            : '';
+        setCqJabatan(masterCq || cqList[0]?.cq_jabatan || 'HRD Manager');
+      }
+      if (!editingSurat && nomorSurat.startsWith('400.14.5.3/')) {
+        setNomorSurat('400.14.5/2410/101.6.16.9/2026');
+      }
+    }
+
     if (nextJenis === 'pengantar' && availablePlotingWaves.length > 0 && selectedWaveKeys.length <= 1) {
       const byStart = new Map<string, PlotingWaveOption[]>();
       availablePlotingWaves.forEach((w) => {
@@ -1146,12 +1268,23 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     setNarasiPengantar(nextNarasi);
   };
 
+  const handleResetPenarikanNarasi = () => {
+    const loc = buildPenarikanDudiLocation(dudiInput, alamatDudi, kotaDudi);
+    prevPenarikanLocationRef.current = loc;
+    setNarasiPenarikan(buildDefaultPenarikanNarasi(loc, settings.namaSekolah));
+  };
+
   const loadDudiAndPlotingData = (dudiName: string, masterDudi?: Dudi) => {
     const resolvedName = masterDudi?.nama_dudi || dudiName;
+    const prevLoadedCanon = lastLoadedDudiRef.current;
+    const nextCanon = canonicalizeDudiName(resolvedName);
     userTouchedWaveSelectionRef.current = true;
     setShowManualSiswaFallback(false);
     setDudiInput(resolvedName);
-    lastLoadedDudiRef.current = canonicalizeDudiName(resolvedName);
+    lastLoadedDudiRef.current = nextCanon;
+    if (nextCanon !== prevLoadedCanon) {
+      setAlamatDudi('');
+    }
     setNarasiPengantar((prev) =>
       prev.includes('[Nama DUDI]') && resolvedName.trim()
         ? prev.replace(/\[Nama DUDI\]/g, resolvedName.trim())
@@ -1160,14 +1293,30 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
     if (masterDudi) {
       setKotaDudi(masterDudi.kota_dudi || '');
-      if (masterDudi.cq_jabatan) {
+      if (jenisSurat === 'penarikan') {
+        if (!cqJabatan.trim() || cqJabatan === 'HRD Manager' || cqJabatan === masterDudi.cq_jabatan) {
+          setCqJabatan('Pimpinan');
+        }
+      } else if (masterDudi.cq_jabatan) {
         setCqJabatan(masterDudi.cq_jabatan);
       } else {
         setCqJabatan(cqList[0]?.cq_jabatan || 'HRD Manager');
       }
+    } else if (jenisSurat === 'penarikan' && !cqJabatan.trim()) {
+      setCqJabatan('Pimpinan');
     }
 
     if (editingSurat) return;
+
+    if (jenisSurat === 'penarikan') {
+      onNotify(
+        `Tujuan Surat Penarikan diperbarui ke ${resolvedName}${
+          masterDudi?.kota_dudi ? ` (${masterDudi.kota_dudi})` : ''
+        }.`,
+        'success'
+      );
+      return;
+    }
 
     const waves = buildPlotingWavesForDudi({
       dudiName: resolvedName,
@@ -1274,7 +1423,9 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       (matchRes.matchType === 'exact' || matchRes.matchType === 'normalized')
     ) {
       setKotaDudi(matchRes.dudi.kota_dudi);
-      if (matchRes.dudi.cq_jabatan) setCqJabatan(matchRes.dudi.cq_jabatan);
+      if (jenisSurat !== 'penarikan' && matchRes.dudi.cq_jabatan) {
+        setCqJabatan(matchRes.dudi.cq_jabatan);
+      }
     }
   };
 
@@ -1296,7 +1447,9 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
           setDudiInput(matchRes.dudi.nama_dudi);
         }
         setKotaDudi(matchRes.dudi.kota_dudi);
-        if (matchRes.dudi.cq_jabatan) setCqJabatan(matchRes.dudi.cq_jabatan);
+        if (jenisSurat !== 'penarikan' && matchRes.dudi.cq_jabatan) {
+          setCqJabatan(matchRes.dudi.cq_jabatan);
+        }
       }
     }
   };
@@ -1304,6 +1457,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const handleClearDudiInput = () => {
     userTouchedWaveSelectionRef.current = true;
     setDudiInput('');
+    setAlamatDudi('');
     lastLoadedDudiRef.current = '';
     setSelectedWaveKey('');
     setSelectedWaveKeys([]);
@@ -1815,10 +1969,93 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   ]);
 
   const executeSaveToDatabase = () => {
-    if (!dudiInput.trim() || selectedSiswaObjects.length === 0) return;
+    if (!dudiInput.trim()) return;
 
     const saveAsRevision = pendingSaveAsRevisionRef.current;
     pendingSaveAsRevisionRef.current = false;
+
+    if (jenisSurat === 'penarikan') {
+      const isCreatingSeparateArchive =
+        saveAsRevision ||
+        (Boolean(editingSurat) && inferSuratStage(editingSurat!) !== 'penarikan');
+      const targetSuratId =
+        editingSurat && !isCreatingSeparateArchive
+          ? editingSurat.id
+          : generateUid('surat');
+      const resolvedCq = cqJabatan.trim() || 'Pimpinan';
+      const resolvedNomor =
+        nomorSurat.trim() || buildDefaultPenarikanNomor(suratList, settings.tahunPkl);
+
+      if (editingSurat && !isCreatingSeparateArchive) {
+        const baseEdit = { ...editingSurat };
+        delete baseEdit.rincian_kelompok;
+        const updatedSurat: SuratRecord = {
+          ...baseEdit,
+          jenis_surat: 'penarikan',
+          gel_pkl: '-',
+          tanggal_surat_permohonan: editingSurat.tanggal_surat_permohonan || '',
+          nomor_surat_permohonan: editingSurat.nomor_surat_permohonan || '',
+          tanggal_surat_pengantar: editingSurat.tanggal_surat_pengantar || '',
+          nomor_surat_pengantar: editingSurat.nomor_surat_pengantar || '',
+          tanggal_surat_penarikan: tanggalSuratFull,
+          nomor_surat_penarikan: resolvedNomor,
+          alamat_dudi: alamatDudi.trim(),
+          cq_jabatan: resolvedCq,
+          dudi: dudiInput.trim(),
+          kota_dudi: kotaDudi.trim(),
+          jumlah_siswa_perkelompok: 0,
+          tanggal_awal_pkl: '',
+          tanggal_akhir_pkl: '',
+          program_keahlian: '',
+          periode_pkl: '',
+          narasi_pembuka: narasiPenarikan,
+        };
+        onUpdateBatch(editingSurat, updatedSurat, []);
+        onNotify(
+          `Perubahan Surat Penarikan #${editingSurat.no} untuk ${dudiInput} berhasil diperbarui.`,
+          'success'
+        );
+        return;
+      }
+
+      const nextSuratNo = getNextNumber(suratList);
+      const newPenarikanSurat: SuratRecord = {
+        id: targetSuratId,
+        no: nextSuratNo,
+        jenis_surat: 'penarikan',
+        gel_pkl: '-',
+        tanggal_surat_permohonan: '',
+        nomor_surat_permohonan: '',
+        tanggal_surat_pengantar: '',
+        nomor_surat_pengantar: '',
+        tanggal_surat_penarikan: tanggalSuratFull,
+        nomor_surat_penarikan: resolvedNomor,
+        alamat_dudi: alamatDudi.trim(),
+        cq_jabatan: resolvedCq,
+        dudi: dudiInput.trim(),
+        kota_dudi: kotaDudi.trim(),
+        jumlah_siswa_perkelompok: 0,
+        tanggal_awal_pkl: '',
+        tanggal_akhir_pkl: '',
+        program_keahlian: '',
+        periode_pkl: '',
+        narasi_pembuka: narasiPenarikan,
+      };
+      onSaveBatch(newPenarikanSurat, []);
+      if (isCreatingSeparateArchive) {
+        onCancelEdit();
+      }
+      onClearPlotingPrefill?.();
+      onNotify(
+        saveAsRevision
+          ? `Revisi baru Surat Penarikan untuk ${dudiInput} berhasil disimpan.`
+          : `Surat Penarikan PKL untuk ${dudiInput} berhasil disimpan ke arsip.`,
+        'success'
+      );
+      return;
+    }
+
+    if (selectedSiswaObjects.length === 0) return;
 
     const isPromotingPermohonanToNewPengantar =
       Boolean(editingSurat) &&
@@ -2181,6 +2418,11 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       onNotify('Nama DUDI wajib diisi sebelum menyimpan.', 'error');
       return;
     }
+    if (jenisSurat === 'penarikan') {
+      pendingSaveAsRevisionRef.current = saveAsNewRevision;
+      executeSaveToDatabase();
+      return;
+    }
     if (selectedSiswaObjects.length === 0) {
       onNotify('Pilih minimal 1 siswa untuk disimpan ke lampiran PKL.', 'error');
       return;
@@ -2255,18 +2497,35 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
               <span className="font-semibold">
                 Sedang Mengedit Arsip Surat:{' '}
                 <span className="font-mono-tabular">
-                  {(inferSuratStage(editingSurat) === 'permohonan'
-                    ? editingSurat.nomor_surat_permohonan || editingSurat.nomor_surat_pengantar
-                    : editingSurat.nomor_surat_pengantar || editingSurat.nomor_surat_permohonan) ||
-                    '-'}
+                  {(() => {
+                    const st = inferSuratStage(editingSurat);
+                    if (st === 'penarikan') {
+                      return editingSurat.nomor_surat_penarikan || '-';
+                    }
+                    if (st === 'permohonan') {
+                      return (
+                        editingSurat.nomor_surat_permohonan ||
+                        editingSurat.nomor_surat_pengantar ||
+                        '-'
+                      );
+                    }
+                    return (
+                      editingSurat.nomor_surat_pengantar ||
+                      editingSurat.nomor_surat_permohonan ||
+                      '-'
+                    );
+                  })()}
                 </span>
               </span>
               <span className="mx-1.5 text-amber-400">·</span>
               <span>
-                #{editingSurat.no} — {editingSurat.dudi} ({editingSurat.gel_pkl})
+                #{editingSurat.no} — {editingSurat.dudi}
+                {inferSuratStage(editingSurat) === 'penarikan'
+                  ? ' (Surat Penarikan)'
+                  : ` (${editingSurat.gel_pkl})`}
               </span>
               <span className="hidden sm:inline text-amber-700 ml-2">
-                — Ubah data atau daftar siswa lalu klik &ldquo;Simpan Perubahan&rdquo;.
+                — Ubah data lalu klik &ldquo;Simpan Perubahan&rdquo;.
               </span>
             </div>
           </div>
@@ -2294,19 +2553,23 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Pratinjau Input Saat Ini ({selectedSiswaIds.length} Siswa)
+              {jenisSurat === 'penarikan'
+                ? 'Pratinjau Input Saat Ini (1 Halaman)'
+                : `Pratinjau Input Saat Ini (${selectedSiswaIds.length} Siswa)`}
             </button>
-            <button
-              type="button"
-              onClick={() => setPreviewMode('merged')}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
-                previewMode === 'merged'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Semua Gelombang Tersimpan ({dudiInput || 'DUDI'})
-            </button>
+            {jenisSurat !== 'penarikan' && (
+              <button
+                type="button"
+                onClick={() => setPreviewMode('merged')}
+                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                  previewMode === 'merged'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Semua Gelombang Tersimpan ({dudiInput || 'DUDI'})
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md border border-slate-200">
@@ -2407,7 +2670,9 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                     1. Detail Surat &amp; Tanggal Otomatis
                   </h2>
                   <p className="text-[11px] text-slate-500">
-                    Otomatis tersinkronisasi ke Surat Pengantar dan Halaman Lampiran
+                    {jenisSurat === 'penarikan'
+                      ? 'Format 1 halaman resmi tanpa lampiran siswa — siap cetak & PDF'
+                      : 'Otomatis tersinkronisasi ke Surat Pengantar dan Halaman Lampiran'}
                   </p>
                 </div>
                 <select
@@ -2417,6 +2682,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                 >
                   <option value="pengantar">Surat Pengantar PKL</option>
                   <option value="permohonan">Surat Permohonan Izin</option>
+                  <option value="penarikan">Surat Penarikan</option>
                 </select>
               </div>
 
@@ -2451,7 +2717,11 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                     type="text"
                     value={nomorSurat}
                     onChange={(e) => setNomorSurat(e.target.value)}
-                    placeholder="400.14.5/.../101.6.16.9/2026"
+                    placeholder={
+                      jenisSurat === 'penarikan'
+                        ? '400.14.5.3/001/101.6.16.9/2026'
+                        : '400.14.5/.../101.6.16.9/2026'
+                    }
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md font-mono-tabular focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                   />
                 </div>
@@ -2502,6 +2772,36 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                     </p>
                   </div>
                 )}
+
+                {jenisSurat === 'penarikan' && (
+                  <div className="sm:col-span-12 bg-teal-50/60 border border-teal-200 rounded-md p-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="block text-xs font-semibold text-slate-800">
+                        Narasi Surat Penarikan (Dapat Diedit Manual)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleResetPenarikanNarasi}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-teal-900 bg-white hover:bg-teal-100 border border-teal-300 rounded cursor-pointer transition-colors"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        Reset Teks Standar
+                      </button>
+                    </div>
+                    <textarea
+                      rows={7}
+                      value={narasiPenarikan}
+                      onChange={(e) => setNarasiPenarikan(e.target.value)}
+                      placeholder="Isi narasi resmi Surat Penarikan Peserta PKL (pisahkan paragraf dengan baris kosong)..."
+                      className="w-full px-3 py-2 text-xs leading-relaxed bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+                    />
+                    <p className="text-[10.5px] text-slate-600">
+                      Nama DUDI, Alamat, dan Kota otomatis disinkronkan ke paragraf narasi. Anda
+                      bebas mengedit kalimat secara langsung — pisahkan antar paragraf dengan
+                      tombol Enter 2x.
+                    </p>
+                  </div>
+                )}
               </div>
             </section>
 
@@ -2509,7 +2809,9 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
             <section className="bg-white border border-slate-200 rounded-lg p-4 space-y-3.5">
               <div className="pb-2.5 border-b border-slate-200">
                 <h2 className="text-sm font-semibold text-slate-900">
-                  2. Tujuan DUDI, Program Keahlian &amp; Gelombang
+                  {jenisSurat === 'penarikan'
+                    ? '2. Tujuan Industri / DUDI & Alamat'
+                    : '2. Tujuan DUDI, Program Keahlian & Gelombang'}
                 </h2>
               </div>
 
@@ -2635,122 +2937,151 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                     value={cqJabatan}
                     onChange={setCqJabatan}
                     cqList={cqList}
-                    placeholder="Pilih atau ketik CQ / Jabatan..."
+                    placeholder={
+                      jenisSurat === 'penarikan' ? 'Pimpinan' : 'Pilih atau ketik CQ / Jabatan...'
+                    }
                   />
                 </div>
 
-                {/* Program Keahlian Auto-Detected Multi-Jurusan + Editable */}
-                <div className="sm:col-span-12">
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block text-xs font-medium text-slate-700">
-                      Program Keahlian (Otomatis dari Siswa Terpilih / Edit Manual)
+                {jenisSurat === 'penarikan' && (
+                  <div className="sm:col-span-12">
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Alamat / Kecamatan / Lokasi Singkat DUDI (Opsional)
                     </label>
-                    <button
-                      type="button"
-                      onClick={handleResetAutoJurusan}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      Deteksi Otomatis ({detectedJurusansFromStudents.length})
-                    </button>
-                  </div>
-                  <div className="mb-2">
-                    <ProgramKeahlianCombobox
-                      value={programKeahlian}
-                      onChange={setProgramKeahlian}
-                      programKeahlianList={programKeahlianList}
-                      extraOptions={programKeahlianExtraOptions}
-                      placeholder="Pilih atau ketik Program Keahlian (otomatis terdeteksi dari siswa)..."
+                    <input
+                      type="text"
+                      value={alamatDudi}
+                      onChange={(e) => setAlamatDudi(e.target.value)}
+                      placeholder="Contoh: Kertosari atau Jl. Raya Ngawi No. 12"
+                      className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                     />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Tampil di baris tujuan &amp; narasi: e.g.{' '}
+                      <span className="font-medium text-slate-700">
+                        {buildPenarikanDudiLocation(dudiInput, alamatDudi, kotaDudi) ||
+                          '[Nama DUDI, Alamat/Kota]'}
+                      </span>
+                    </p>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {OFFICIAL_JURUSAN_OPTIONS.map((jur) => {
-                      const active = checkedJurusans.includes(jur);
-                      return (
-                        <label
-                          key={jur}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] rounded border cursor-pointer transition-colors select-none ${
-                            active
-                              ? 'bg-blue-50 text-blue-900 border-blue-300 font-semibold'
-                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={active}
-                            onChange={() => handleToggleJurusan(jur)}
-                            className="rounded border-slate-300 text-blue-700 cursor-pointer"
-                          />
-                          <span>{jur}</span>
+                )}
+
+                {jenisSurat !== 'penarikan' && (
+                  <>
+                    {/* Program Keahlian Auto-Detected Multi-Jurusan + Editable */}
+                    <div className="sm:col-span-12">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-xs font-medium text-slate-700">
+                          Program Keahlian (Otomatis dari Siswa Terpilih / Edit Manual)
                         </label>
-                      );
-                    })}
-                  </div>
-                </div>
+                        <button
+                          type="button"
+                          onClick={handleResetAutoJurusan}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          Deteksi Otomatis ({detectedJurusansFromStudents.length})
+                        </button>
+                      </div>
+                      <div className="mb-2">
+                        <ProgramKeahlianCombobox
+                          value={programKeahlian}
+                          onChange={setProgramKeahlian}
+                          programKeahlianList={programKeahlianList}
+                          extraOptions={programKeahlianExtraOptions}
+                          placeholder="Pilih atau ketik Program Keahlian (otomatis terdeteksi dari siswa)..."
+                        />
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {OFFICIAL_JURUSAN_OPTIONS.map((jur) => {
+                          const active = checkedJurusans.includes(jur);
+                          return (
+                            <label
+                              key={jur}
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] rounded border cursor-pointer transition-colors select-none ${
+                                active
+                                  ? 'bg-blue-50 text-blue-900 border-blue-300 font-semibold'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={active}
+                                onChange={() => handleToggleJurusan(jur)}
+                                className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                              />
+                              <span>{jur}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
 
-                <div className="sm:col-span-5">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Gelombang PKL (Otomatis)
-                  </label>
-                  <GelombangInput
-                    value={gelPkl}
-                    onChange={(val) => {
-                      setGelManualOverride(true);
-                      setGelPkl(val);
-                    }}
-                    autoValue={autoGelPkl}
-                    isManualOverride={gelManualOverride}
-                    onResetToAuto={() => {
-                      setGelManualOverride(false);
-                      setGelPkl(autoGelPkl);
-                    }}
-                    options={GELOMBANG_OPTIONS}
-                  />
-                </div>
+                    <div className="sm:col-span-5">
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Gelombang PKL (Otomatis)
+                      </label>
+                      <GelombangInput
+                        value={gelPkl}
+                        onChange={(val) => {
+                          setGelManualOverride(true);
+                          setGelPkl(val);
+                        }}
+                        autoValue={autoGelPkl}
+                        isManualOverride={gelManualOverride}
+                        onResetToAuto={() => {
+                          setGelManualOverride(false);
+                          setGelPkl(autoGelPkl);
+                        }}
+                        options={GELOMBANG_OPTIONS}
+                      />
+                    </div>
 
-                <div className="sm:col-span-7">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Periode PKL
-                  </label>
-                  <select
-                    value={periodePkl}
-                    onChange={(e) => setPeriodePkl(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
-                  >
-                    {!PERIODE_PKL_OPTIONS.includes(
-                      periodePkl as (typeof PERIODE_PKL_OPTIONS)[number]
-                    ) &&
-                      periodePkl && (
-                        <option value={periodePkl}>{periodePkl}</option>
-                      )}
-                    {PERIODE_PKL_OPTIONS.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                    <div className="sm:col-span-7">
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Periode PKL
+                      </label>
+                      <select
+                        value={periodePkl}
+                        onChange={(e) => setPeriodePkl(e.target.value)}
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                      >
+                        {!PERIODE_PKL_OPTIONS.includes(
+                          periodePkl as (typeof PERIODE_PKL_OPTIONS)[number]
+                        ) &&
+                          periodePkl && (
+                            <option value={periodePkl}>{periodePkl}</option>
+                          )}
+                        {PERIODE_PKL_OPTIONS.map((p) => (
+                          <option key={p} value={p}>
+                            {p}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-                <div className="sm:col-span-6">
-                  <IndoDateInput
-                    label="Tanggal Awal PKL"
-                    value={tanggalAwal}
-                    onChange={(val) => handlePklDateChange('awal', val)}
-                  />
-                </div>
+                    <div className="sm:col-span-6">
+                      <IndoDateInput
+                        label="Tanggal Awal PKL"
+                        value={tanggalAwal}
+                        onChange={(val) => handlePklDateChange('awal', val)}
+                      />
+                    </div>
 
-                <div className="sm:col-span-6">
-                  <IndoDateInput
-                    label="Tanggal Akhir PKL"
-                    value={tanggalAkhir}
-                    onChange={(val) => handlePklDateChange('akhir', val)}
-                  />
-                </div>
+                    <div className="sm:col-span-6">
+                      <IndoDateInput
+                        label="Tanggal Akhir PKL"
+                        value={tanggalAkhir}
+                        onChange={(val) => handlePklDateChange('akhir', val)}
+                      />
+                    </div>
+                  </>
+                )}
               </div>
             </section>
 
             {/* Section C: 3. Pilih Multi-Gelombang (100% Sinkron Ploting & Timetable PKL) */}
-            <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+            {jenisSurat !== 'penarikan' && (
+              <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
               <div className="p-4 border-b border-slate-200 space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
@@ -3050,7 +3381,8 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                   </div>
                 )}
               </div>
-            </section>
+              </section>
+            )}
           </div>
         )}
 
@@ -3065,7 +3397,9 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
           {/* Preview Controls */}
           <div className="no-print bg-white border border-slate-200 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs font-semibold text-slate-800">
-              Live Preview Dokumen (Halaman 1 Surat + Halaman 2 Lampiran)
+              {jenisSurat === 'penarikan'
+                ? 'Live Preview Dokumen (Surat Penarikan — 1 Halaman Resmi)'
+                : 'Live Preview Dokumen (Halaman 1 Surat + Halaman 2 Lampiran)'}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <select
@@ -3076,16 +3410,18 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                 <option value="F4">F4 (215×330 mm)</option>
                 <option value="A4">A4 (210×297 mm)</option>
               </select>
-              <select
-                value={lampiranOrientation}
-                onChange={(e) =>
-                  setLampiranOrientation(e.target.value as LampiranOrientation)
-                }
-                className="px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
-              >
-                <option value="landscape">Lampiran Landscape</option>
-                <option value="portrait">Lampiran Portrait</option>
-              </select>
+              {jenisSurat !== 'penarikan' && (
+                <select
+                  value={lampiranOrientation}
+                  onChange={(e) =>
+                    setLampiranOrientation(e.target.value as LampiranOrientation)
+                  }
+                  className="px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                >
+                  <option value="landscape">Lampiran Landscape</option>
+                  <option value="portrait">Lampiran Portrait</option>
+                </select>
+              )}
               <select
                 value={zoom}
                 onChange={(e) => setZoom(Number(e.target.value))}
@@ -3137,11 +3473,13 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
             nomorSurat={nomorSurat}
             cqJabatan={cqJabatan}
             namaDudi={dudiInput}
+            alamatDudi={alamatDudi}
             kotaDudi={kotaDudi}
             totalPeserta={previewTotalPeserta}
             suratRows={previewSuratRows}
             lampiranGroups={previewLampiranGroups}
             narasiPengantar={jenisSurat === 'pengantar' ? previewNarasiPengantar : undefined}
+            narasiPenarikan={jenisSurat === 'penarikan' ? narasiPenarikan : undefined}
           />
         </div>
       </div>

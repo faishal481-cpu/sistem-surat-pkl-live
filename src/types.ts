@@ -59,6 +59,9 @@ export interface SuratRecord {
   nomor_surat_permohonan: string;
   tanggal_surat_pengantar: string;
   nomor_surat_pengantar: string;
+  tanggal_surat_penarikan?: string;
+  nomor_surat_penarikan?: string;
+  alamat_dudi?: string;
   cq_jabatan: string;
   dudi: string;
   kota_dudi: string;
@@ -215,6 +218,6 @@ export interface AppDatabase {
 
 export type ActiveTab = 'terpadu' | 'ploting' | 'database_arsip' | 'master' | 'cetak';
 
-export type JenisSurat = 'permohonan' | 'pengantar';
+export type JenisSurat = 'permohonan' | 'pengantar' | 'penarikan';
 export type PaperSize = 'F4' | 'A4';
 export type LampiranOrientation = 'landscape' | 'portrait';

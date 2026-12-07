@@ -336,17 +336,70 @@ export function buildPengantarNarasiPreset(
   return buildDefaultPengantarNarasi(sekolah, tahun);
 }
 
+export function formatCityDisplay(city: string | undefined | null): string {
+  const trimmed = (city || '').trim();
+  if (!trimmed) return '';
+  if (trimmed === trimmed.toUpperCase()) {
+    return trimmed
+      .toLowerCase()
+      .replace(/(^|\s|[.,/])([a-z])/g, (_, sep, ch) => `${sep}${ch.toUpperCase()}`);
+  }
+  return trimmed;
+}
+
+export function buildPenarikanDudiLocation(
+  namaDudi: string,
+  alamatDudi?: string,
+  kotaDudi?: string
+): string {
+  const nama = (namaDudi || '').trim();
+  const alamat = (alamatDudi || '').trim();
+  const kota = formatCityDisplay(kotaDudi);
+
+  const parts: string[] = [];
+  if (nama) parts.push(nama);
+  if (alamat) {
+    parts.push(alamat);
+    if (kota && !normalizeText(alamat).includes(normalizeText(kota))) {
+      parts.push(kota);
+    }
+  } else if (kota) {
+    parts.push(kota);
+  }
+  return parts.join(', ');
+}
+
+export function buildDefaultPenarikanNarasi(
+  dudiLocation?: string,
+  namaSekolah = 'SMK Negeri 3 Kota Madiun'
+): string {
+  const sekolah = (namaSekolah || '').trim() || 'SMK Negeri 3 Kota Madiun';
+  const dudiLabel = (dudiLocation || '').trim() || '[Nama DUDI, Alamat/Kota]';
+  return [
+    'Dengan hormat,',
+    `Sehubungan dengan telah berakhirnya kegiatan Praktik Kerja Lapangan (PKL) siswa ${sekolah} di ${dudiLabel}, maka dengan ini kami mohon ijin untuk menarik siswa kami.`,
+    'Selanjutnya kami sampaikan penghargaan dan terima kasih atas kesempatan yang telah diberikan kepada siswa kami untuk praktik di perusahaan ini, sehingga Program Praktik Kerja Lapangan (PKL) dapat terlaksana sebagaimana mestinya. Apabila selama pelaksanaan praktik ada hal-hal yang kurang berkenan kami mohon maaf yang sebesar-besarnya, dan kami juga berharap semoga kerja sama yang telah terjalin dengan baik selama ini dapat terus berlangsung, sehingga untuk tahun-tahun yang akan datang, siswa-siswa kami dapat melaksanakan praktik di tempat ini.',
+    'Atas perhatian dan kerja sama Bapak / Ibu / Saudara kami sampaikan terima kasih.',
+  ].join('\n\n');
+}
+
 export function hasRealNomorSurat(nomor: string | undefined | null): boolean {
   const v = (nomor || '').trim();
   return Boolean(v && !v.includes('...'));
 }
 
 export function inferSuratStage(surat: SuratRecord): JenisSurat | 'keduanya' {
-  if (surat.jenis_surat === 'permohonan' || surat.jenis_surat === 'pengantar') {
+  if (
+    surat.jenis_surat === 'permohonan' ||
+    surat.jenis_surat === 'pengantar' ||
+    surat.jenis_surat === 'penarikan'
+  ) {
     return surat.jenis_surat;
   }
+  const hasPen = hasRealNomorSurat(surat.nomor_surat_penarikan);
   const hasPerm = hasRealNomorSurat(surat.nomor_surat_permohonan);
   const hasPeng = hasRealNomorSurat(surat.nomor_surat_pengantar);
+  if (hasPen && !hasPerm && !hasPeng) return 'penarikan';
   if (hasPerm && !hasPeng) return 'permohonan';
   if (hasPeng && !hasPerm) return 'pengantar';
   return 'keduanya';
@@ -450,11 +503,18 @@ export function resolveArchiveViewForDudi(params: {
   const { dudiKey, jenisSurat, suratList, lampiranList } = params;
   if (!dudiKey) return { suratRows: [], lampiranRows: [] };
 
+  if (jenisSurat === 'penarikan') {
+    const penarikanRows = suratList
+      .filter((s) => normalizeText(s.dudi) === dudiKey && inferSuratStage(s) === 'penarikan')
+      .sort((a, b) => a.no - b.no);
+    return { suratRows: penarikanRows, lampiranRows: [] };
+  }
+
   const allDudiSurat = suratList
-    .filter((s) => normalizeText(s.dudi) === dudiKey)
+    .filter((s) => normalizeText(s.dudi) === dudiKey && inferSuratStage(s) !== 'penarikan')
     .sort((a, b) => a.no - b.no);
   const allDudiLampiran = lampiranList
-    .filter((l) => normalizeText(l.dudi) === dudiKey)
+    .filter((l) => normalizeText(l.dudi) === dudiKey && l.jenis_surat !== 'penarikan')
     .sort((a, b) => a.no - b.no);
 
   const coveredWaveKeysByTargetStage = new Set<string>();
