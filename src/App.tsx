@@ -992,6 +992,86 @@ export default function App() {
     });
   };
 
+  // Safe Archive Delete (removes only saved SuratRecord & its stage-linked Lampiran snapshot;
+  // preserves Master Siswa, Master DUDI, and Ploting & Timetable PKL; syncs atomically via writeBatch to Cloud Firestore)
+  const handleDeleteSuratArchives = (suratIds: string[], sourceLabel: string) => {
+    if (suratIds.length === 0) return;
+    const delSet = new Set(suratIds);
+    const editor = getActiveEditorEmail();
+
+    if (editingSurat && delSet.has(editingSurat.id)) {
+      setEditingSurat(null);
+    }
+
+    mutateDb(['surat', 'lampiran', 'changeLogs'], (prev) => {
+      const deletedRows = prev.surat.filter((s) => delSet.has(s.id));
+      if (deletedRows.length === 0) return prev;
+
+      const remainingSurat = prev.surat.filter((s) => !delSet.has(s.id));
+      const claimedByRemaining = new Set<string>();
+      remainingSurat.forEach((rem) => {
+        const stage = inferSuratStage(rem);
+        const stageArg = stage === 'keduanya' ? undefined : stage;
+        getLampiranForSuratRow(rem, prev.lampiran, stageArg).forEach((l) => {
+          claimedByRemaining.add(l.id);
+        });
+      });
+
+      const lampIdsToRemove = new Set<string>();
+      prev.lampiran.forEach((l) => {
+        if (l.surat_id && delSet.has(l.surat_id)) {
+          lampIdsToRemove.add(l.id);
+        }
+      });
+      deletedRows.forEach((delRow) => {
+        const stage = inferSuratStage(delRow);
+        const stageArg = stage === 'keduanya' ? undefined : stage;
+        getLampiranForSuratRow(delRow, prev.lampiran, stageArg).forEach((l) => {
+          if (!l.surat_id && !claimedByRemaining.has(l.id)) {
+            lampIdsToRemove.add(l.id);
+          }
+        });
+      });
+
+      const nextSurat = renumberSequential(remainingSurat);
+      const nextLampiran = renumberSequential(
+        prev.lampiran.filter((l) => !lampIdsToRemove.has(l.id))
+      );
+
+      const previewDeleted = deletedRows
+        .slice(0, 4)
+        .map((s) => {
+          const st = inferSuratStage(s);
+          const nomor =
+            st === 'permohonan'
+              ? s.nomor_surat_permohonan || '-'
+              : s.nomor_surat_pengantar || s.nomor_surat_permohonan || '-';
+          return `${st === 'permohonan' ? 'Permohonan' : 'Pengantar'} ${nomor} (${s.dudi} · ${s.gel_pkl})`;
+        })
+        .join('; ');
+      const extra = deletedRows.length > 4 ? ` (+${deletedRows.length - 4} lainnya)` : '';
+
+      const entry = createChangeLogEntry({
+        entity: 'surat',
+        action: 'DELETE',
+        source: sourceLabel,
+        updatedBy: editor,
+        summary:
+          deletedRows.length === 1
+            ? `Menghapus arsip surat ${deletedRows[0].dudi} (${deletedRows[0].gel_pkl})`
+            : `Menghapus ${deletedRows.length} arsip surat terpilih`,
+        detail: `Arsip dihapus (Master & Ploting tetap aman): ${previewDeleted}${extra}`,
+      });
+
+      return {
+        ...prev,
+        surat: nextSurat,
+        lampiran: nextLampiran,
+        changeLogs: prependChangeLog(prev.changeLogs, entry),
+      };
+    });
+  };
+
   // Database Lampiran handlers (with Ploting PKL & Surat count synchronization)
   const handleAddLampiran = (record: LampiranRecord) => {
     const editor = getActiveEditorEmail();
@@ -2640,6 +2720,7 @@ export default function App() {
                   onAdd={handleAddSurat}
                   onUpdate={handleUpdateSurat}
                   onSaveAll={handleSaveAllSurat}
+                  onDeleteArchives={(ids) => handleDeleteSuratArchives(ids, 'Database Surat')}
                   onOpenInUnifiedForm={(surat) => {
                     setPlotingPrefill(null);
                     setEditingSurat(surat);
@@ -2685,6 +2766,7 @@ export default function App() {
               settings={db.settings}
               onOpenSettings={() => setSettingsOpen(true)}
               onUpdateLogoOffset={handleUpdateLogoOffset}
+              onDeleteArchives={(ids) => handleDeleteSuratArchives(ids, 'Cetak Arsip DUDI')}
               onNotify={notify}
             />
           )}

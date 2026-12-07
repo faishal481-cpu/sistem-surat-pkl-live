@@ -8,6 +8,7 @@ import {
   Search,
   Settings2,
   Stamp,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -22,11 +23,13 @@ import {
   compareIndoAlpha,
   countMatchingLampiran,
   estimatePeriodeFromDates,
+  inferSuratStage,
   normalizeIndoDateKey,
   normalizeText,
   resolveArchiveViewForDudi,
 } from '../utils/formatters';
 import { buildPdfFilename, exportOfficialDocumentToPdf } from '../utils/pdfExport';
+import { ConfirmDialog } from './ConfirmDialog';
 import {
   OfficialLetterPreview,
   PreviewLampiranGroup,
@@ -39,6 +42,7 @@ interface PrintPreviewTabProps {
   settings: SchoolSettings;
   onOpenSettings: () => void;
   onUpdateLogoOffset?: (offsetX: number, offsetY: number) => void;
+  onDeleteArchives?: (suratIds: string[]) => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -48,11 +52,14 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
   settings,
   onOpenSettings,
   onUpdateLogoOffset,
+  onDeleteArchives,
   onNotify,
 }) => {
   const previewContainerRef = useRef<HTMLDivElement | null>(null);
   const comboboxRef = useRef<HTMLDivElement | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [checkedArchiveIds, setCheckedArchiveIds] = useState<string[]>([]);
+  const [deleteTargets, setDeleteTargets] = useState<SuratRecord[]>([]);
 
   const uniqueDudis = useMemo(() => {
     const map = new Map<
@@ -326,10 +333,63 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
     }
   };
 
+  const dudiAllSavedSurat = useMemo(() => {
+    if (!activeDudiKey) return [];
+    return suratList
+      .filter((s) => normalizeText(s.dudi) === activeDudiKey)
+      .sort((a, b) => a.no - b.no);
+  }, [suratList, activeDudiKey]);
+
+  const validCheckedArchiveIds = useMemo(() => {
+    const validIds = new Set(dudiAllSavedSurat.map((s) => s.id));
+    return checkedArchiveIds.filter((id) => validIds.has(id));
+  }, [checkedArchiveIds, dudiAllSavedSurat]);
+
+  const toggleArchiveCheck = (id: string) => {
+    setCheckedArchiveIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleAllDudiArchives = () => {
+    if (
+      dudiAllSavedSurat.length > 0 &&
+      dudiAllSavedSurat.every((s) => validCheckedArchiveIds.includes(s.id))
+    ) {
+      setCheckedArchiveIds([]);
+    } else {
+      setCheckedArchiveIds(dudiAllSavedSurat.map((s) => s.id));
+    }
+  };
+
+  const getArchiveDisplayInfo = (row: SuratRecord) => {
+    const stage = inferSuratStage(row);
+    const jenisLabel =
+      stage === 'permohonan'
+        ? 'Surat Permohonan'
+        : stage === 'pengantar'
+          ? 'Surat Pengantar'
+          : 'Permohonan & Pengantar';
+    const nomor =
+      stage === 'permohonan'
+        ? row.nomor_surat_permohonan || row.nomor_surat_pengantar || '-'
+        : row.nomor_surat_pengantar || row.nomor_surat_permohonan || '-';
+    const tanggal =
+      stage === 'permohonan'
+        ? row.tanggal_surat_permohonan || row.tanggal_surat_pengantar || '-'
+        : row.tanggal_surat_pengantar || row.tanggal_surat_permohonan || '-';
+    const periodeLabel =
+      Array.isArray(row.rincian_kelompok) && row.rincian_kelompok.length > 1
+        ? `${row.rincian_kelompok.map((rk) => `${rk.gel_pkl} (${rk.tanggal_awal_pkl} s/d ${rk.tanggal_akhir_pkl})`).join(' · ')}`
+        : `${row.gel_pkl || '-'} · ${row.tanggal_awal_pkl || '-'} s/d ${row.tanggal_akhir_pkl || '-'}`;
+    return { stage, jenisLabel, nomor, tanggal, periodeLabel };
+  };
+
   const handleSelectDudi = (key: string) => {
     setSelectedDudiKey(key);
     setDudiSearchQuery('');
     setDudiDropdownOpen(false);
+    setCheckedArchiveIds([]);
   };
 
   return (
@@ -578,6 +638,110 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
         </div>
       </section>
 
+      {activeDudiKey && dudiAllSavedSurat.length > 0 && onDeleteArchives && (
+        <section className="no-print bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <input
+                type="checkbox"
+                aria-label="Pilih semua arsip surat DUDI ini"
+                checked={
+                  dudiAllSavedSurat.length > 0 &&
+                  dudiAllSavedSurat.every((s) => validCheckedArchiveIds.includes(s.id))
+                }
+                onChange={toggleAllDudiArchives}
+                className="rounded border-slate-300 text-blue-700 cursor-pointer"
+              />
+              <span className="text-xs font-semibold text-slate-800">
+                Arsip Surat Tersimpan — {namaDudi}
+              </span>
+              <span className="text-[11px] font-mono-tabular px-2 py-0.5 rounded bg-slate-200/70 text-slate-700">
+                {dudiAllSavedSurat.length} arsip
+              </span>
+            </div>
+
+            {validCheckedArchiveIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const targets = dudiAllSavedSurat.filter((s) =>
+                    validCheckedArchiveIds.includes(s.id)
+                  );
+                  if (targets.length > 0) setDeleteTargets(targets);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Hapus Terpilih ({validCheckedArchiveIds.length})
+              </button>
+            )}
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            {dudiAllSavedSurat.map((row) => {
+              const info = getArchiveDisplayInfo(row);
+              const isChecked = validCheckedArchiveIds.includes(row.id);
+              const stageArg = info.stage === 'keduanya' ? undefined : info.stage;
+              const liveCount = countMatchingLampiran(row, lampiranList, stageArg);
+              const pesertaCount = liveCount > 0 ? liveCount : row.jumlah_siswa_perkelompok;
+
+              return (
+                <div
+                  key={row.id}
+                  className={`px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs transition-colors ${
+                    isChecked ? 'bg-red-50/40' : 'hover:bg-slate-50/80'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => toggleArchiveCheck(row.id)}
+                      aria-label={`Pilih arsip ${info.nomor}`}
+                      className="mt-0.5 rounded border-slate-300 text-blue-700 cursor-pointer shrink-0"
+                    />
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded border ${
+                            info.stage === 'permohonan'
+                              ? 'bg-amber-50 text-amber-800 border-amber-200'
+                              : info.stage === 'pengantar'
+                                ? 'bg-blue-50 text-blue-800 border-blue-200'
+                                : 'bg-slate-100 text-slate-700 border-slate-300'
+                          }`}
+                        >
+                          {info.jenisLabel}
+                        </span>
+                        <span className="font-mono-tabular font-semibold text-slate-900">
+                          {info.nomor}
+                        </span>
+                        <span className="text-slate-400">·</span>
+                        <span className="text-slate-600">{info.tanggal}</span>
+                        <span className="text-slate-400">·</span>
+                        <span className="font-medium text-slate-700">{pesertaCount} Siswa</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {info.periodeLabel}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTargets([row])}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md transition-colors cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus Arsip
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {!activeDudiKey ? (
         <div className="bg-white border border-slate-200 rounded-lg p-12 text-center text-sm text-slate-500">
           Belum ada data DUDI di Database Surat atau Database Lampiran untuk dicetak.
@@ -604,6 +768,91 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
           unifiedLampiranTable={isUnifiedPengantar}
         />
       )}
+
+      <ConfirmDialog
+        isOpen={deleteTargets.length > 0}
+        title={
+          deleteTargets.length > 1
+            ? `Hapus ${deleteTargets.length} Arsip Surat Terpilih`
+            : 'Hapus Arsip Surat Permanen'
+        }
+        message={
+          deleteTargets.length === 1
+            ? (() => {
+                const target = deleteTargets[0];
+                const info = getArchiveDisplayInfo(target);
+                return (
+                  <div className="space-y-2.5">
+                    <div className="bg-slate-50 border border-slate-200 rounded-md p-2.5 text-xs space-y-1">
+                      <div>
+                        <span className="text-slate-500">Nomor Surat:</span>{' '}
+                        <span className="font-mono-tabular font-semibold text-slate-900">
+                          {info.nomor}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Jenis Surat:</span>{' '}
+                        <span className="font-semibold text-slate-900">{info.jenisLabel}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Nama DUDI:</span>{' '}
+                        <span className="font-semibold text-slate-900">{target.dudi}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Gelombang/Periode:</span>{' '}
+                        <span className="font-medium text-slate-800">{info.periodeLabel}</span>
+                      </div>
+                    </div>
+                    <p>
+                      Apakah Anda yakin ingin menghapus arsip surat{' '}
+                      <strong className="text-slate-900">{info.nomor}</strong> untuk{' '}
+                      <strong className="text-slate-900">{target.dudi}</strong>? Data penyimpanan
+                      surat ini akan dihapus permanen dari database sehingga Anda dapat menggantinya
+                      dengan surat baru.
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Master Siswa, Master DUDI, dan jadwal Ploting PKL tetap aman dan tidak akan
+                      terhapus.
+                    </p>
+                  </div>
+                );
+              })()
+            : (
+              <div className="space-y-2.5">
+                <p>
+                  Apakah Anda yakin ingin menghapus{' '}
+                  <strong className="text-slate-900">{deleteTargets.length} arsip surat</strong>{' '}
+                  berikut secara permanen dari database agar dapat diganti dengan surat baru?
+                </p>
+                <ul className="max-h-40 overflow-y-auto bg-slate-50 border border-slate-200 rounded-md p-2.5 space-y-1.5 text-xs">
+                  {deleteTargets.map((t) => {
+                    const info = getArchiveDisplayInfo(t);
+                    return (
+                      <li key={t.id} className="text-slate-700">
+                        <span className="font-semibold text-slate-900">{info.jenisLabel}</span> ·{' '}
+                        <span className="font-mono-tabular font-semibold">{info.nomor}</span> —{' '}
+                        {t.dudi} ({t.gel_pkl})
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="text-xs text-slate-500">
+                  Master Siswa, Master DUDI, dan jadwal Ploting PKL tetap aman dan tidak akan
+                  terhapus.
+                </p>
+              </div>
+            )
+        }
+        confirmLabel="Ya, Hapus Arsip"
+        onConfirm={() => {
+          const ids = deleteTargets.map((t) => t.id);
+          onDeleteArchives?.(ids);
+          setCheckedArchiveIds((prev) => prev.filter((id) => !ids.includes(id)));
+          setDeleteTargets([]);
+          onNotify('Arsip surat berhasil dihapus', 'success');
+        }}
+        onCancel={() => setDeleteTargets([])}
+      />
     </div>
   );
 };

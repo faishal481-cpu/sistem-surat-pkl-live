@@ -52,6 +52,7 @@ interface DatabaseSuratTabProps {
   onAdd: (record: SuratRecord) => void;
   onUpdate: (record: SuratRecord) => void;
   onSaveAll: (nextList: SuratRecord[]) => void;
+  onDeleteArchives?: (suratIds: string[]) => void;
   onOpenInUnifiedForm: (surat: SuratRecord) => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -90,12 +91,14 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
   onAdd,
   onUpdate,
   onSaveAll,
+  onDeleteArchives,
   onOpenInUnifiedForm,
   onNotify,
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [deleteTargets, setDeleteTargets] = useState<SuratRecord[]>([]);
 
   const [form, setForm] = useState<Omit<SuratRecord, 'id'>>(() =>
     createEmptySuratForm(getNextNumber(suratList), tempatSurat)
@@ -328,25 +331,56 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
     onNotify(`Perubahan data surat No. ${updated.no} (${updated.dudi}) disimpan.`, 'success');
   };
 
+  const getArchiveMeta = (row: SuratRecord) => {
+    const inferred = inferSuratStage(row);
+    const jenisLabel =
+      inferred === 'permohonan'
+        ? 'Surat Permohonan'
+        : inferred === 'pengantar'
+          ? 'Surat Pengantar'
+          : 'Permohonan & Pengantar';
+    const nomor =
+      inferred === 'permohonan'
+        ? row.nomor_surat_permohonan || row.nomor_surat_pengantar || '-'
+        : row.nomor_surat_pengantar || row.nomor_surat_permohonan || '-';
+    const periodeLabel =
+      Array.isArray(row.rincian_kelompok) && row.rincian_kelompok.length > 1
+        ? row.rincian_kelompok
+            .map((rk) => `${rk.gel_pkl} (${rk.tanggal_awal_pkl} s/d ${rk.tanggal_akhir_pkl})`)
+            .join(' · ')
+        : `${row.gel_pkl || '-'} · ${row.tanggal_awal_pkl || '-'} s/d ${row.tanggal_akhir_pkl || '-'}`;
+    return { inferred, jenisLabel, nomor, periodeLabel };
+  };
+
+  const executeDeleteTargets = (targets: SuratRecord[]) => {
+    if (targets.length === 0) return;
+    const delSet = new Set(targets.map((t) => t.id));
+    if (onDeleteArchives) {
+      onDeleteArchives(targets.map((t) => t.id));
+    } else {
+      const remaining = renumberSequential(suratList.filter((s) => !delSet.has(s.id)));
+      onSaveAll(remaining);
+    }
+    setCheckedIds((prev) => prev.filter((id) => !delSet.has(id)));
+    if (selectedId && delSet.has(selectedId)) {
+      handleClear();
+    }
+    setDeleteTargets([]);
+    onNotify('Arsip surat berhasil dihapus', 'success');
+  };
+
   const handleDeleteSingle = () => {
     if (!selectedId) return;
-    const remaining = renumberSequential(suratList.filter((s) => s.id !== selectedId));
-    onSaveAll(remaining);
-    setCheckedIds((prev) => prev.filter((id) => id !== selectedId));
-    onNotify(`Data surat berhasil dihapus.`, 'success');
-    setSelectedId(null);
-    setManualCountOverride(false);
-    setForm(createEmptySuratForm(remaining.length + 1, tempatSurat));
+    const target = suratList.find((s) => s.id === selectedId);
+    if (!target) return;
+    setDeleteTargets([target]);
   };
 
   const handleBulkDelete = () => {
     if (checkedIds.length === 0) return;
     const delSet = new Set(checkedIds);
-    const remaining = renumberSequential(suratList.filter((s) => !delSet.has(s.id)));
-    onSaveAll(remaining);
-    if (selectedId && delSet.has(selectedId)) handleClear();
-    onNotify(`${checkedIds.length} riwayat surat berhasil dihapus.`, 'success');
-    setCheckedIds([]);
+    const targets = suratList.filter((s) => delSet.has(s.id));
+    if (targets.length > 0) setDeleteTargets(targets);
   };
 
   const filteredSurat = useMemo(() => {
@@ -978,14 +1012,25 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                         className="py-2.5 px-3 text-right whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <button
-                          type="button"
-                          onClick={() => onOpenInUnifiedForm(row)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
-                        >
-                          <Edit3 className="w-3 h-3" />
-                          Edit Terpadu
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onOpenInUnifiedForm(row)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            Edit Terpadu
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTargets([row])}
+                            title="Hapus Arsip Surat Permanen"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            Hapus Surat
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -997,16 +1042,111 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
       </section>
 
       <ConfirmDialog
+        isOpen={deleteTargets.length > 0}
+        title={
+          deleteTargets.length > 1
+            ? `Hapus ${deleteTargets.length} Arsip Surat Terpilih`
+            : 'Hapus Arsip Surat Permanen'
+        }
+        message={
+          deleteTargets.length === 1
+            ? (() => {
+                const target = deleteTargets[0];
+                const meta = getArchiveMeta(target);
+                return (
+                  <div className="space-y-2.5">
+                    <div className="bg-slate-50 border border-slate-200 rounded-md p-2.5 text-xs space-y-1">
+                      <div>
+                        <span className="text-slate-500">Nomor Surat:</span>{' '}
+                        <span className="font-mono-tabular font-semibold text-slate-900">
+                          {meta.nomor}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Jenis Surat:</span>{' '}
+                        <span className="font-semibold text-slate-900">{meta.jenisLabel}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Nama DUDI:</span>{' '}
+                        <span className="font-semibold text-slate-900">{target.dudi}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Gelombang/Periode:</span>{' '}
+                        <span className="font-medium text-slate-800">{meta.periodeLabel}</span>
+                      </div>
+                    </div>
+                    <p>
+                      Apakah Anda yakin ingin menghapus arsip surat{' '}
+                      <strong className="text-slate-900">{meta.nomor}</strong> untuk{' '}
+                      <strong className="text-slate-900">{target.dudi}</strong>? Data penyimpanan
+                      surat ini akan dihapus permanen dari database sehingga Anda dapat menggantinya
+                      dengan surat baru.
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Master Siswa, Master DUDI, dan jadwal Ploting PKL tetap aman dan tidak akan
+                      terhapus.
+                    </p>
+                  </div>
+                );
+              })()
+            : (
+              <div className="space-y-2.5">
+                <p>
+                  Apakah Anda yakin ingin menghapus{' '}
+                  <strong className="text-slate-900">{deleteTargets.length} arsip surat</strong>{' '}
+                  berikut secara permanen dari database agar dapat diganti dengan surat baru?
+                </p>
+                <ul className="max-h-40 overflow-y-auto bg-slate-50 border border-slate-200 rounded-md p-2.5 space-y-1.5 text-xs">
+                  {deleteTargets.map((t) => {
+                    const meta = getArchiveMeta(t);
+                    return (
+                      <li key={t.id} className="text-slate-700">
+                        <span className="font-semibold text-slate-900">{meta.jenisLabel}</span> ·{' '}
+                        <span className="font-mono-tabular font-semibold">{meta.nomor}</span> —{' '}
+                        {t.dudi} ({t.gel_pkl})
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="text-xs text-slate-500">
+                  Master Siswa, Master DUDI, dan jadwal Ploting PKL tetap aman dan tidak akan
+                  terhapus.
+                </p>
+              </div>
+            )
+        }
+        confirmLabel="Ya, Hapus Arsip"
+        onConfirm={() => executeDeleteTargets(deleteTargets)}
+        onCancel={() => setDeleteTargets([])}
+      />
+
+      <ConfirmDialog
         isOpen={confirmClearAll}
         title="Hapus Semua Riwayat Database Surat"
-        message={`Apakah Anda yakin ingin menghapus seluruh ${suratList.length} data surat dari riwayat?`}
+        message={
+          <div className="space-y-2">
+            <p>
+              Apakah Anda yakin ingin menghapus seluruh{' '}
+              <strong className="text-slate-900">{suratList.length} arsip surat</strong> dari
+              database? Data penyimpanan seluruh surat ini akan dihapus permanen sehingga Anda dapat
+              menggantinya dengan surat baru.
+            </p>
+            <p className="text-xs text-slate-500">
+              Master Siswa, Master DUDI, dan jadwal Ploting PKL tetap aman dan tidak akan terhapus.
+            </p>
+          </div>
+        }
         confirmLabel="Ya, Hapus Semua"
         onConfirm={() => {
-          onSaveAll([]);
+          if (onDeleteArchives) {
+            onDeleteArchives(suratList.map((s) => s.id));
+          } else {
+            onSaveAll([]);
+          }
           setCheckedIds([]);
           handleClear();
           setConfirmClearAll(false);
-          onNotify('Seluruh riwayat Database Surat telah dikosongkan.', 'info');
+          onNotify('Arsip surat berhasil dihapus', 'success');
         }}
         onCancel={() => setConfirmClearAll(false)}
       />
