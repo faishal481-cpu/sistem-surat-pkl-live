@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
+  Edit3,
   FileDown,
+  FileText,
   Loader2,
   Printer,
   Search,
@@ -23,6 +25,7 @@ import {
   compareIndoAlpha,
   countMatchingLampiran,
   estimatePeriodeFromDates,
+  getLampiranForSuratRow,
   inferSuratStage,
   normalizeIndoDateKey,
   normalizeText,
@@ -42,6 +45,7 @@ interface PrintPreviewTabProps {
   settings: SchoolSettings;
   onOpenSettings: () => void;
   onUpdateLogoOffset?: (offsetX: number, offsetY: number) => void;
+  onEditSurat?: (surat: SuratRecord) => void;
   onDeleteArchives?: (suratIds: string[]) => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -52,14 +56,21 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
   settings,
   onOpenSettings,
   onUpdateLogoOffset,
+  onEditSurat,
   onDeleteArchives,
   onNotify,
 }) => {
   const previewContainerRef = useRef<HTMLDivElement | null>(null);
+  const previewToolbarRef = useRef<HTMLElement | null>(null);
   const comboboxRef = useRef<HTMLDivElement | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [checkedArchiveIds, setCheckedArchiveIds] = useState<string[]>([]);
   const [deleteTargets, setDeleteTargets] = useState<SuratRecord[]>([]);
+  const [archiveSearch, setArchiveSearch] = useState<string>('');
+  const [archiveJenisFilter, setArchiveJenisFilter] = useState<
+    'semua' | 'permohonan' | 'pengantar'
+  >('semua');
+  const [focusedSuratId, setFocusedSuratId] = useState<string | null>(null);
 
   const uniqueDudis = useMemo(() => {
     const map = new Map<
@@ -152,7 +163,14 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [dudiDropdownOpen]);
 
-  const { suratRows: dudiSuratRows, lampiranRows: dudiLampiranRows } = useMemo(
+  const activeFocusedSurat = useMemo(() => {
+    if (!focusedSuratId) return null;
+    const found = suratList.find((s) => s.id === focusedSuratId);
+    if (!found || normalizeText(found.dudi) !== activeDudiKey) return null;
+    return found;
+  }, [focusedSuratId, suratList, activeDudiKey]);
+
+  const { suratRows: resolvedDudiSuratRows, lampiranRows: resolvedDudiLampiranRows } = useMemo(
     () =>
       resolveArchiveViewForDudi({
         dudiKey: activeDudiKey,
@@ -162,6 +180,18 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
       }),
     [activeDudiKey, jenisSurat, suratList, lampiranList]
   );
+
+  const dudiSuratRows = useMemo(() => {
+    if (activeFocusedSurat) return [activeFocusedSurat];
+    return resolvedDudiSuratRows;
+  }, [activeFocusedSurat, resolvedDudiSuratRows]);
+
+  const dudiLampiranRows = useMemo(() => {
+    if (activeFocusedSurat) {
+      return getLampiranForSuratRow(activeFocusedSurat, lampiranList, jenisSurat);
+    }
+    return resolvedDudiLampiranRows;
+  }, [activeFocusedSurat, lampiranList, jenisSurat, resolvedDudiLampiranRows]);
 
   const primarySurat = dudiSuratRows[0];
   const dudiInfo = uniqueDudis.find((d) => normalizeText(d.dudi) === activeDudiKey);
@@ -333,35 +363,6 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
     }
   };
 
-  const dudiAllSavedSurat = useMemo(() => {
-    if (!activeDudiKey) return [];
-    return suratList
-      .filter((s) => normalizeText(s.dudi) === activeDudiKey)
-      .sort((a, b) => a.no - b.no);
-  }, [suratList, activeDudiKey]);
-
-  const validCheckedArchiveIds = useMemo(() => {
-    const validIds = new Set(dudiAllSavedSurat.map((s) => s.id));
-    return checkedArchiveIds.filter((id) => validIds.has(id));
-  }, [checkedArchiveIds, dudiAllSavedSurat]);
-
-  const toggleArchiveCheck = (id: string) => {
-    setCheckedArchiveIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
-
-  const toggleAllDudiArchives = () => {
-    if (
-      dudiAllSavedSurat.length > 0 &&
-      dudiAllSavedSurat.every((s) => validCheckedArchiveIds.includes(s.id))
-    ) {
-      setCheckedArchiveIds([]);
-    } else {
-      setCheckedArchiveIds(dudiAllSavedSurat.map((s) => s.id));
-    }
-  };
-
   const getArchiveDisplayInfo = (row: SuratRecord) => {
     const stage = inferSuratStage(row);
     const jenisLabel =
@@ -380,22 +381,343 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
         : row.tanggal_surat_pengantar || row.tanggal_surat_permohonan || '-';
     const periodeLabel =
       Array.isArray(row.rincian_kelompok) && row.rincian_kelompok.length > 1
-        ? `${row.rincian_kelompok.map((rk) => `${rk.gel_pkl} (${rk.tanggal_awal_pkl} s/d ${rk.tanggal_akhir_pkl})`).join(' · ')}`
+        ? row.rincian_kelompok
+            .map((rk) => `${rk.gel_pkl} (${rk.tanggal_awal_pkl} s/d ${rk.tanggal_akhir_pkl})`)
+            .join(' · ')
         : `${row.gel_pkl || '-'} · ${row.tanggal_awal_pkl || '-'} s/d ${row.tanggal_akhir_pkl || '-'}`;
-    return { stage, jenisLabel, nomor, tanggal, periodeLabel };
+    const stageArg = stage === 'keduanya' ? undefined : stage;
+    const liveCount = countMatchingLampiran(row, lampiranList, stageArg);
+    const pesertaCount = liveCount > 0 ? liveCount : row.jumlah_siswa_perkelompok;
+    return { stage, jenisLabel, nomor, tanggal, periodeLabel, pesertaCount };
+  };
+
+  const filteredArchiveList = useMemo(() => {
+    const q = normalizeText(archiveSearch);
+    return [...suratList]
+      .sort((a, b) => (a.no || 0) - (b.no || 0))
+      .filter((row) => {
+        const stage = inferSuratStage(row);
+        if (archiveJenisFilter === 'permohonan' && stage !== 'permohonan' && stage !== 'keduanya') {
+          return false;
+        }
+        if (archiveJenisFilter === 'pengantar' && stage !== 'pengantar' && stage !== 'keduanya') {
+          return false;
+        }
+        if (!q) return true;
+        return (
+          normalizeText(row.dudi).includes(q) ||
+          normalizeText(row.kota_dudi).includes(q) ||
+          normalizeText(row.cq_jabatan).includes(q) ||
+          normalizeText(row.gel_pkl).includes(q) ||
+          normalizeText(row.program_keahlian).includes(q) ||
+          normalizeText(row.nomor_surat_permohonan).includes(q) ||
+          normalizeText(row.nomor_surat_pengantar).includes(q)
+        );
+      });
+  }, [suratList, archiveSearch, archiveJenisFilter]);
+
+  const validCheckedArchiveIds = useMemo(() => {
+    const validIds = new Set(suratList.map((s) => s.id));
+    return checkedArchiveIds.filter((id) => validIds.has(id));
+  }, [checkedArchiveIds, suratList]);
+
+  const toggleArchiveCheck = (id: string) => {
+    setCheckedArchiveIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleAllVisibleArchives = () => {
+    if (
+      filteredArchiveList.length > 0 &&
+      filteredArchiveList.every((s) => validCheckedArchiveIds.includes(s.id))
+    ) {
+      const visibleSet = new Set(filteredArchiveList.map((s) => s.id));
+      setCheckedArchiveIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      const merged = new Set([...validCheckedArchiveIds, ...filteredArchiveList.map((s) => s.id)]);
+      setCheckedArchiveIds(Array.from(merged));
+    }
   };
 
   const handleSelectDudi = (key: string) => {
     setSelectedDudiKey(key);
+    setFocusedSuratId(null);
     setDudiSearchQuery('');
     setDudiDropdownOpen(false);
-    setCheckedArchiveIds([]);
+  };
+
+  const handleOpenRowPreview = (row: SuratRecord) => {
+    const info = getArchiveDisplayInfo(row);
+    const targetJenis: JenisSurat = info.stage === 'permohonan' ? 'permohonan' : 'pengantar';
+    setSelectedDudiKey(normalizeText(row.dudi));
+    setJenisSurat(targetJenis);
+    setFocusedSuratId(row.id);
+    setTimeout(() => {
+      previewToolbarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+    onNotify(
+      `Pratinjau ${info.jenisLabel} (${info.nomor}) untuk ${row.dudi} dibuka — siap Cetak atau Download PDF.`,
+      'info'
+    );
   };
 
   return (
     <div className="space-y-5">
+      {/* Tabel Manajemen Daftar Surat Tersimpan (Hidden when printing) */}
+      <section className="no-print bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-end justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <FileText className="w-4 h-4 text-blue-700" />
+              <h2 className="text-sm font-semibold text-slate-900">
+                Daftar Arsip Surat Tersimpan
+              </h2>
+              <span className="text-[11px] font-mono-tabular px-2 py-0.5 rounded bg-slate-200/80 text-slate-700 font-medium">
+                {filteredArchiveList.length} / {suratList.length} surat
+              </span>
+            </div>
+            <p className="text-xs text-slate-500">
+              Kelola seluruh arsip Surat Permohonan dan Surat Pengantar yang tersimpan di database:
+              Edit ke Input Terpadu, Cetak / PDF, atau Hapus arsip lama.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-64 sm:w-72">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={archiveSearch}
+                onChange={(e) => setArchiveSearch(e.target.value)}
+                placeholder="Cari Nomor Surat / Nama DUDI..."
+                className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              />
+              {archiveSearch && (
+                <button
+                  type="button"
+                  onClick={() => setArchiveSearch('')}
+                  aria-label="Bersihkan pencarian arsip"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <select
+              value={archiveJenisFilter}
+              onChange={(e) =>
+                setArchiveJenisFilter(e.target.value as 'semua' | 'permohonan' | 'pengantar')
+              }
+              aria-label="Filter Jenis Surat"
+              className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+            >
+              <option value="semua">Semua Jenis Surat</option>
+              <option value="permohonan">Surat Permohonan</option>
+              <option value="pengantar">Surat Pengantar</option>
+            </select>
+
+            {validCheckedArchiveIds.length > 0 && onDeleteArchives && (
+              <button
+                type="button"
+                onClick={() => {
+                  const targets = suratList.filter((s) => validCheckedArchiveIds.includes(s.id));
+                  if (targets.length > 0) setDeleteTargets(targets);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Hapus Terpilih ({validCheckedArchiveIds.length})
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto max-h-[380px] overflow-y-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+              <tr>
+                <th className="py-2.5 px-3 w-10 text-center">
+                  <input
+                    type="checkbox"
+                    aria-label="Pilih semua arsip surat tampil"
+                    checked={
+                      filteredArchiveList.length > 0 &&
+                      filteredArchiveList.every((s) => validCheckedArchiveIds.includes(s.id))
+                    }
+                    onChange={toggleAllVisibleArchives}
+                    className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                  />
+                </th>
+                <th className="py-2.5 px-2.5 w-12 text-right">No</th>
+                <th className="py-2.5 px-3 min-w-[205px]">Nomor &amp; Tanggal Surat</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Jenis Surat</th>
+                <th className="py-2.5 px-3 min-w-[190px]">Nama DUDI / Industri &amp; CQ</th>
+                <th className="py-2.5 px-3 min-w-[190px]">Pelaksanaan &amp; Gelombang</th>
+                <th className="py-2.5 px-3 min-w-[155px]">Peserta &amp; Jurusan</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap">Aksi Kelola</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {filteredArchiveList.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-slate-500">
+                    {suratList.length === 0
+                      ? 'Belum ada arsip surat yang tersimpan di database.'
+                      : 'Tidak ada arsip surat yang sesuai dengan pencarian atau filter.'}
+                  </td>
+                </tr>
+              ) : (
+                filteredArchiveList.map((row, idx) => {
+                  const info = getArchiveDisplayInfo(row);
+                  const isChecked = validCheckedArchiveIds.includes(row.id);
+                  const isFocused = activeFocusedSurat?.id === row.id;
+
+                  return (
+                    <tr
+                      key={row.id}
+                      className={`transition-colors ${
+                        isFocused
+                          ? 'bg-blue-50/70'
+                          : isChecked
+                            ? 'bg-red-50/40'
+                            : 'hover:bg-slate-50/90'
+                      }`}
+                    >
+                      <td className="py-2.5 px-3 text-center align-top">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleArchiveCheck(row.id)}
+                          aria-label={`Pilih arsip ${info.nomor}`}
+                          className="mt-0.5 rounded border-slate-300 text-blue-700 cursor-pointer"
+                        />
+                      </td>
+                      <td className="py-2.5 px-2.5 text-right font-mono-tabular font-medium text-slate-600 align-top">
+                        {idx + 1}
+                      </td>
+                      <td className="py-2.5 px-3 align-top">
+                        <div className="font-mono-tabular font-semibold text-slate-900">
+                          {info.nomor}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">{info.tanggal}</div>
+                      </td>
+                      <td className="py-2.5 px-3 align-top whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 text-[10.5px] font-semibold rounded border ${
+                            info.stage === 'permohonan'
+                              ? 'bg-amber-50 text-amber-800 border-amber-200'
+                              : info.stage === 'pengantar'
+                                ? 'bg-blue-50 text-blue-800 border-blue-200'
+                                : 'bg-slate-100 text-slate-700 border-slate-300'
+                          }`}
+                        >
+                          {info.jenisLabel}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 align-top">
+                        <div className="font-semibold text-slate-900">{row.dudi}</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          CQ: {row.cq_jabatan || 'Pimpinan / HRD'}
+                          {row.kota_dudi ? ` · ${row.kota_dudi}` : ''}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 align-top">
+                        {Array.isArray(row.rincian_kelompok) &&
+                        row.rincian_kelompok.length > 1 ? (
+                          <div className="space-y-0.5 text-[11px]">
+                            {row.rincian_kelompok.map((rk, rkIdx) => (
+                              <div key={rk.id || rkIdx} className="font-mono-tabular text-slate-700">
+                                <span className="font-semibold text-blue-800">{rk.gel_pkl}:</span>{' '}
+                                {rk.tanggal_awal_pkl} s/d {rk.tanggal_akhir_pkl}
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div>
+                            <span className="inline-block px-1.5 py-0.5 text-[10px] font-semibold bg-slate-100 text-slate-800 border border-slate-200 rounded mr-1.5">
+                              {row.gel_pkl || 'Gel 1'}
+                            </span>
+                            <span className="text-[11px] text-slate-700">
+                              {row.tanggal_awal_pkl || '-'} s/d {row.tanggal_akhir_pkl || '-'}
+                            </span>
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 align-top">
+                        <div className="font-semibold text-slate-900 font-mono-tabular">
+                          {info.pesertaCount} Siswa
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {row.program_keahlian || '-'}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 text-right align-top whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {onEditSurat && (
+                            <button
+                              type="button"
+                              onClick={() => onEditSurat(row)}
+                              title="Edit arsip surat di Input Terpadu"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded transition-colors cursor-pointer"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              Edit
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenRowPreview(row)}
+                            title="Buka pratinjau dokumen untuk Cetak / Download PDF"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded transition-colors cursor-pointer"
+                          >
+                            <Printer className="w-3 h-3" />
+                            Cetak / PDF
+                          </button>
+                          {onDeleteArchives && (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTargets([row])}
+                              title="Hapus arsip surat permanen"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       {/* Toolbar Controls (Hidden when printing) */}
-      <section className="no-print bg-white border border-slate-200 rounded-lg p-4">
+      <section
+        ref={previewToolbarRef}
+        className="no-print bg-white border border-slate-200 rounded-lg p-4 space-y-3"
+      >
+        {activeFocusedSurat && (
+          <div className="px-3 py-2 bg-blue-50 border border-blue-200 rounded-md flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
+            <div>
+              <span className="font-semibold">Menampilkan Pratinjau Arsip Terpilih:</span>{' '}
+              <span className="font-mono-tabular font-semibold">{nomorSurat}</span> — {namaDudi} (
+              {activeFocusedSurat.gel_pkl})
+            </div>
+            <button
+              type="button"
+              onClick={() => setFocusedSuratId(null)}
+              className="px-2.5 py-1 text-[11px] font-medium bg-white hover:bg-blue-100 text-blue-800 border border-blue-200 rounded cursor-pointer"
+            >
+              Tampilkan Gabungan Semua Arsip DUDI Ini
+            </button>
+          </div>
+        )}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 flex-1">
             <div ref={comboboxRef} className="relative">
@@ -531,7 +853,10 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
               </label>
               <select
                 value={jenisSurat}
-                onChange={(e) => setJenisSurat(e.target.value as JenisSurat)}
+                onChange={(e) => {
+                  setJenisSurat(e.target.value as JenisSurat);
+                  setFocusedSuratId(null);
+                }}
                 className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 <option value="pengantar">Surat Pengantar PKL</option>
@@ -637,110 +962,6 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
           </div>
         </div>
       </section>
-
-      {activeDudiKey && dudiAllSavedSurat.length > 0 && onDeleteArchives && (
-        <section className="no-print bg-white border border-slate-200 rounded-lg overflow-hidden">
-          <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <input
-                type="checkbox"
-                aria-label="Pilih semua arsip surat DUDI ini"
-                checked={
-                  dudiAllSavedSurat.length > 0 &&
-                  dudiAllSavedSurat.every((s) => validCheckedArchiveIds.includes(s.id))
-                }
-                onChange={toggleAllDudiArchives}
-                className="rounded border-slate-300 text-blue-700 cursor-pointer"
-              />
-              <span className="text-xs font-semibold text-slate-800">
-                Arsip Surat Tersimpan — {namaDudi}
-              </span>
-              <span className="text-[11px] font-mono-tabular px-2 py-0.5 rounded bg-slate-200/70 text-slate-700">
-                {dudiAllSavedSurat.length} arsip
-              </span>
-            </div>
-
-            {validCheckedArchiveIds.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  const targets = dudiAllSavedSurat.filter((s) =>
-                    validCheckedArchiveIds.includes(s.id)
-                  );
-                  if (targets.length > 0) setDeleteTargets(targets);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md transition-colors cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Hapus Terpilih ({validCheckedArchiveIds.length})
-              </button>
-            )}
-          </div>
-
-          <div className="divide-y divide-slate-100">
-            {dudiAllSavedSurat.map((row) => {
-              const info = getArchiveDisplayInfo(row);
-              const isChecked = validCheckedArchiveIds.includes(row.id);
-              const stageArg = info.stage === 'keduanya' ? undefined : info.stage;
-              const liveCount = countMatchingLampiran(row, lampiranList, stageArg);
-              const pesertaCount = liveCount > 0 ? liveCount : row.jumlah_siswa_perkelompok;
-
-              return (
-                <div
-                  key={row.id}
-                  className={`px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs transition-colors ${
-                    isChecked ? 'bg-red-50/40' : 'hover:bg-slate-50/80'
-                  }`}
-                >
-                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => toggleArchiveCheck(row.id)}
-                      aria-label={`Pilih arsip ${info.nomor}`}
-                      className="mt-0.5 rounded border-slate-300 text-blue-700 cursor-pointer shrink-0"
-                    />
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded border ${
-                            info.stage === 'permohonan'
-                              ? 'bg-amber-50 text-amber-800 border-amber-200'
-                              : info.stage === 'pengantar'
-                                ? 'bg-blue-50 text-blue-800 border-blue-200'
-                                : 'bg-slate-100 text-slate-700 border-slate-300'
-                          }`}
-                        >
-                          {info.jenisLabel}
-                        </span>
-                        <span className="font-mono-tabular font-semibold text-slate-900">
-                          {info.nomor}
-                        </span>
-                        <span className="text-slate-400">·</span>
-                        <span className="text-slate-600">{info.tanggal}</span>
-                        <span className="text-slate-400">·</span>
-                        <span className="font-medium text-slate-700">{pesertaCount} Siswa</span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        {info.periodeLabel}
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTargets([row])}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md transition-colors cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Hapus Arsip
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
 
       {!activeDudiKey ? (
         <div className="bg-white border border-slate-200 rounded-lg p-12 text-center text-sm text-slate-500">

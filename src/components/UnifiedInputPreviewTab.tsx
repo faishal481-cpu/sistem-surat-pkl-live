@@ -415,6 +415,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const skipNextAutoJurusanRef = useRef<boolean>(Boolean(initialDraft?.programKeahlian));
   const lastAutoJurusanSigRef = useRef<string>('');
   const lastPrefillNonceRef = useRef<number | null>(null);
+  const pendingSaveAsRevisionRef = useRef<boolean>(false);
   const lastLoadedDudiRef = useRef<string>(
     canonicalizeDudiName(initialDraft?.dudiInput ?? dudiList[0]?.nama_dudi ?? '')
   );
@@ -667,6 +668,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     setShowStamp(false);
     setPreviewMode('draft');
     setLayoutView('split');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [
     editingSurat,
     lampiranList,
@@ -1636,10 +1638,14 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const executeSaveToDatabase = () => {
     if (!dudiInput.trim() || selectedSiswaObjects.length === 0) return;
 
+    const saveAsRevision = pendingSaveAsRevisionRef.current;
+    pendingSaveAsRevisionRef.current = false;
+
     const isPromotingPermohonanToNewPengantar =
       Boolean(editingSurat) &&
       inferSuratStage(editingSurat!) === 'permohonan' &&
       jenisSurat === 'pengantar';
+    const isCreatingSeparateArchive = saveAsRevision || isPromotingPermohonanToNewPengantar;
 
     const shouldCombineIntoSingleSurat =
       allWavesPayloads.length > 1 &&
@@ -1650,7 +1656,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     // Case 1: Combined Multi-Group -> Save as 1 SINGLE SuratRecord + 1 Unified Lampiran batch
     if (shouldCombineIntoSingleSurat) {
       const targetSuratId =
-        editingSurat && !isPromotingPermohonanToNewPengantar
+        editingSurat && !isCreatingSeparateArchive
           ? editingSurat.id
           : generateUid('surat');
 
@@ -1732,7 +1738,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
               .find((s) => Boolean(s)) || null
           : null;
 
-      if (editingSurat && !isPromotingPermohonanToNewPengantar) {
+      if (editingSurat && !isCreatingSeparateArchive) {
         const updatedSurat: SuratRecord = {
           ...editingSurat,
           jenis_surat: jenisSurat,
@@ -1805,14 +1811,16 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       };
 
       onSaveBatch(combinedSurat, unifiedLampiran);
-      if (isPromotingPermohonanToNewPengantar) {
+      if (isCreatingSeparateArchive) {
         onCancelEdit();
       }
       onClearPlotingPrefill?.();
       onNotify(
-        `1 Surat ${
-          jenisSurat === 'permohonan' ? 'Permohonan' : 'Pengantar'
-        } gabungan (${rincianKelompok.length} kelompok · ${unifiedLampiran.length} peserta) untuk ${dudiInput} berhasil disimpan.`,
+        saveAsRevision
+          ? `Revisi baru arsip surat (${rincianKelompok.length} kelompok · ${unifiedLampiran.length} peserta) untuk ${dudiInput} berhasil disimpan.`
+          : `1 Surat ${
+              jenisSurat === 'permohonan' ? 'Permohonan' : 'Pengantar'
+            } gabungan (${rincianKelompok.length} kelompok · ${unifiedLampiran.length} peserta) untuk ${dudiInput} berhasil disimpan.`,
         'success'
       );
       return;
@@ -1879,7 +1887,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
     // Case 3: Single group / standard edit or new save
     const targetSuratId =
-      editingSurat && !isPromotingPermohonanToNewPengantar
+      editingSurat && !isCreatingSeparateArchive
         ? editingSurat.id
         : generateUid('surat');
 
@@ -1904,7 +1912,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       surat_id: targetSuratId,
     }));
 
-    if (editingSurat && !isPromotingPermohonanToNewPengantar) {
+    if (editingSurat && !isCreatingSeparateArchive) {
       const baseEdit = { ...editingSurat };
       delete baseEdit.rincian_kelompok;
       const updatedSurat: SuratRecord = {
@@ -1979,19 +1987,21 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     };
 
     onSaveBatch(newSurat, newLampiran);
-    if (isPromotingPermohonanToNewPengantar) {
+    if (isCreatingSeparateArchive) {
       onCancelEdit();
     }
     onClearPlotingPrefill?.();
     onNotify(
-      `Surat ${
-        jenisSurat === 'permohonan' ? 'Permohonan' : 'Pengantar'
-      } (${gelPkl}) & ${newLampiran.length} peserta untuk ${dudiInput} disimpan terpisah tanpa mengubah arsip Permohonan.`,
+      saveAsRevision
+        ? `Revisi baru arsip surat (${gelPkl}) & ${newLampiran.length} peserta untuk ${dudiInput} berhasil disimpan.`
+        : `Surat ${
+            jenisSurat === 'permohonan' ? 'Permohonan' : 'Pengantar'
+          } (${gelPkl}) & ${newLampiran.length} peserta untuk ${dudiInput} disimpan terpisah tanpa mengubah arsip Permohonan.`,
       'success'
     );
   };
 
-  const handleSaveToDatabase = () => {
+  const handleSaveToDatabase = (saveAsNewRevision = false) => {
     if (!dudiInput.trim()) {
       onNotify('Nama DUDI wajib diisi sebelum menyimpan.', 'error');
       return;
@@ -2000,6 +2010,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       onNotify('Pilih minimal 1 siswa untuk disimpan ke lampiran PKL.', 'error');
       return;
     }
+    pendingSaveAsRevisionRef.current = saveAsNewRevision;
     if (selectedConflicts.length > 0) {
       setConflictModalItems(selectedConflicts);
       setShowConflictModal(true);
@@ -2067,11 +2078,17 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
             <Edit3 className="w-4 h-4 text-amber-700 shrink-0" />
             <div>
               <span className="font-semibold">
-                Mode Edit Riwayat Surat #{editingSurat.no}
+                Sedang Mengedit Arsip Surat:{' '}
+                <span className="font-mono-tabular">
+                  {(inferSuratStage(editingSurat) === 'permohonan'
+                    ? editingSurat.nomor_surat_permohonan || editingSurat.nomor_surat_pengantar
+                    : editingSurat.nomor_surat_pengantar || editingSurat.nomor_surat_permohonan) ||
+                    '-'}
+                </span>
               </span>
               <span className="mx-1.5 text-amber-400">·</span>
               <span>
-                {editingSurat.dudi} ({editingSurat.gel_pkl})
+                #{editingSurat.no} — {editingSurat.dudi} ({editingSurat.gel_pkl})
               </span>
               <span className="hidden sm:inline text-amber-700 ml-2">
                 — Ubah data atau daftar siswa lalu klik &ldquo;Simpan Perubahan&rdquo;.
@@ -2154,12 +2171,24 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={handleSaveToDatabase}
+            onClick={() => handleSaveToDatabase(false)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             {editingSurat ? 'Simpan Perubahan' : 'Simpan ke Database'}
           </button>
+
+          {editingSurat && (
+            <button
+              type="button"
+              onClick={() => handleSaveToDatabase(true)}
+              title="Simpan hasil edit sebagai arsip revisi baru tanpa menimpa dokumen sebelumnya"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              Simpan Revisi Baru
+            </button>
+          )}
 
           <button
             type="button"

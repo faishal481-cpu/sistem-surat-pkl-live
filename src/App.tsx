@@ -2766,6 +2766,20 @@ export default function App() {
               settings={db.settings}
               onOpenSettings={() => setSettingsOpen(true)}
               onUpdateLogoOffset={handleUpdateLogoOffset}
+              onEditSurat={(surat) => {
+                setPlotingPrefill(null);
+                setEditingSurat(surat);
+                setActiveTab('terpadu');
+                const st = inferSuratStage(surat);
+                const nomor =
+                  st === 'permohonan'
+                    ? surat.nomor_surat_permohonan || surat.nomor_surat_pengantar || '-'
+                    : surat.nomor_surat_pengantar || surat.nomor_surat_permohonan || '-';
+                notify(
+                  `Membuka arsip surat ${nomor} (${surat.dudi}) untuk diedit di Input Terpadu & Preview.`,
+                  'info'
+                );
+              }}
               onDeleteArchives={(ids) => handleDeleteSuratArchives(ids, 'Cetak Arsip DUDI')}
               onNotify={notify}
             />
