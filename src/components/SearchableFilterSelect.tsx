@@ -191,14 +191,14 @@ export const SearchableFilterSelect: React.FC<SearchableFilterSelectProps> = ({
   return (
     <div ref={containerRef} className="relative min-w-0" onKeyDown={handleKeyDown}>
       <div
-        className={`w-full flex items-center justify-between gap-1 rounded-lg border transition-colors ${
+        className={`w-full flex items-center justify-between gap-1 rounded-xl border transition-colors ${
           compact ? 'px-2.5 py-1.5' : 'px-2.5 py-1.5'
         } ${
           open
-            ? 'bg-[#FBF7F2] border-[#A8643A] ring-2 ring-[#A8643A]/20'
+            ? 'bg-[#FFFFFF] border-[#6C63FF] ring-2 ring-[#6C63FF]/25'
             : isFiltered
-              ? 'bg-[#EFE4D6] border-[#A8643A]/55 text-[#8E512D]'
-              : 'bg-[#FBF7F2] border-[#DFD0BE] hover:border-[#A8643A]/60'
+              ? 'bg-[#EDE9FE] border-[#6C63FF]/45 text-[#6D28D9]'
+              : 'bg-[#FFFFFF] border-[#E2EBF8] hover:border-[#6C63FF]/50'
         }`}
       >
         <button
@@ -209,7 +209,7 @@ export const SearchableFilterSelect: React.FC<SearchableFilterSelectProps> = ({
           aria-haspopup="listbox"
           title={displayLabel}
           className={`flex-1 min-w-0 text-left text-xs truncate cursor-pointer focus:outline-none ${
-            isFiltered ? 'font-semibold text-[#8E512D]' : 'text-[#2B1D14]'
+            isFiltered ? 'font-semibold text-[#6D28D9]' : 'text-[#1E293B]'
           }`}
         >
           {displayLabel}
@@ -222,7 +222,7 @@ export const SearchableFilterSelect: React.FC<SearchableFilterSelectProps> = ({
               onClick={handleClearSingle}
               aria-label={`Hapus filter ${allLabel}`}
               title={`Hapus filter (${allLabel})`}
-              className="p-0.5 rounded text-[#A8643A] hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+              className="p-0.5 rounded-md text-[#6C63FF] hover:text-[#BE185D] hover:bg-[#FCE7F3] transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -232,10 +232,10 @@ export const SearchableFilterSelect: React.FC<SearchableFilterSelectProps> = ({
             onClick={handleOpenToggle}
             tabIndex={-1}
             aria-label={`Buka pilihan ${allLabel}`}
-            className="p-0.5 text-[#8C7B6B] hover:text-[#2B1D14] cursor-pointer"
+            className="p-0.5 text-[#64748B] hover:text-[#1E293B] cursor-pointer"
           >
             <ChevronDown
-              className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180 text-[#A8643A]' : ''}`}
+              className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180 text-[#6C63FF]' : ''}`}
             />
           </button>
         </div>
@@ -246,11 +246,11 @@ export const SearchableFilterSelect: React.FC<SearchableFilterSelectProps> = ({
           role="listbox"
           className={`absolute ${
             alignRight ? 'left-0 xl:left-auto xl:right-0' : 'left-0 right-0'
-          } min-w-[230px] max-w-[calc(100vw-2rem)] z-[90] mt-1 bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl shadow-xl overflow-hidden flex flex-col`}
+          } min-w-[230px] max-w-[calc(100vw-2rem)] z-[90] mt-1 bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl soft-shadow overflow-hidden flex flex-col`}
         >
-          <div className="p-2 bg-[#E9DCCB]/75 border-b border-[#DFD0BE] sticky top-0 z-10">
+          <div className="p-2 bg-[#F8FBFF] border-b border-[#E4ECF7] sticky top-0 z-10">
             <div className="relative flex items-center">
-              <Search className="w-3.5 h-3.5 text-[#8C7B6B] absolute left-2.5 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 pointer-events-none" />
               <input
                 ref={searchInputRef}
                 type="text"
@@ -266,7 +266,7 @@ export const SearchableFilterSelect: React.FC<SearchableFilterSelectProps> = ({
                   }
                 }}
                 placeholder={searchPlaceholder}
-                className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
               />
               {searchTerm && (
                 <button
@@ -277,7 +277,7 @@ export const SearchableFilterSelect: React.FC<SearchableFilterSelectProps> = ({
                     searchInputRef.current?.focus();
                   }}
                   aria-label="Bersihkan kata kunci pencarian"
-                  className="absolute right-1.5 p-0.5 text-[#8C7B6B] hover:text-[#2B1D14] cursor-pointer"
+                  className="absolute right-1.5 p-0.5 text-[#64748B] hover:text-[#1E293B] cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -285,7 +285,7 @@ export const SearchableFilterSelect: React.FC<SearchableFilterSelectProps> = ({
             </div>
           </div>
 
-          <div className="max-h-60 overflow-y-auto divide-y divide-[#DFD0BE]/60">
+          <div className="max-h-60 overflow-y-auto divide-y divide-[#E4ECF7]">
             <button
               type="button"
               role="option"
@@ -297,18 +297,18 @@ export const SearchableFilterSelect: React.FC<SearchableFilterSelectProps> = ({
               onMouseEnter={() => setHighlightedIdx(0)}
               className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                 !isFiltered
-                  ? 'bg-[#EFE4D6] text-[#8E512D] font-semibold'
+                  ? 'bg-[#EDE9FE] text-[#6D28D9] font-semibold'
                   : highlightedIdx === 0
-                    ? 'bg-[#EFE4D6]/70 text-[#2B1D14] font-medium'
-                    : 'text-[#2B1D14] hover:bg-[#EFE4D6]/50 font-medium'
+                    ? 'bg-[#F4F8FE] text-[#1E293B] font-medium'
+                    : 'text-[#1E293B] hover:bg-[#F4F8FE] font-medium'
               }`}
             >
               <span className="truncate">{allLabel}</span>
-              {!isFiltered && <Check className="w-3.5 h-3.5 text-[#A8643A] shrink-0" />}
+              {!isFiltered && <Check className="w-3.5 h-3.5 text-[#6C63FF] shrink-0" />}
             </button>
 
             {filteredOptions.length === 0 ? (
-              <div className="px-3 py-3 text-xs text-[#8C7B6B] text-center">{emptyText}</div>
+              <div className="px-3 py-3 text-xs text-[#64748B] text-center">{emptyText}</div>
             ) : (
               filteredOptions.map((opt, idx) => {
                 const isSelected = value === opt.value;
@@ -327,21 +327,21 @@ export const SearchableFilterSelect: React.FC<SearchableFilterSelectProps> = ({
                     onMouseEnter={() => setHighlightedIdx(itemIdx)}
                     className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-[#EFE4D6] text-[#8E512D] font-semibold'
+                        ? 'bg-[#EDE9FE] text-[#6D28D9] font-semibold'
                         : isHighlighted
-                          ? 'bg-[#EFE4D6]/70 text-[#2B1D14]'
-                          : 'text-[#2B1D14] hover:bg-[#EFE4D6]/50'
+                          ? 'bg-[#F4F8FE] text-[#1E293B]'
+                          : 'text-[#1E293B] hover:bg-[#F4F8FE]'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate">{opt.label}</div>
                       {opt.sublabel && (
-                        <div className="text-[10.5px] text-[#8C7B6B] truncate">
+                        <div className="text-[10.5px] text-[#64748B] truncate">
                           {opt.sublabel}
                         </div>
                       )}
                     </div>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-[#A8643A] shrink-0" />}
+                    {isSelected && <Check className="w-3.5 h-3.5 text-[#6C63FF] shrink-0" />}
                   </button>
                 );
               })

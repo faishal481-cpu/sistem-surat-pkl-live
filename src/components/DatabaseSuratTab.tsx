@@ -547,13 +547,13 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Form Section */}
-      <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-5 mocha-shadow">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 mb-5 border-b border-[#DFD0BE]">
+      <section className="bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl p-5 soft-shadow">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 mb-5 border-b border-[#E4ECF7]">
           <div>
-            <h2 className="text-base font-semibold text-[#2B1D14]">
+            <h2 className="text-base font-semibold text-[#1E293B]">
               Riwayat &amp; Edit Manual Database Surat
             </h2>
-            <p className="text-xs text-[#8C7B6B] mt-0.5">
+            <p className="text-xs text-[#64748B] mt-0.5">
               {selectedId
                 ? `Mode Edit Baris No. ${form.no} — ubah kolom di bawah lalu klik SAVE, atau klik "Edit di Form Terpadu"`
                 : 'Klik salah satu baris tabel di bawah untuk mengedit, atau tambah data baru'}
@@ -563,7 +563,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
             <button
               type="button"
               onClick={handleAdd}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer soft-cta-shadow"
             >
               <Plus className="w-3.5 h-3.5" />
               ADD
@@ -572,7 +572,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
               type="button"
               onClick={handleSave}
               disabled={!selectedId}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-[#E9DCCB] disabled:text-[#8C7B6B] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#15803D] bg-[#DCFCE7] hover:bg-[#BBF7D0] border border-[#BBF7D0] disabled:bg-[#F8FBFF] disabled:text-[#64748B] disabled:border-[#E2EBF8] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
             >
               <Save className="w-3.5 h-3.5" />
               SAVE
@@ -581,7 +581,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
               type="button"
               onClick={handleDeleteSingle}
               disabled={!selectedId}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:bg-[#E9DCCB] disabled:text-[#8C7B6B] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3] hover:bg-[#FBCFE8] border border-[#FBCFE8] disabled:bg-[#F8FBFF] disabled:text-[#64748B] disabled:border-[#E2EBF8] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
             >
               <Trash2 className="w-3.5 h-3.5" />
               DELETE
@@ -589,7 +589,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
             <button
               type="button"
               onClick={handleClear}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Eraser className="w-3.5 h-3.5" />
               CLEAR
@@ -599,21 +599,21 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
           <div className="md:col-span-1">
-            <label className="block text-xs font-medium text-[#2B1D14] mb-1">No</label>
+            <label className="block text-xs font-medium text-[#1E293B] mb-1">No</label>
             <input
               type="number"
               min={1}
               value={selectedId ? form.no : getNextNumber(suratList)}
               readOnly={!selectedId}
               onChange={(e) => setForm((p) => ({ ...p, no: parseInt(e.target.value, 10) || 1 }))}
-              className={`w-full px-3 py-2 text-sm border border-[#DFD0BE] rounded-lg font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A] ${
-                selectedId ? 'bg-[#FBF7F2] text-[#2B1D14]' : 'bg-[#E9DCCB]/55 text-[#5C493A]'
+              className={`w-full px-3 py-2 text-sm border border-[#E2EBF8] rounded-xl font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF] ${
+                selectedId ? 'bg-[#FFFFFF] text-[#1E293B]' : 'bg-[#F8FBFF] text-[#64748B]'
               }`}
             />
           </div>
 
           <div className="md:col-span-2">
-            <label className="block text-xs font-medium text-[#2B1D14] mb-1">Jenis Surat</label>
+            <label className="block text-xs font-medium text-[#1E293B] mb-1">Jenis Surat</label>
             <select
               value={form.jenis_surat || 'pengantar'}
               onChange={(e) => {
@@ -626,7 +626,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                     : {}),
                 }));
               }}
-              className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+              className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
             >
               <option value="pengantar">Pengantar PKL</option>
               <option value="permohonan">Permohonan PKL</option>
@@ -646,7 +646,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                 />
               </div>
               <div className="md:col-span-5">
-                <label className="block text-xs font-medium text-[#2B1D14] mb-1">
+                <label className="block text-xs font-medium text-[#1E293B] mb-1">
                   Nomor Surat Penarikan
                 </label>
                 <input
@@ -654,14 +654,14 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                   value={form.nomor_surat_penarikan || ''}
                   onChange={(e) => setForm((p) => ({ ...p, nomor_surat_penarikan: e.target.value }))}
                   placeholder="400.14.5.3/001/101.6.16.9/2026"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
             </>
           ) : (
             <>
               <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-[#2B1D14] mb-1">Gel PKL</label>
+                <label className="block text-xs font-medium text-[#1E293B] mb-1">Gel PKL</label>
                 <GelombangInput
                   value={form.gel_pkl}
                   onChange={(val) => {
@@ -689,7 +689,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
               </div>
 
               <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-[#2B1D14] mb-1">
+                <label className="block text-xs font-medium text-[#1E293B] mb-1">
                   Nomor Surat Permohonan
                 </label>
                 <input
@@ -697,7 +697,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                   value={form.nomor_surat_permohonan}
                   onChange={(e) => setForm((p) => ({ ...p, nomor_surat_permohonan: e.target.value }))}
                   placeholder="400.14.5/.../101.6.16.9/2026"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
 
@@ -712,7 +712,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
               </div>
 
               <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-[#2B1D14] mb-1">
+                <label className="block text-xs font-medium text-[#1E293B] mb-1">
                   Nomor Surat Pengantar
                 </label>
                 <input
@@ -720,14 +720,14 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                   value={form.nomor_surat_pengantar}
                   onChange={(e) => setForm((p) => ({ ...p, nomor_surat_pengantar: e.target.value }))}
                   placeholder="400.14.5/.../101.6.16.9/2026"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
             </>
           )}
 
           <div className="md:col-span-3">
-            <label className="block text-xs font-medium text-[#2B1D14] mb-1">
+            <label className="block text-xs font-medium text-[#1E293B] mb-1">
               CQ / Jabatan Pimpinan
             </label>
             <CqCombobox
@@ -739,14 +739,14 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
           </div>
 
           <div className="md:col-span-5">
-            <label className="block text-xs font-medium text-[#2B1D14] mb-1">DUDI (Industri)</label>
+            <label className="block text-xs font-medium text-[#1E293B] mb-1">DUDI (Industri)</label>
             <input
               list="dudi-options-list"
               type="text"
               value={form.dudi}
               onChange={(e) => handleDudiChange(e.target.value)}
               placeholder="Pilih atau ketik nama DUDI..."
-              className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+              className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
             />
             <datalist id="dudi-options-list">
               {dudiOptions.map((opt) => (
@@ -756,19 +756,19 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
           </div>
 
           <div className="md:col-span-4">
-            <label className="block text-xs font-medium text-[#2B1D14] mb-1">KOTA DUDI</label>
+            <label className="block text-xs font-medium text-[#1E293B] mb-1">KOTA DUDI</label>
             <input
               type="text"
               value={form.kota_dudi}
               onChange={(e) => setForm((p) => ({ ...p, kota_dudi: e.target.value.toUpperCase() }))}
-              className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+              className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E2EBF8] rounded-xl uppercase focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
             />
           </div>
 
           {form.jenis_surat === 'penarikan' ? (
             <>
               <div className="md:col-span-12">
-                <label className="block text-xs font-medium text-[#2B1D14] mb-1">
+                <label className="block text-xs font-medium text-[#1E293B] mb-1">
                   Alamat / Lokasi Singkat DUDI (Opsional)
                 </label>
                 <input
@@ -776,13 +776,13 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                   value={form.alamat_dudi || ''}
                   onChange={(e) => setForm((p) => ({ ...p, alamat_dudi: e.target.value }))}
                   placeholder="Contoh: Kertosari atau Jl. Raya Ngawi No. 12"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
 
-              <div className="md:col-span-12 pt-2 border-t border-[#DFD0BE] space-y-2">
+              <div className="md:col-span-12 pt-2 border-t border-[#E4ECF7] space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="block text-xs font-medium text-[#2B1D14]">
+                  <label className="block text-xs font-medium text-[#1E293B]">
                     Narasi Surat Penarikan Peserta PKL (Dapat Diedit Manual)
                   </label>
                   <button
@@ -796,7 +796,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                         ),
                       }))
                     }
-                    className="px-2.5 py-1 text-[10.5px] font-medium text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg cursor-pointer"
+                    className="px-2.5 py-1 text-[10.5px] font-medium text-[#15803D] bg-[#DCFCE7] hover:bg-[#BBF7D0] border border-[#BBF7D0] rounded-xl cursor-pointer"
                   >
                     Reset Teks Standar Penarikan
                   </button>
@@ -813,7 +813,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                   }
                   onChange={(e) => setForm((p) => ({ ...p, narasi_pembuka: e.target.value }))}
                   placeholder="Isi narasi Surat Penarikan PKL..."
-                  className="w-full px-3 py-2 text-xs leading-relaxed bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-xs leading-relaxed bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
             </>
@@ -821,14 +821,14 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
             <>
               <div className="md:col-span-2">
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-medium text-[#2B1D14]">Jumlah Siswa</label>
+                  <label className="block text-xs font-medium text-[#1E293B]">Jumlah Siswa</label>
                   <button
                     type="button"
                     onClick={() => {
                       setManualCountOverride(false);
                       setForm((p) => ({ ...p, jumlah_siswa_perkelompok: autoMatchedCount }));
                     }}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#A8643A] hover:text-[#8E512D] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6C63FF] hover:text-[#5A52E8] cursor-pointer"
                   >
                     <Calculator className="w-3 h-3" />
                     Auto ({autoMatchedCount})
@@ -845,7 +845,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                       jumlah_siswa_perkelompok: parseInt(e.target.value, 10) || 0,
                     }));
                   }}
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E2EBF8] rounded-xl font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
 
@@ -867,13 +867,13 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
 
               <div className="md:col-span-6">
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="block text-xs font-medium text-[#2B1D14]">
+                  <label className="block text-xs font-medium text-[#1E293B]">
                     Program Keahlian (Multi-Jurusan)
                   </label>
                   <button
                     type="button"
                     onClick={handleDetectJurusanFromLampiran}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#A8643A] hover:text-[#8E512D] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6C63FF] hover:text-[#5A52E8] cursor-pointer"
                   >
                     <RefreshCw className="w-3 h-3" />
                     Auto dari Lampiran
@@ -894,17 +894,17 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                     return (
                       <label
                         key={jur}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] rounded-lg border cursor-pointer transition-colors ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] rounded-xl border cursor-pointer transition-colors ${
                           active
-                            ? 'bg-[#EFE4D6] text-[#8E512D] border-[#A8643A]/45 font-semibold'
-                            : 'bg-[#F6EFE6]/70 text-[#5C493A] border-[#DFD0BE] hover:bg-[#EFE4D6]/60'
+                            ? 'bg-[#EDE9FE] text-[#6D28D9] border-[#DDD6FE] font-semibold'
+                            : 'bg-[#F8FBFF] text-[#64748B] border-[#E2EBF8] hover:bg-[#EDE9FE]/50'
                         }`}
                       >
                         <input
                           type="checkbox"
                           checked={active}
                           onChange={() => handleToggleJurusan(jur)}
-                          className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
+                          className="rounded border-[#E2EBF8] accent-[#6C63FF] cursor-pointer"
                         />
                         <span>{jur}</span>
                       </label>
@@ -914,11 +914,11 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
               </div>
 
               <div className="md:col-span-3">
-                <label className="block text-xs font-medium text-[#2B1D14] mb-1">Periode PKL</label>
+                <label className="block text-xs font-medium text-[#1E293B] mb-1">Periode PKL</label>
                 <select
                   value={form.periode_pkl}
                   onChange={(e) => setForm((p) => ({ ...p, periode_pkl: e.target.value }))}
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 >
                   {!PERIODE_PKL_OPTIONS.includes(
                     form.periode_pkl as (typeof PERIODE_PKL_OPTIONS)[number]
@@ -935,30 +935,30 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
               </div>
 
               {form.jenis_surat !== 'permohonan' && (
-                <div className="md:col-span-12 pt-2 border-t border-[#DFD0BE] space-y-2">
+                <div className="md:col-span-12 pt-2 border-t border-[#E4ECF7] space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="block text-xs font-medium text-[#2B1D14]">
+                    <label className="block text-xs font-medium text-[#1E293B]">
                       Narasi Pembuka Surat Pengantar (Dasar Surat / Email Balasan — Opsional)
                     </label>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => handleApplyNarasiPreset('default')}
-                        className="px-2.5 py-0.5 text-[10.5px] font-medium text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg cursor-pointer"
+                        className="px-2.5 py-0.5 text-[10.5px] font-medium text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-lg cursor-pointer"
                       >
                         Default (Umum)
                       </button>
                       <button
                         type="button"
                         onClick={() => handleApplyNarasiPreset('surat_balasan')}
-                        className="px-2.5 py-0.5 text-[10.5px] font-medium text-[#8E512D] bg-[#EFE4D6] hover:bg-[#E9DCCB] border border-[#A8643A]/35 rounded-lg cursor-pointer"
+                        className="px-2.5 py-0.5 text-[10.5px] font-medium text-[#6D28D9] bg-[#EDE9FE] hover:bg-[#DDD6FE] border border-[#DDD6FE] rounded-lg cursor-pointer"
                       >
                         Dasar Surat Balasan
                       </button>
                       <button
                         type="button"
                         onClick={() => handleApplyNarasiPreset('balasan_email')}
-                        className="px-2.5 py-0.5 text-[10.5px] font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer"
+                        className="px-2.5 py-0.5 text-[10.5px] font-medium text-[#15803D] bg-[#DCFCE7] hover:bg-[#BBF7D0] border border-[#BBF7D0] rounded-lg cursor-pointer"
                       >
                         Dasar Balasan Email
                       </button>
@@ -973,7 +973,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                     }
                     onChange={(e) => setForm((p) => ({ ...p, narasi_pembuka: e.target.value }))}
                     placeholder="Kosongkan atau isi narasi pembuka khusus untuk Surat Pengantar ini..."
-                    className="w-full px-3 py-2 text-xs leading-relaxed bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                    className="w-full px-3 py-2 text-xs leading-relaxed bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                   />
                 </div>
               )}
@@ -983,9 +983,9 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
       </section>
 
       {/* Search, Quick Filter Tabs, Bulk Actions & Table Section */}
-      <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl overflow-hidden mocha-shadow">
+      <section className="bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl overflow-hidden soft-shadow">
         {/* 4 Quick Filter Tabs per Jenis Surat */}
-        <div className="px-4 py-3 border-b border-[#DFD0BE] bg-[#FBF7F2] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-4 py-3 border-b border-[#E4ECF7] bg-[#F8FBFF] flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter Jenis Surat">
             {(
               [
@@ -993,29 +993,29 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                   id: 'semua' as const,
                   label: 'Semua Surat',
                   count: jenisCounts.semua,
-                  activeCls: 'bg-[#2B1D14] text-[#F6EFE6] border-[#2B1D14]',
-                  badgeCls: 'bg-white/20 text-[#F6EFE6]',
+                  activeCls: 'bg-[#6C63FF] text-white border-[#6C63FF] soft-cta-shadow',
+                  badgeCls: 'bg-white/25 text-white',
                 },
                 {
                   id: 'permohonan' as const,
                   label: 'Surat Permohonan',
                   count: jenisCounts.permohonan,
-                  activeCls: 'bg-amber-600 text-white border-amber-600',
-                  badgeCls: 'bg-white/25 text-white',
+                  activeCls: 'bg-[#FEF9C3] text-[#A16207] border-[#FDE047] shadow-xs',
+                  badgeCls: 'bg-[#FDE047]/60 text-[#854D0E]',
                 },
                 {
                   id: 'pengantar' as const,
                   label: 'Surat Pengantar',
                   count: jenisCounts.pengantar,
-                  activeCls: 'bg-[#A8643A] text-[#F6EFE6] border-[#A8643A]',
-                  badgeCls: 'bg-white/25 text-[#F6EFE6]',
+                  activeCls: 'bg-[#EDE9FE] text-[#6D28D9] border-[#C4B5FD] shadow-xs',
+                  badgeCls: 'bg-[#DDD6FE] text-[#5B21B6]',
                 },
                 {
                   id: 'penarikan' as const,
                   label: 'Surat Penarikan / Pamitan',
                   count: jenisCounts.penarikan,
-                  activeCls: 'bg-teal-700 text-white border-teal-700',
-                  badgeCls: 'bg-white/25 text-white',
+                  activeCls: 'bg-[#DCFCE7] text-[#15803D] border-[#86EFAC] shadow-xs',
+                  badgeCls: 'bg-[#BBF7D0] text-[#166534]',
                 },
               ] as const
             ).map((tab) => {
@@ -1027,16 +1027,16 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setJenisFilter(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-xl transition-colors cursor-pointer whitespace-nowrap ${
                     isActive
                       ? tab.activeCls
-                      : 'bg-[#F6EFE6] text-[#5C493A] border-[#DFD0BE] hover:bg-[#EFE4D6]'
+                      : 'bg-[#FFFFFF] text-[#64748B] border-[#E2EBF8] hover:bg-[#EEF4FC] hover:text-[#1E293B]'
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span
-                    className={`px-1.5 py-0.5 text-[10.5px] font-mono-tabular rounded ${
-                      isActive ? tab.badgeCls : 'bg-[#E9DCCB] text-[#2B1D14]'
+                    className={`px-1.5 py-0.5 text-[10.5px] font-mono-tabular rounded-md ${
+                      isActive ? tab.badgeCls : 'bg-[#EEF4FC] text-[#1E293B]'
                     }`}
                   >
                     {tab.count}
@@ -1045,15 +1045,15 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
               );
             })}
           </div>
-          <span className="text-[11px] text-[#8C7B6B]">
+          <span className="text-[11px] text-[#64748B]">
             Centang kotak di kiri lalu klik <strong>Hapus Terpilih</strong> di kanan bila ingin menghapus arsip.
           </span>
         </div>
 
-        <div className="p-4 border-b border-[#DFD0BE] bg-[#E9DCCB]/45 flex flex-wrap items-end justify-between gap-3">
+        <div className="p-4 border-b border-[#E4ECF7] bg-[#F8FBFF]/80 flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-wrap items-end gap-2.5 flex-1">
             <div className="w-full sm:w-44">
-              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
+              <label className="block text-xs font-medium text-[#1E293B] mb-1">
                 Kriteria Pencarian
               </label>
               <select
@@ -1069,7 +1069,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                       | 'nomor'
                   )
                 }
-                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
               >
                 <option value="semua">Semua Kriteria</option>
                 <option value="dudi">Nama DUDI</option>
@@ -1081,7 +1081,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
             </div>
 
             <div className="flex-1 min-w-[200px]">
-              <label className="block text-xs font-medium text-[#2B1D14] mb-1">Pencarian</label>
+              <label className="block text-xs font-medium text-[#1E293B] mb-1">Pencarian</label>
               <input
                 type="text"
                 value={searchQuery}
@@ -1090,7 +1090,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                   setAppliedQuery(e.target.value);
                 }}
                 placeholder="Cari DUDI, kota, gelombang, atau nomor..."
-                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
               />
             </div>
 
@@ -1108,7 +1108,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
             <button
               type="button"
               onClick={() => setAppliedQuery(searchQuery)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#2B1D14] hover:bg-[#432E21] rounded-lg cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] rounded-xl cursor-pointer soft-cta-shadow transition-all"
             >
               <Search className="w-3.5 h-3.5" />
               CARI
@@ -1120,7 +1120,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
               <button
                 type="button"
                 onClick={handleBulkDelete}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3] hover:bg-[#FBCFE8] border border-[#FBCFE8] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Hapus Terpilih ({checkedIds.length})
@@ -1130,13 +1130,13 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmClearAll(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3]/75 hover:bg-[#FCE7F3] border border-[#FBCFE8] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Hapus Semua
               </button>
             )}
-            <span className="text-xs text-[#8C7B6B] font-mono-tabular py-2">
+            <span className="text-xs text-[#64748B] font-mono-tabular py-2">
               {filteredSurat.length} / {suratList.length}
             </span>
           </div>
@@ -1145,7 +1145,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[#DFD0BE] bg-[#E9DCCB] text-[#2B1D14] font-semibold">
+              <tr className="border-b border-[#E2EBF8] bg-[#EBF2FC] text-[#1E293B] font-semibold">
                 <th className="py-2.5 px-3 w-10 text-center">
                   <input
                     type="checkbox"
@@ -1155,7 +1155,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                       filteredSurat.every((s) => checkedIds.includes(s.id))
                     }
                     onChange={toggleAllVisible}
-                    className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
+                    className="rounded border-[#E2EBF8] accent-[#6C63FF] cursor-pointer"
                   />
                 </th>
                 <th className="py-2.5 px-3 w-12 text-right">NO</th>
@@ -1171,10 +1171,10 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                 <th className="py-2.5 px-3 whitespace-nowrap">Program Keahlian</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#DFD0BE]/80">
+            <tbody className="divide-y divide-[#E4ECF7]">
               {filteredSurat.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="py-10 text-center text-[#8C7B6B]">
+                  <td colSpan={12} className="py-10 text-center text-[#64748B]">
                     {suratList.length === 0
                       ? 'Riwayat Database Surat kosong.'
                       : 'Tidak ada data surat yang sesuai dengan filter jenis surat atau pencarian saat ini.'}
@@ -1202,10 +1202,10 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                       onClick={() => handleSelectRow(row)}
                       className={`cursor-pointer transition-colors ${
                         isSelected
-                          ? 'bg-[#EFE4D6] text-[#2B1D14]'
+                          ? 'bg-[#EDE9FE]/55 text-[#1E293B]'
                           : idx % 2 === 1
-                            ? 'bg-[#F6EFE6]/55 hover:bg-[#EFE4D6] text-[#2B1D14]'
-                            : 'bg-[#FBF7F2] hover:bg-[#EFE4D6] text-[#2B1D14]'
+                            ? 'bg-[#F8FBFF]/60 hover:bg-[#F4F8FE] text-[#1E293B]'
+                            : 'bg-[#FFFFFF] hover:bg-[#F4F8FE] text-[#1E293B]'
                       }`}
                     >
                       <td
@@ -1216,7 +1216,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                           type="checkbox"
                           checked={checkedIds.includes(row.id)}
                           onChange={() => toggleCheck(row.id)}
-                          className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
+                          className="rounded border-[#E2EBF8] accent-[#6C63FF] cursor-pointer"
                         />
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono-tabular font-medium">
@@ -1231,7 +1231,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                             type="button"
                             onClick={() => onOpenInUnifiedForm(row)}
                             title="Edit surat di Input Terpadu & Preview"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#8E512D] bg-[#EFE4D6] hover:bg-[#E9DCCB] border border-[#A8643A]/35 rounded-lg cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#6D28D9] bg-[#EDE9FE] hover:bg-[#DDD6FE] border border-[#DDD6FE] rounded-lg cursor-pointer transition-colors"
                           >
                             <Edit3 className="w-3 h-3" />
                             Edit
@@ -1241,7 +1241,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                               type="button"
                               onClick={() => onPreviewPrintSurat(row)}
                               title="Buka Cetak / Preview PDF"
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#15803D] bg-[#DCFCE7] hover:bg-[#BBF7D0] border border-[#BBF7D0] rounded-lg cursor-pointer transition-colors"
                             >
                               <Printer className="w-3 h-3" />
                               Cetak / PDF
@@ -1253,21 +1253,21 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                         <div>{inferred === 'penarikan' ? '-' : row.gel_pkl}</div>
                         {Array.isArray(row.rincian_kelompok) &&
                           row.rincian_kelompok.length > 1 && (
-                            <span className="inline-block mt-0.5 px-1.5 py-0.5 text-[9.5px] font-semibold bg-[#EFE4D6] text-[#8E512D] border border-[#A8643A]/35 rounded">
+                            <span className="inline-block mt-0.5 px-1.5 py-0.5 text-[9.5px] font-semibold bg-[#E0F2FE] text-[#0369A1] border border-[#BAE6FD] rounded-md">
                               Gabungan {row.rincian_kelompok.length} Kelompok
                             </span>
                           )}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded text-[10.5px] font-semibold border ${
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold border ${
                             inferred === 'penarikan'
-                              ? 'bg-teal-50 text-teal-800 border-teal-200'
+                              ? 'bg-[#DCFCE7] text-[#15803D] border-[#BBF7D0]'
                               : inferred === 'permohonan'
-                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                ? 'bg-[#FEF9C3] text-[#A16207] border-[#FEF08A]'
                                 : inferred === 'pengantar'
-                                  ? 'bg-[#EFE4D6] text-[#8E512D] border-[#A8643A]/40'
-                                  : 'bg-[#E9DCCB]/70 text-[#2B1D14] border-[#DFD0BE]'
+                                  ? 'bg-[#EDE9FE] text-[#6D28D9] border-[#DDD6FE]'
+                                  : 'bg-[#E0F2FE] text-[#0369A1] border-[#BAE6FD]'
                           }`}
                         >
                           {inferred === 'penarikan'
@@ -1279,7 +1279,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                                 : 'Permohonan & Pengantar'}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap font-mono-tabular text-[#2B1D14]">
+                      <td className="py-2.5 px-3 whitespace-nowrap font-mono-tabular text-[#1E293B]">
                         {inferred === 'penarikan'
                           ? row.nomor_surat_penarikan || '-'
                           : inferred === 'permohonan'
@@ -1295,24 +1295,24 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">{row.cq_jabatan}</td>
                       <td className="py-2.5 px-3">
-                        <div className="font-medium text-[#2B1D14]">{row.dudi}</div>
-                        <div className="text-[11px] text-[#8C7B6B]">
+                        <div className="font-medium text-[#1E293B]">{row.dudi}</div>
+                        <div className="text-[11px] text-[#64748B]">
                           {row.alamat_dudi ? `${row.alamat_dudi} · ` : ''}
                           {row.kota_dudi}
                         </div>
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono-tabular whitespace-nowrap">
                         {inferred === 'penarikan' ? (
-                          <span className="font-semibold text-teal-800">1 Hal</span>
+                          <span className="font-semibold text-[#15803D]">1 Hal</span>
                         ) : (
                           <>
-                            <span className="font-semibold text-[#2B1D14]">{displayCount}</span> Siswa
+                            <span className="font-semibold text-[#1E293B]">{displayCount}</span> Siswa
                           </>
                         )}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         {inferred === 'penarikan' ? (
-                          <span className="inline-block px-1.5 py-0.5 text-[10px] font-semibold bg-teal-50 text-teal-800 border border-teal-200 rounded">
+                          <span className="inline-block px-1.5 py-0.5 text-[10px] font-semibold bg-[#DCFCE7] text-[#15803D] border border-[#BBF7D0] rounded-md">
                             Penarikan Peserta PKL
                           </span>
                         ) : Array.isArray(row.rincian_kelompok) &&
@@ -1320,7 +1320,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                           <div className="space-y-0.5 text-[11px]">
                             {row.rincian_kelompok.map((rk, rkIdx) => (
                               <div key={rk.id || rkIdx} className="font-mono-tabular">
-                                <span className="font-semibold text-[#8E512D]">{rk.gel_pkl}:</span>{' '}
+                                <span className="font-semibold text-[#6D28D9]">{rk.gel_pkl}:</span>{' '}
                                 {rk.tanggal_awal_pkl} s/d {rk.tanggal_akhir_pkl} ({rk.jumlah})
                               </div>
                             ))}
@@ -1359,34 +1359,34 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                 const meta = getArchiveMeta(target);
                 return (
                   <div className="space-y-2.5">
-                    <div className="bg-[#F6EFE6] border border-[#DFD0BE] rounded-lg p-2.5 text-xs space-y-1">
+                    <div className="bg-[#F8FBFF] border border-[#E2EBF8] rounded-xl p-2.5 text-xs space-y-1">
                       <div>
-                        <span className="text-[#8C7B6B]">Nomor Surat:</span>{' '}
-                        <span className="font-mono-tabular font-semibold text-[#2B1D14]">
+                        <span className="text-[#64748B]">Nomor Surat:</span>{' '}
+                        <span className="font-mono-tabular font-semibold text-[#1E293B]">
                           {meta.nomor}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#8C7B6B]">Jenis Surat:</span>{' '}
-                        <span className="font-semibold text-[#2B1D14]">{meta.jenisLabel}</span>
+                        <span className="text-[#64748B]">Jenis Surat:</span>{' '}
+                        <span className="font-semibold text-[#1E293B]">{meta.jenisLabel}</span>
                       </div>
                       <div>
-                        <span className="text-[#8C7B6B]">Nama DUDI:</span>{' '}
-                        <span className="font-semibold text-[#2B1D14]">{target.dudi}</span>
+                        <span className="text-[#64748B]">Nama DUDI:</span>{' '}
+                        <span className="font-semibold text-[#1E293B]">{target.dudi}</span>
                       </div>
                       <div>
-                        <span className="text-[#8C7B6B]">Gelombang/Periode:</span>{' '}
-                        <span className="font-medium text-[#2B1D14]">{meta.periodeLabel}</span>
+                        <span className="text-[#64748B]">Gelombang/Periode:</span>{' '}
+                        <span className="font-medium text-[#1E293B]">{meta.periodeLabel}</span>
                       </div>
                     </div>
                     <p>
                       Apakah Anda yakin ingin menghapus arsip surat{' '}
-                      <strong className="text-[#2B1D14]">{meta.nomor}</strong> untuk{' '}
-                      <strong className="text-[#2B1D14]">{target.dudi}</strong>? Data penyimpanan
+                      <strong className="text-[#1E293B]">{meta.nomor}</strong> untuk{' '}
+                      <strong className="text-[#1E293B]">{target.dudi}</strong>? Data penyimpanan
                       surat ini akan dihapus permanen dari database sehingga Anda dapat menggantinya
                       dengan surat baru.
                     </p>
-                    <p className="text-xs text-[#8C7B6B]">
+                    <p className="text-xs text-[#64748B]">
                       Master Siswa, Master DUDI, dan jadwal Ploting PKL tetap aman dan tidak akan
                       terhapus.
                     </p>
@@ -1397,22 +1397,22 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
               <div className="space-y-2.5">
                 <p>
                   Apakah Anda yakin ingin menghapus{' '}
-                  <strong className="text-[#2B1D14]">{deleteTargets.length} arsip surat</strong>{' '}
+                  <strong className="text-[#1E293B]">{deleteTargets.length} arsip surat</strong>{' '}
                   berikut secara permanen dari database agar dapat diganti dengan surat baru?
                 </p>
-                <ul className="max-h-40 overflow-y-auto bg-[#F6EFE6] border border-[#DFD0BE] rounded-lg p-2.5 space-y-1.5 text-xs">
+                <ul className="max-h-40 overflow-y-auto bg-[#F8FBFF] border border-[#E2EBF8] rounded-xl p-2.5 space-y-1.5 text-xs">
                   {deleteTargets.map((t) => {
                     const meta = getArchiveMeta(t);
                     return (
-                      <li key={t.id} className="text-[#5C493A]">
-                        <span className="font-semibold text-[#2B1D14]">{meta.jenisLabel}</span> ·{' '}
+                      <li key={t.id} className="text-[#64748B]">
+                        <span className="font-semibold text-[#1E293B]">{meta.jenisLabel}</span> ·{' '}
                         <span className="font-mono-tabular font-semibold">{meta.nomor}</span> —{' '}
                         {t.dudi} ({t.gel_pkl})
                       </li>
                     );
                   })}
                 </ul>
-                <p className="text-xs text-[#8C7B6B]">
+                <p className="text-xs text-[#64748B]">
                   Master Siswa, Master DUDI, dan jadwal Ploting PKL tetap aman dan tidak akan
                   terhapus.
                 </p>
@@ -1431,11 +1431,11 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
           <div className="space-y-2">
             <p>
               Apakah Anda yakin ingin menghapus seluruh{' '}
-              <strong className="text-[#2B1D14]">{suratList.length} arsip surat</strong> dari
+              <strong className="text-[#1E293B]">{suratList.length} arsip surat</strong> dari
               database? Data penyimpanan seluruh surat ini akan dihapus permanen sehingga Anda dapat
               menggantinya dengan surat baru.
             </p>
-            <p className="text-xs text-[#8C7B6B]">
+            <p className="text-xs text-[#64748B]">
               Master Siswa, Master DUDI, dan jadwal Ploting PKL tetap aman dan tidak akan terhapus.
             </p>
           </div>

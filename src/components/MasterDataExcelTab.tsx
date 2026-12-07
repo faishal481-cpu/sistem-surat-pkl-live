@@ -658,17 +658,17 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Global Workbook Backup / Restore Bar */}
-      <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-5 mocha-shadow">
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-4 mb-4 border-b border-[#DFD0BE]">
+      <section className="bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl p-5 soft-shadow">
+        <div className="flex flex-wrap items-start justify-between gap-4 pb-4 mb-4 border-b border-[#E4ECF7]">
           <div>
-            <h2 className="text-base font-semibold text-[#2B1D14]">
+            <h2 className="text-base font-semibold text-[#1E293B]">
               Master Database &amp; Manajemen Excel (.xlsx / .csv)
             </h2>
-            <p className="text-xs text-[#8C7B6B] mt-0.5">
+            <p className="text-xs text-[#64748B] mt-0.5">
               Nomor urut (No) berjalan otomatis saat input manual maupun impor Excel. Mendukung centang hapus massal dan hapus semua data.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#5C493A] font-mono-tabular">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#64748B] font-mono-tabular">
             <span>{db.siswa.length} Siswa</span>
             <span aria-hidden="true">·</span>
             <span>{db.dudi.length} DUDI</span>
@@ -691,7 +691,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
             <button
               type="button"
               onClick={() => masterFileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer soft-cta-shadow"
             >
               <Upload className="w-4 h-4" />
               Import Master Lengkap (.xlsx)
@@ -703,7 +703,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 exportDatabaseToExcel(db);
                 onNotify('Seluruh Master Database (.xlsx) berhasil diekspor.', 'success');
               }}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#15803D] bg-[#DCFCE7] hover:bg-[#BBF7D0] border border-[#BBF7D0] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="w-4 h-4" />
               Export Semua ke Excel (.xlsx)
@@ -715,7 +715,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 downloadMasterTemplateExcel();
                 onNotify('Template Master Lengkap (.xlsx) berhasil diunduh.', 'info');
               }}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <FileSpreadsheet className="w-4 h-4" />
               Template Lengkap
@@ -723,14 +723,14 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1 p-1 bg-[#E9DCCB]/65 rounded-lg border border-[#DFD0BE]">
+            <div className="flex items-center gap-1 p-1 bg-[#F8FBFF] rounded-xl border border-[#E2EBF8]">
               <button
                 type="button"
                 onClick={() => setImportMode('merge')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                   importMode === 'merge'
-                    ? 'bg-[#FBF7F2] text-[#2B1D14] shadow-xs'
-                    : 'text-[#8C7B6B] hover:text-[#2B1D14]'
+                    ? 'bg-[#FFFFFF] text-[#1E293B] shadow-xs border border-[#E2EBF8]'
+                    : 'text-[#64748B] hover:text-[#1E293B]'
                 }`}
               >
                 Import: Lanjutkan No (Gabung)
@@ -738,10 +738,10 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
               <button
                 type="button"
                 onClick={() => setImportMode('replace')}
-                className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                className={`px-2.5 py-1 text-xs font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                   importMode === 'replace'
-                    ? 'bg-[#FBF7F2] text-[#2B1D14] shadow-xs'
-                    : 'text-[#8C7B6B] hover:text-[#2B1D14]'
+                    ? 'bg-[#FFFFFF] text-[#1E293B] shadow-xs border border-[#E2EBF8]'
+                    : 'text-[#64748B] hover:text-[#1E293B]'
                 }`}
               >
                 Import: Timpa Sheet (Mulai No 1)
@@ -768,7 +768,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                   },
                 })
               }
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#5C493A] hover:text-red-700 bg-[#FBF7F2] hover:bg-red-50 border border-[#DFD0BE] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#64748B] hover:text-[#BE185D] bg-[#FFFFFF] hover:bg-[#FCE7F3] border border-[#E2EBF8] hover:border-[#FBCFE8] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Reset Data Contoh
@@ -778,14 +778,14 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
       </section>
 
       {/* 4 Database Sub-Tabs */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-[#DFD0BE]">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E2EBF8] pb-2">
         <button
           type="button"
           onClick={() => setSubView('siswa')}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+          className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
             subView === 'siswa'
-              ? 'border-[#A8643A] text-[#8E512D] font-semibold'
-              : 'border-transparent text-[#8C7B6B] hover:text-[#2B1D14]'
+              ? 'bg-[#EDE9FE] text-[#6D28D9] border-[#DDD6FE] font-semibold'
+              : 'bg-transparent border-transparent text-[#64748B] hover:text-[#1E293B] hover:bg-[#FFFFFF]/70'
           }`}
         >
           <Users className="w-4 h-4" />
@@ -794,10 +794,10 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
         <button
           type="button"
           onClick={() => setSubView('dudi')}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+          className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
             subView === 'dudi'
-              ? 'border-[#A8643A] text-[#8E512D] font-semibold'
-              : 'border-transparent text-[#8C7B6B] hover:text-[#2B1D14]'
+              ? 'bg-[#EDE9FE] text-[#6D28D9] border-[#DDD6FE] font-semibold'
+              : 'bg-transparent border-transparent text-[#64748B] hover:text-[#1E293B] hover:bg-[#FFFFFF]/70'
           }`}
         >
           <Building2 className="w-4 h-4" />
@@ -806,10 +806,10 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
         <button
           type="button"
           onClick={() => setSubView('cq')}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+          className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
             subView === 'cq'
-              ? 'border-[#A8643A] text-[#8E512D] font-semibold'
-              : 'border-transparent text-[#8C7B6B] hover:text-[#2B1D14]'
+              ? 'bg-[#EDE9FE] text-[#6D28D9] border-[#DDD6FE] font-semibold'
+              : 'bg-transparent border-transparent text-[#64748B] hover:text-[#1E293B] hover:bg-[#FFFFFF]/70'
           }`}
         >
           <Briefcase className="w-4 h-4" />
@@ -818,10 +818,10 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
         <button
           type="button"
           onClick={() => setSubView('program_keahlian')}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+          className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-xl border transition-colors cursor-pointer whitespace-nowrap ${
             subView === 'program_keahlian'
-              ? 'border-[#A8643A] text-[#8E512D] font-semibold'
-              : 'border-transparent text-[#8C7B6B] hover:text-[#2B1D14]'
+              ? 'bg-[#EDE9FE] text-[#6D28D9] border-[#DDD6FE] font-semibold'
+              : 'bg-transparent border-transparent text-[#64748B] hover:text-[#1E293B] hover:bg-[#FFFFFF]/70'
           }`}
         >
           <GraduationCap className="w-4 h-4" />
@@ -833,15 +833,15 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
       {subView === 'siswa' && (
         <div className="space-y-5">
           {duplicateStudentAnalysis.hasIssues && onDeduplicateStudents && (
-            <section className="bg-amber-50 border border-amber-300 rounded-xl p-4 space-y-2.5 mocha-shadow">
+            <section className="bg-[#FEF9C3]/85 border border-[#FEF08A] rounded-2xl p-4 space-y-2.5 soft-shadow">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <AlertTriangle className="w-4 h-4 text-[#A16207] shrink-0 mt-0.5" />
                   <div className="min-w-0">
-                    <h3 className="text-xs font-bold text-amber-950">
+                    <h3 className="text-xs font-bold text-[#A16207]">
                       Peringatan: Terdeteksi Data Siswa Dobel ({duplicateStudentAnalysis.groups.length} Siswa)
                     </h3>
-                    <p className="text-[11px] text-amber-900 mt-0.5 leading-relaxed">
+                    <p className="text-[11px] text-[#A16207]/90 mt-0.5 leading-relaxed">
                       Ditemukan {duplicateStudentAnalysis.extraMasterRowCount} baris siswa ganda di Master Siswa
                       {duplicateStudentAnalysis.unlinkedPlotingCount > 0
                         ? ` dan ${duplicateStudentAnalysis.unlinkedPlotingCount} jadwal ploting terpisah`
@@ -853,7 +853,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 <button
                   type="button"
                   onClick={onDeduplicateStudents}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#A16207] bg-[#FFFFFF] hover:bg-[#FEF08A]/50 border border-[#FDE047] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
                 >
                   <GitMerge className="w-3.5 h-3.5" />
                   Gabungkan &amp; Rapikan Data Dobel Sekarang
@@ -864,10 +864,10 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                   {duplicateStudentAnalysis.groups.slice(0, 6).map((g, idx) => (
                     <span
                       key={`${g.namaSiswa}_${idx}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FBF7F2] border border-amber-200 text-[11px] text-[#2B1D14]"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FFFFFF] border border-[#FEF08A] text-[11px] text-[#1E293B]"
                     >
                       <strong>{g.namaSiswa}</strong>
-                      <span className="text-[#8C7B6B] font-mono-tabular">
+                      <span className="text-[#64748B] font-mono-tabular">
                         ({g.rombel || '-'}{g.masterRowCount > 1 ? ` · ${g.masterRowCount} baris` : ''})
                       </span>
                     </span>
@@ -876,15 +876,15 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
               )}
             </section>
           )}
-          <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-5 mocha-shadow">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#DFD0BE]">
+          <section className="bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl p-5 soft-shadow">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#E4ECF7]">
               <div>
-                <h3 className="text-sm font-semibold text-[#2B1D14]">
+                <h3 className="text-sm font-semibold text-[#1E293B]">
                   {editingSiswaId
                     ? `Edit Data Siswa No. ${nextSiswaNo}: ${siswaForm.nama_siswa}`
                     : 'Tambah / Upload Database Siswa'}
                 </h3>
-                <p className="text-[11px] text-[#8C7B6B] mt-0.5">
+                <p className="text-[11px] text-[#64748B] mt-0.5">
                   Kolom Excel: No (otomatis), nama_siswa, NIPD, Tempat Lahir, Alamat, JK, JURUSAN, Rombel Saat Ini
                 </p>
               </div>
@@ -899,7 +899,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 <button
                   type="button"
                   onClick={() => siswaFileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#8E512D] bg-[#EFE4D6] hover:bg-[#E9DCCB] border border-[#A8643A]/35 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#6D28D9] bg-[#EDE9FE] hover:bg-[#DDD6FE] border border-[#DDD6FE] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   Upload Excel/CSV Siswa
@@ -910,7 +910,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                     downloadSiswaTemplateExcel();
                     onNotify('Template Database Siswa diunduh.', 'info');
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
                   Download Template Siswa
@@ -920,68 +920,68 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
               <div className="md:col-span-1">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">No (Auto)</label>
+                <label className="block text-xs font-medium text-[#1E293B] mb-1">No (Auto)</label>
                 <input
                   type="text"
                   readOnly
                   value={nextSiswaNo}
-                  className="w-full px-3 py-2 text-sm bg-[#E9DCCB]/55 text-[#5C493A] border border-[#DFD0BE] rounded-lg font-mono-tabular"
+                  className="w-full px-3 py-2 text-sm bg-[#F8FBFF] text-[#64748B] border border-[#E2EBF8] rounded-xl font-mono-tabular"
                 />
               </div>
               <div className="md:col-span-4">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">nama_siswa</label>
+                <label className="block text-xs font-medium text-[#1E293B] mb-1">nama_siswa</label>
                 <input
                   type="text"
                   value={siswaForm.nama_siswa}
                   onChange={(e) => setSiswaForm((p) => ({ ...p, nama_siswa: e.target.value }))}
                   placeholder="Nama lengkap siswa"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
               <div className="md:col-span-3">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">NIPD</label>
+                <label className="block text-xs font-medium text-[#1E293B] mb-1">NIPD</label>
                 <input
                   type="text"
                   value={siswaForm.nipd}
                   onChange={(e) => setSiswaForm((p) => ({ ...p, nipd: e.target.value }))}
                   placeholder="13791/11749.2.9.1"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
               <div className="md:col-span-4">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">Tempat Lahir</label>
+                <label className="block text-xs font-medium text-[#1E293B] mb-1">Tempat Lahir</label>
                 <input
                   type="text"
                   value={siswaForm.ttl}
                   onChange={(e) => setSiswaForm((p) => ({ ...p, ttl: e.target.value }))}
                   placeholder="Madiun, 10 Agustus 2009"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
 
               <div className="md:col-span-5">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">Alamat</label>
+                <label className="block text-xs font-medium text-[#1E293B] mb-1">Alamat</label>
                 <input
                   type="text"
                   value={siswaForm.alamat}
                   onChange={(e) => setSiswaForm((p) => ({ ...p, alamat: e.target.value }))}
                   placeholder="Alamat lengkap siswa"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
               <div className="md:col-span-1">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">JK</label>
+                <label className="block text-xs font-medium text-[#1E293B] mb-1">JK</label>
                 <select
                   value={siswaForm.jk}
                   onChange={(e) => setSiswaForm((p) => ({ ...p, jk: e.target.value as Gender }))}
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 >
                   <option value="L">L</option>
                   <option value="P">P</option>
                 </select>
               </div>
               <div className="md:col-span-4">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">
+                <label className="block text-xs font-medium text-[#1E293B] mb-1">
                   JURUSAN / PROGRAM KEAHLIAN
                 </label>
                 <ProgramKeahlianCombobox
@@ -996,7 +996,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">Rombel Saat Ini</label>
+                <label className="block text-xs font-medium text-[#1E293B] mb-1">Rombel Saat Ini</label>
                 <input
                   type="text"
                   value={siswaForm.rombel}
@@ -1010,16 +1010,16 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                     }));
                   }}
                   placeholder="XI TKI 2"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-[#DFD0BE]">
+            <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-[#E4ECF7]">
               <button
                 type="button"
                 onClick={handleAddSiswa}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] rounded-xl cursor-pointer transition-all soft-cta-shadow"
               >
                 <Plus className="w-3.5 h-3.5" />
                 ADD
@@ -1028,7 +1028,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 type="button"
                 onClick={handleUpdateSiswa}
                 disabled={!editingSiswaId}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-[#E9DCCB]/60 disabled:text-[#8C7B6B] rounded-lg cursor-pointer disabled:cursor-not-allowed transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#15803D] bg-[#DCFCE7] hover:bg-[#BBF7D0] border border-[#BBF7D0] disabled:bg-[#F8FBFF] disabled:text-[#94A3B8] disabled:border-[#E2EBF8] rounded-xl cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
                 <Save className="w-3.5 h-3.5" />
                 SAVE
@@ -1037,7 +1037,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 type="button"
                 onClick={handleDeleteSingleSiswa}
                 disabled={!editingSiswaId}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:bg-[#E9DCCB]/60 disabled:text-[#8C7B6B] rounded-lg cursor-pointer disabled:cursor-not-allowed transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3] hover:bg-[#FBCFE8] border border-[#FBCFE8] disabled:bg-[#F8FBFF] disabled:text-[#94A3B8] disabled:border-[#E2EBF8] rounded-xl cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 DELETE
@@ -1045,7 +1045,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
               <button
                 type="button"
                 onClick={clearSiswaForm}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl cursor-pointer transition-colors"
               >
                 <Eraser className="w-3.5 h-3.5" />
                 CLEAR
@@ -1053,16 +1053,16 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
             </div>
           </section>
 
-          <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl overflow-hidden mocha-shadow">
-            <div className="p-4 border-b border-[#DFD0BE] bg-[#E9DCCB]/45 flex flex-wrap items-center justify-between gap-3">
+          <section className="bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl overflow-hidden soft-shadow">
+            <div className="p-4 border-b border-[#E4ECF7] bg-[#F8FBFF]/80 flex flex-wrap items-center justify-between gap-3">
               <div className="relative flex-1 min-w-[220px] max-w-md">
-                <Search className="w-4 h-4 text-[#8C7B6B] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={siswaSearch}
                   onChange={(e) => setSiswaSearch(e.target.value)}
                   placeholder="Cari nama siswa, NIPD, jurusan, atau rombel..."
-                  className="w-full pl-9 pr-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
 
@@ -1071,7 +1071,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                   <button
                     type="button"
                     onClick={handleBulkDeleteSiswa}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3] hover:bg-[#FBCFE8] border border-[#FBCFE8] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Hapus Terpilih ({selectedSiswaIds.length})
@@ -1095,13 +1095,13 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                         },
                       })
                     }
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3]/75 hover:bg-[#FCE7F3] border border-[#FBCFE8] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Hapus Semua Data
                   </button>
                 )}
-                <span className="text-xs text-[#8C7B6B] font-mono-tabular ml-1">
+                <span className="text-xs text-[#64748B] font-mono-tabular ml-1">
                   {filteredSiswa.length} / {db.siswa.length}
                 </span>
               </div>
@@ -1110,7 +1110,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#DFD0BE] bg-[#E9DCCB] text-[#2B1D14] font-semibold">
+                  <tr className="border-b border-[#E2EBF8] bg-[#EBF2FC] text-[#1E293B] font-semibold">
                     <th className="py-2.5 px-3 w-10 text-center">
                       <input
                         type="checkbox"
@@ -1126,7 +1126,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                             setSelectedSiswaIds
                           )
                         }
-                        className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
+                        className="rounded border-[#E2EBF8] accent-[#6C63FF] cursor-pointer"
                       />
                     </th>
                     <th className="py-2.5 px-3 w-12 text-right">No</th>
@@ -1139,15 +1139,15 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                     <th className="py-2.5 px-3 whitespace-nowrap">Rombel Saat Ini</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DFD0BE]/80">
+                <tbody className="divide-y divide-[#E4ECF7]">
                   {filteredSiswa.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-10 text-center text-[#8C7B6B]">
+                      <td colSpan={9} className="py-10 text-center text-[#64748B]">
                         Database Siswa kosong. Tambahkan manual atau unggah Excel/CSV.
                       </td>
                     </tr>
                   ) : (
-                    filteredSiswa.map((row) => (
+                    filteredSiswa.map((row, idx) => (
                       <tr
                         key={row.id}
                         onClick={() => {
@@ -1164,7 +1164,11 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                           });
                         }}
                         className={`cursor-pointer transition-colors ${
-                          row.id === editingSiswaId ? 'bg-[#EFE4D6]' : 'hover:bg-[#EFE4D6]/60'
+                          row.id === editingSiswaId
+                            ? 'bg-[#EDE9FE]/55'
+                            : idx % 2 === 1
+                              ? 'bg-[#F8FBFF]/60 hover:bg-[#F4F8FE]'
+                              : 'bg-[#FFFFFF] hover:bg-[#F4F8FE]'
                         }`}
                       >
                         <td
@@ -1177,21 +1181,21 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                             onChange={() =>
                               toggleSelection(row.id, selectedSiswaIds, setSelectedSiswaIds)
                             }
-                            className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
+                            className="rounded border-[#E2EBF8] accent-[#6C63FF] cursor-pointer"
                           />
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono-tabular text-[#5C493A]">{row.no}</td>
-                        <td className="py-2.5 px-3 font-medium text-[#2B1D14] whitespace-nowrap">
+                        <td className="py-2.5 px-3 text-right font-mono-tabular text-[#64748B]">{row.no}</td>
+                        <td className="py-2.5 px-3 font-medium text-[#1E293B] whitespace-nowrap">
                           {row.nama_siswa}
                         </td>
-                        <td className="py-2.5 px-3 font-mono-tabular text-[#5C493A] whitespace-nowrap">
+                        <td className="py-2.5 px-3 font-mono-tabular text-[#64748B] whitespace-nowrap">
                           {row.nipd}
                         </td>
-                        <td className="py-2.5 px-3 text-[#5C493A] whitespace-nowrap">{row.ttl}</td>
-                        <td className="py-2.5 px-3 text-[#5C493A]">{row.alamat}</td>
-                        <td className="py-2.5 px-3 font-mono-tabular text-[#5C493A]">{row.jk}</td>
-                        <td className="py-2.5 px-3 text-[#5C493A] whitespace-nowrap">{row.jurusan}</td>
-                        <td className="py-2.5 px-3 text-[#5C493A] whitespace-nowrap">{row.rombel}</td>
+                        <td className="py-2.5 px-3 text-[#64748B] whitespace-nowrap">{row.ttl}</td>
+                        <td className="py-2.5 px-3 text-[#64748B]">{row.alamat}</td>
+                        <td className="py-2.5 px-3 font-mono-tabular text-[#64748B]">{row.jk}</td>
+                        <td className="py-2.5 px-3 text-[#64748B] whitespace-nowrap">{row.jurusan}</td>
+                        <td className="py-2.5 px-3 text-[#64748B] whitespace-nowrap">{row.rombel}</td>
                       </tr>
                     ))
                   )}
@@ -1205,15 +1209,15 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
       {/* TAB 2: DATABASE DUDI */}
       {subView === 'dudi' && (
         <div className="space-y-5">
-          <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-5 mocha-shadow">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#DFD0BE]">
+          <section className="bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl p-5 soft-shadow">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#E2EBF8]">
               <div>
-                <h3 className="text-sm font-semibold text-[#2B1D14]">
+                <h3 className="text-sm font-semibold text-[#1E293B]">
                   {editingDudiId
                     ? `Edit Database DUDI No. ${nextDudiNo}: ${dudiForm.nama_dudi}`
                     : 'Tambah / Upload Database DUDI'}
                 </h3>
-                <p className="text-[11px] text-[#8C7B6B] mt-0.5">
+                <p className="text-[11px] text-[#64748B] mt-0.5">
                   Kolom Excel: No (otomatis), du_di (Nama Perusahaan/Instansi), KOTA DUDI
                 </p>
               </div>
@@ -1228,7 +1232,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 <button
                   type="button"
                   onClick={() => dudiFileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#8E512D] bg-[#EFE4D6] hover:bg-[#E9DCCB] border border-[#A8643A]/35 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#6D28D9] bg-[#EDE9FE] hover:bg-[#DDD6FE] border border-[#DDD6FE] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   Upload Excel/CSV DUDI
@@ -1239,9 +1243,9 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                     downloadDudiTemplateExcel();
                     onNotify('Template Database DUDI diunduh.', 'info');
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#64748B]" />
                   Download Template DUDI
                 </button>
               </div>
@@ -1249,16 +1253,16 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
               <div className="md:col-span-1">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">No (Auto)</label>
+                <label className="block text-xs font-medium text-[#64748B] mb-1">No (Auto)</label>
                 <input
                   type="text"
                   readOnly
                   value={nextDudiNo}
-                  className="w-full px-3 py-2 text-sm bg-[#E9DCCB]/55 text-[#5C493A] border border-[#DFD0BE] rounded-lg font-mono-tabular"
+                  className="w-full px-3 py-2 text-sm bg-[#F8FBFF] text-[#64748B] border border-[#E2EBF8] rounded-xl font-mono-tabular"
                 />
               </div>
               <div className="md:col-span-6">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">
+                <label className="block text-xs font-medium text-[#64748B] mb-1">
                   du_di (Nama Perusahaan/Instansi)
                 </label>
                 <input
@@ -1266,11 +1270,11 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                   value={dudiForm.nama_dudi}
                   onChange={(e) => setDudiForm((p) => ({ ...p, nama_dudi: e.target.value }))}
                   placeholder="PT. KENINDO GRAND SEJAHTERA"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
               <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">KOTA DUDI</label>
+                <label className="block text-xs font-medium text-[#64748B] mb-1">KOTA DUDI</label>
                 <input
                   type="text"
                   value={dudiForm.kota_dudi}
@@ -1278,11 +1282,11 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                     setDudiForm((p) => ({ ...p, kota_dudi: e.target.value.toUpperCase() }))
                   }
                   placeholder="KARANGANYAR"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl uppercase focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
               <div className="md:col-span-3">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">
+                <label className="block text-xs font-medium text-[#64748B] mb-1">
                   CQ Default (Opsional)
                 </label>
                 <CqCombobox
@@ -1294,11 +1298,11 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-[#DFD0BE]">
+            <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-[#E2EBF8]">
               <button
                 type="button"
                 onClick={handleAddDudi}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] rounded-xl soft-cta-shadow cursor-pointer transition-all"
               >
                 <Plus className="w-3.5 h-3.5" />
                 ADD
@@ -1307,7 +1311,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 type="button"
                 onClick={handleUpdateDudi}
                 disabled={!editingDudiId}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-[#E9DCCB]/60 disabled:text-[#8C7B6B] rounded-lg cursor-pointer disabled:cursor-not-allowed transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#15803D] bg-[#DCFCE7] hover:bg-[#BBF7D0] border border-[#BBF7D0] disabled:bg-[#F8FBFF] disabled:text-[#94A3B8] disabled:border-[#E2EBF8] rounded-xl cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
                 <Save className="w-3.5 h-3.5" />
                 SAVE
@@ -1316,7 +1320,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 type="button"
                 onClick={handleDeleteSingleDudi}
                 disabled={!editingDudiId}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:bg-[#E9DCCB]/60 disabled:text-[#8C7B6B] rounded-lg cursor-pointer disabled:cursor-not-allowed transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3] hover:bg-[#FBCFE8] border border-[#FBCFE8] disabled:bg-[#F8FBFF] disabled:text-[#94A3B8] disabled:border-[#E2EBF8] rounded-xl cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 DELETE
@@ -1324,24 +1328,24 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
               <button
                 type="button"
                 onClick={clearDudiForm}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl cursor-pointer transition-colors"
               >
-                <Eraser className="w-3.5 h-3.5" />
+                <Eraser className="w-3.5 h-3.5 text-[#64748B]" />
                 CLEAR
               </button>
             </div>
           </section>
 
-          <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl overflow-hidden mocha-shadow">
-            <div className="p-4 border-b border-[#DFD0BE] bg-[#E9DCCB]/45 flex flex-wrap items-center justify-between gap-3">
+          <section className="bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl overflow-hidden soft-shadow">
+            <div className="p-4 border-b border-[#E2EBF8] bg-[#F8FBFF] flex flex-wrap items-center justify-between gap-3">
               <div className="relative flex-1 min-w-[220px] max-w-md">
-                <Search className="w-4 h-4 text-[#8C7B6B] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={dudiSearch}
                   onChange={(e) => setDudiSearch(e.target.value)}
                   placeholder="Cari nama DUDI atau kota..."
-                  className="w-full pl-9 pr-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
 
@@ -1350,7 +1354,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                   <button
                     type="button"
                     onClick={handleBulkDeleteDudi}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3] hover:bg-[#FBCFE8] border border-[#FBCFE8] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Hapus Terpilih ({selectedDudiIds.length})
@@ -1374,13 +1378,13 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                         },
                       })
                     }
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3] hover:bg-[#FBCFE8] border border-[#FBCFE8] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Hapus Semua Data
                   </button>
                 )}
-                <span className="text-xs text-[#8C7B6B] font-mono-tabular ml-1">
+                <span className="text-xs text-[#64748B] font-mono-tabular ml-1">
                   {filteredDudi.length} / {db.dudi.length}
                 </span>
               </div>
@@ -1389,7 +1393,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#DFD0BE] bg-[#E9DCCB] text-[#2B1D14] font-semibold">
+                  <tr className="border-b border-[#E2EBF8] bg-[#EBF2FC] text-[#1E293B] font-semibold">
                     <th className="py-2.5 px-3 w-10 text-center">
                       <input
                         type="checkbox"
@@ -1405,7 +1409,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                             setSelectedDudiIds
                           )
                         }
-                        className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
+                        className="rounded border-[#E2EBF8] accent-[#6C63FF] cursor-pointer"
                       />
                     </th>
                     <th className="py-2.5 px-3 w-12 text-right">No</th>
@@ -1414,15 +1418,15 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                     <th className="py-2.5 px-3 whitespace-nowrap">CQ Default</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DFD0BE]/80">
+                <tbody className="divide-y divide-[#E2EBF8]/80">
                   {filteredDudi.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-10 text-center text-[#8C7B6B]">
+                      <td colSpan={5} className="py-10 text-center text-[#64748B]">
                         Database DUDI kosong. Tambahkan manual atau unggah Excel/CSV.
                       </td>
                     </tr>
                   ) : (
-                    filteredDudi.map((row) => (
+                    filteredDudi.map((row, idx) => (
                       <tr
                         key={row.id}
                         onClick={() => {
@@ -1435,7 +1439,11 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                           });
                         }}
                         className={`cursor-pointer transition-colors ${
-                          row.id === editingDudiId ? 'bg-[#EFE4D6]' : 'hover:bg-[#EFE4D6]/60'
+                          row.id === editingDudiId
+                            ? 'bg-[#EDE9FE]/55'
+                            : idx % 2 === 1
+                              ? 'bg-[#F8FBFF]/60 hover:bg-[#F4F8FE]'
+                              : 'bg-[#FFFFFF] hover:bg-[#F4F8FE]'
                         }`}
                       >
                         <td
@@ -1448,13 +1456,13 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                             onChange={() =>
                               toggleSelection(row.id, selectedDudiIds, setSelectedDudiIds)
                             }
-                            className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
+                            className="rounded border-[#E2EBF8] accent-[#6C63FF] cursor-pointer"
                           />
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono-tabular text-[#5C493A]">{row.no}</td>
-                        <td className="py-2.5 px-3 font-medium text-[#2B1D14]">{row.nama_dudi}</td>
-                        <td className="py-2.5 px-3 text-[#5C493A]">{row.kota_dudi}</td>
-                        <td className="py-2.5 px-3 text-[#5C493A]">{row.cq_jabatan}</td>
+                        <td className="py-2.5 px-3 text-right font-mono-tabular text-[#64748B]">{row.no}</td>
+                        <td className="py-2.5 px-3 font-medium text-[#1E293B]">{row.nama_dudi}</td>
+                        <td className="py-2.5 px-3 text-[#64748B]">{row.kota_dudi}</td>
+                        <td className="py-2.5 px-3 text-[#64748B]">{row.cq_jabatan}</td>
                       </tr>
                     ))
                   )}
@@ -1468,15 +1476,15 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
       {/* TAB 3: DATABASE CQ / JABATAN PIMPINAN */}
       {subView === 'cq' && (
         <div className="space-y-5">
-          <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-5 mocha-shadow">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#DFD0BE]">
+          <section className="bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl p-5 soft-shadow">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#E2EBF8]">
               <div>
-                <h3 className="text-sm font-semibold text-[#2B1D14]">
+                <h3 className="text-sm font-semibold text-[#1E293B]">
                   {editingCqId
                     ? `Edit Jabatan No. ${nextCqNo}: ${cqJabatanInput}`
                     : 'Tambah / Upload Database CQ / Jabatan Pimpinan'}
                 </h3>
-                <p className="text-[11px] text-[#8C7B6B] mt-0.5">
+                <p className="text-[11px] text-[#64748B] mt-0.5">
                   Kolom Excel: No (otomatis), jabatan (contoh: Pimpinan HRD, Kepala Bagian Umum, Direktur)
                 </p>
               </div>
@@ -1491,7 +1499,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 <button
                   type="button"
                   onClick={() => cqFileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#8E512D] bg-[#EFE4D6] hover:bg-[#E9DCCB] border border-[#A8643A]/35 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#6D28D9] bg-[#EDE9FE] hover:bg-[#DDD6FE] border border-[#DDD6FE] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   Upload Excel/CSV CQ
@@ -1502,9 +1510,9 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                     downloadCqTemplateExcel();
                     onNotify('Template Database CQ / Jabatan diunduh.', 'info');
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#64748B]" />
                   Download Template CQ
                 </button>
               </div>
@@ -1512,16 +1520,16 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
               <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">No (Auto)</label>
+                <label className="block text-xs font-medium text-[#64748B] mb-1">No (Auto)</label>
                 <input
                   type="text"
                   readOnly
                   value={nextCqNo}
-                  className="w-full px-3 py-2 text-sm bg-[#E9DCCB]/55 text-[#5C493A] border border-[#DFD0BE] rounded-lg font-mono-tabular"
+                  className="w-full px-3 py-2 text-sm bg-[#F8FBFF] text-[#64748B] border border-[#E2EBF8] rounded-xl font-mono-tabular"
                 />
               </div>
               <div className="md:col-span-10">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">
+                <label className="block text-xs font-medium text-[#64748B] mb-1">
                   jabatan (CQ / Jabatan Pimpinan)
                 </label>
                 <input
@@ -1529,16 +1537,16 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                   value={cqJabatanInput}
                   onChange={(e) => setCqJabatanInput(e.target.value)}
                   placeholder="Contoh: Pimpinan HRD / Kepala Bagian Umum / Direktur"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-[#DFD0BE]">
+            <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-[#E2EBF8]">
               <button
                 type="button"
                 onClick={handleAddCq}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] rounded-xl soft-cta-shadow cursor-pointer transition-all"
               >
                 <Plus className="w-3.5 h-3.5" />
                 ADD
@@ -1547,7 +1555,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 type="button"
                 onClick={handleUpdateCq}
                 disabled={!editingCqId}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-[#E9DCCB]/60 disabled:text-[#8C7B6B] rounded-lg cursor-pointer disabled:cursor-not-allowed transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#15803D] bg-[#DCFCE7] hover:bg-[#BBF7D0] border border-[#BBF7D0] disabled:bg-[#F8FBFF] disabled:text-[#94A3B8] disabled:border-[#E2EBF8] rounded-xl cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
                 <Save className="w-3.5 h-3.5" />
                 SAVE
@@ -1556,7 +1564,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 type="button"
                 onClick={handleDeleteSingleCq}
                 disabled={!editingCqId}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:bg-[#E9DCCB]/60 disabled:text-[#8C7B6B] rounded-lg cursor-pointer disabled:cursor-not-allowed transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3] hover:bg-[#FBCFE8] border border-[#FBCFE8] disabled:bg-[#F8FBFF] disabled:text-[#94A3B8] disabled:border-[#E2EBF8] rounded-xl cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 DELETE
@@ -1564,24 +1572,24 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
               <button
                 type="button"
                 onClick={clearCqForm}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl cursor-pointer transition-colors"
               >
-                <Eraser className="w-3.5 h-3.5" />
+                <Eraser className="w-3.5 h-3.5 text-[#64748B]" />
                 CLEAR
               </button>
             </div>
           </section>
 
-          <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl overflow-hidden mocha-shadow">
-            <div className="p-4 border-b border-[#DFD0BE] bg-[#E9DCCB]/45 flex flex-wrap items-center justify-between gap-3">
+          <section className="bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl overflow-hidden soft-shadow">
+            <div className="p-4 border-b border-[#E2EBF8] bg-[#F8FBFF] flex flex-wrap items-center justify-between gap-3">
               <div className="relative flex-1 min-w-[220px] max-w-md">
-                <Search className="w-4 h-4 text-[#8C7B6B] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={cqSearch}
                   onChange={(e) => setCqSearch(e.target.value)}
                   placeholder="Cari jabatan pimpinan..."
-                  className="w-full pl-9 pr-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
 
@@ -1590,7 +1598,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                   <button
                     type="button"
                     onClick={handleBulkDeleteCq}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3] hover:bg-[#FBCFE8] border border-[#FBCFE8] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Hapus Terpilih ({selectedCqIds.length})
@@ -1614,13 +1622,13 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                         },
                       })
                     }
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3] hover:bg-[#FBCFE8] border border-[#FBCFE8] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Hapus Semua Data
                   </button>
                 )}
-                <span className="text-xs text-[#8C7B6B] font-mono-tabular ml-1">
+                <span className="text-xs text-[#64748B] font-mono-tabular ml-1">
                   {filteredCq.length} / {db.cqList.length}
                 </span>
               </div>
@@ -1629,7 +1637,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#DFD0BE] bg-[#E9DCCB] text-[#2B1D14] font-semibold">
+                  <tr className="border-b border-[#E2EBF8] bg-[#EBF2FC] text-[#1E293B] font-semibold">
                     <th className="py-2.5 px-3 w-10 text-center">
                       <input
                         type="checkbox"
@@ -1645,22 +1653,22 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                             setSelectedCqIds
                           )
                         }
-                        className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
+                        className="rounded border-[#E2EBF8] accent-[#6C63FF] cursor-pointer"
                       />
                     </th>
                     <th className="py-2.5 px-3 w-16 text-right">No</th>
                     <th className="py-2.5 px-3">jabatan</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DFD0BE]/80">
+                <tbody className="divide-y divide-[#E2EBF8]/80">
                   {filteredCq.length === 0 ? (
                     <tr>
-                      <td colSpan={3} className="py-10 text-center text-[#8C7B6B]">
+                      <td colSpan={3} className="py-10 text-center text-[#64748B]">
                         Database CQ / Jabatan kosong.
                       </td>
                     </tr>
                   ) : (
-                    filteredCq.map((row) => (
+                    filteredCq.map((row, idx) => (
                       <tr
                         key={row.id}
                         onClick={() => {
@@ -1668,7 +1676,11 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                           setCqJabatanInput(row.cq_jabatan);
                         }}
                         className={`cursor-pointer transition-colors ${
-                          row.id === editingCqId ? 'bg-[#EFE4D6]' : 'hover:bg-[#EFE4D6]/60'
+                          row.id === editingCqId
+                            ? 'bg-[#EDE9FE]/55'
+                            : idx % 2 === 1
+                              ? 'bg-[#F8FBFF]/60 hover:bg-[#F4F8FE]'
+                              : 'bg-[#FFFFFF] hover:bg-[#F4F8FE]'
                         }`}
                       >
                         <td
@@ -1681,11 +1693,11 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                             onChange={() =>
                               toggleSelection(row.id, selectedCqIds, setSelectedCqIds)
                             }
-                            className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
+                            className="rounded border-[#E2EBF8] accent-[#6C63FF] cursor-pointer"
                           />
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono-tabular text-[#5C493A]">{row.no}</td>
-                        <td className="py-2.5 px-3 font-medium text-[#2B1D14]">
+                        <td className="py-2.5 px-3 text-right font-mono-tabular text-[#64748B]">{row.no}</td>
+                        <td className="py-2.5 px-3 font-medium text-[#1E293B]">
                           {row.cq_jabatan}
                         </td>
                       </tr>
@@ -1701,15 +1713,15 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
       {/* TAB 4: DATABASE PROGRAM KEAHLIAN */}
       {subView === 'program_keahlian' && (
         <div className="space-y-5">
-          <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-5 mocha-shadow">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#DFD0BE]">
+          <section className="bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl p-5 soft-shadow">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-[#E2EBF8]">
               <div>
-                <h3 className="text-sm font-semibold text-[#2B1D14]">
+                <h3 className="text-sm font-semibold text-[#1E293B]">
                   {editingPkId
                     ? `Edit Program Keahlian No. ${nextPkNo}: ${pkInput}`
                     : 'Tambah / Upload Database Program Keahlian'}
                 </h3>
-                <p className="text-[11px] text-[#8C7B6B] mt-0.5">
+                <p className="text-[11px] text-[#64748B] mt-0.5">
                   Kolom Excel: No (otomatis), program_keahlian (contoh: Teknik Kimia Industri, Kimia Analisis, APL)
                 </p>
               </div>
@@ -1724,7 +1736,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 <button
                   type="button"
                   onClick={() => pkFileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#8E512D] bg-[#EFE4D6] hover:bg-[#E9DCCB] border border-[#A8643A]/35 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#6D28D9] bg-[#EDE9FE] hover:bg-[#DDD6FE] border border-[#DDD6FE] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   Upload Excel/CSV Jurusan
@@ -1735,9 +1747,9 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                     downloadProgramKeahlianTemplateExcel();
                     onNotify('Template Database Program Keahlian diunduh.', 'info');
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg cursor-pointer whitespace-nowrap transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#64748B]" />
                   Download Template Jurusan
                 </button>
               </div>
@@ -1745,16 +1757,16 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
               <div className="md:col-span-2">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">No (Auto)</label>
+                <label className="block text-xs font-medium text-[#64748B] mb-1">No (Auto)</label>
                 <input
                   type="text"
                   readOnly
                   value={nextPkNo}
-                  className="w-full px-3 py-2 text-sm bg-[#E9DCCB]/55 text-[#5C493A] border border-[#DFD0BE] rounded-lg font-mono-tabular"
+                  className="w-full px-3 py-2 text-sm bg-[#F8FBFF] text-[#64748B] border border-[#E2EBF8] rounded-xl font-mono-tabular"
                 />
               </div>
               <div className="md:col-span-10">
-                <label className="block text-xs font-medium text-[#5C493A] mb-1">
+                <label className="block text-xs font-medium text-[#64748B] mb-1">
                   program_keahlian (Program Keahlian / Jurusan)
                 </label>
                 <input
@@ -1762,16 +1774,16 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                   value={pkInput}
                   onChange={(e) => setPkInput(e.target.value)}
                   placeholder="Contoh: Teknik Kimia Industri / Kimia Analisis / APL"
-                  className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-[#DFD0BE]">
+            <div className="flex flex-wrap items-center gap-2 mt-4 pt-4 border-t border-[#E2EBF8]">
               <button
                 type="button"
                 onClick={handleAddPk}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] rounded-xl soft-cta-shadow cursor-pointer transition-all"
               >
                 <Plus className="w-3.5 h-3.5" />
                 ADD
@@ -1780,7 +1792,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 type="button"
                 onClick={handleUpdatePk}
                 disabled={!editingPkId}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-[#E9DCCB]/60 disabled:text-[#8C7B6B] rounded-lg cursor-pointer disabled:cursor-not-allowed transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#15803D] bg-[#DCFCE7] hover:bg-[#BBF7D0] border border-[#BBF7D0] disabled:bg-[#F8FBFF] disabled:text-[#94A3B8] disabled:border-[#E2EBF8] rounded-xl cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
                 <Save className="w-3.5 h-3.5" />
                 SAVE
@@ -1789,7 +1801,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                 type="button"
                 onClick={handleDeleteSinglePk}
                 disabled={!editingPkId}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:bg-[#E9DCCB]/60 disabled:text-[#8C7B6B] rounded-lg cursor-pointer disabled:cursor-not-allowed transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3] hover:bg-[#FBCFE8] border border-[#FBCFE8] disabled:bg-[#F8FBFF] disabled:text-[#94A3B8] disabled:border-[#E2EBF8] rounded-xl cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 DELETE
@@ -1797,24 +1809,24 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
               <button
                 type="button"
                 onClick={clearPkForm}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl cursor-pointer transition-colors"
               >
-                <Eraser className="w-3.5 h-3.5" />
+                <Eraser className="w-3.5 h-3.5 text-[#64748B]" />
                 CLEAR
               </button>
             </div>
           </section>
 
-          <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl overflow-hidden mocha-shadow">
-            <div className="p-4 border-b border-[#DFD0BE] bg-[#E9DCCB]/45 flex flex-wrap items-center justify-between gap-3">
+          <section className="bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl overflow-hidden soft-shadow">
+            <div className="p-4 border-b border-[#E2EBF8] bg-[#F8FBFF] flex flex-wrap items-center justify-between gap-3">
               <div className="relative flex-1 min-w-[220px] max-w-md">
-                <Search className="w-4 h-4 text-[#8C7B6B] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={pkSearch}
                   onChange={(e) => setPkSearch(e.target.value)}
                   placeholder="Cari program keahlian..."
-                  className="w-full pl-9 pr-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
 
@@ -1823,7 +1835,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                   <button
                     type="button"
                     onClick={handleBulkDeletePk}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3] hover:bg-[#FBCFE8] border border-[#FBCFE8] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Hapus Terpilih ({selectedPkIds.length})
@@ -1847,13 +1859,13 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                         },
                       })
                     }
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3] hover:bg-[#FBCFE8] border border-[#FBCFE8] rounded-xl cursor-pointer whitespace-nowrap transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Hapus Semua Data
                   </button>
                 )}
-                <span className="text-xs text-[#8C7B6B] font-mono-tabular ml-1">
+                <span className="text-xs text-[#64748B] font-mono-tabular ml-1">
                   {filteredPk.length} / {db.programKeahlianList.length}
                 </span>
               </div>
@@ -1862,7 +1874,7 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-[#DFD0BE] bg-[#E9DCCB] text-[#2B1D14] font-semibold">
+                  <tr className="border-b border-[#E2EBF8] bg-[#EBF2FC] text-[#1E293B] font-semibold">
                     <th className="py-2.5 px-3 w-10 text-center">
                       <input
                         type="checkbox"
@@ -1878,22 +1890,22 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                             setSelectedPkIds
                           )
                         }
-                        className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
+                        className="rounded border-[#E2EBF8] accent-[#6C63FF] cursor-pointer"
                       />
                     </th>
                     <th className="py-2.5 px-3 w-16 text-right">No</th>
                     <th className="py-2.5 px-3">program_keahlian</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DFD0BE]/80">
+                <tbody className="divide-y divide-[#E2EBF8]/80">
                   {filteredPk.length === 0 ? (
                     <tr>
-                      <td colSpan={3} className="py-10 text-center text-[#8C7B6B]">
+                      <td colSpan={3} className="py-10 text-center text-[#64748B]">
                         Database Program Keahlian kosong.
                       </td>
                     </tr>
                   ) : (
-                    filteredPk.map((row) => (
+                    filteredPk.map((row, idx) => (
                       <tr
                         key={row.id}
                         onClick={() => {
@@ -1901,7 +1913,11 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                           setPkInput(row.program_keahlian);
                         }}
                         className={`cursor-pointer transition-colors ${
-                          row.id === editingPkId ? 'bg-[#EFE4D6]' : 'hover:bg-[#EFE4D6]/60'
+                          row.id === editingPkId
+                            ? 'bg-[#EDE9FE]/55'
+                            : idx % 2 === 1
+                              ? 'bg-[#F8FBFF]/60 hover:bg-[#F4F8FE]'
+                              : 'bg-[#FFFFFF] hover:bg-[#F4F8FE]'
                         }`}
                       >
                         <td
@@ -1914,11 +1930,11 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
                             onChange={() =>
                               toggleSelection(row.id, selectedPkIds, setSelectedPkIds)
                             }
-                            className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
+                            className="rounded border-[#E2EBF8] accent-[#6C63FF] cursor-pointer"
                           />
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono-tabular text-[#5C493A]">{row.no}</td>
-                        <td className="py-2.5 px-3 font-medium text-[#2B1D14]">
+                        <td className="py-2.5 px-3 text-right font-mono-tabular text-[#64748B]">{row.no}</td>
+                        <td className="py-2.5 px-3 font-medium text-[#1E293B]">
                           {row.program_keahlian}
                         </td>
                       </tr>

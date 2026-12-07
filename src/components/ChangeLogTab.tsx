@@ -20,10 +20,10 @@ const ACTION_LABELS: Record<ChangeLogAction, string> = {
 };
 
 const ACTION_STYLES: Record<ChangeLogAction, string> = {
-  CREATE: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  UPDATE: 'bg-[#EFE4D6] text-[#8E512D] border-[#A8643A]/40',
-  DELETE: 'bg-red-50 text-red-800 border-red-200',
-  IMPORT: 'bg-amber-50 text-amber-800 border-amber-200',
+  CREATE: 'bg-[#DCFCE7] text-[#15803D] border-[#BBF7D0]',
+  UPDATE: 'bg-[#EDE9FE] text-[#6D28D9] border-[#DDD6FE]',
+  DELETE: 'bg-[#FCE7F3] text-[#BE185D] border-[#FBCFE8]',
+  IMPORT: 'bg-[#FEF9C3] text-[#A16207] border-[#FEF08A]',
 };
 
 const ENTITY_LABELS: Record<ChangeLogEntity, string> = {
@@ -90,30 +90,30 @@ export const ChangeLogTab: React.FC<ChangeLogTabProps> = ({
   return (
     <div className="space-y-4">
       {/* Header & Summary Strip */}
-      <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-5 mocha-shadow">
+      <section className="bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl p-5 soft-shadow">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-semibold text-[#2B1D14] flex items-center gap-2">
-              <History className="w-4 h-4 text-[#A8643A]" />
+            <h2 className="text-base font-semibold text-[#1E293B] flex items-center gap-2">
+              <History className="w-4 h-4 text-[#6C63FF]" />
               Log Riwayat Perubahan Database Surat &amp; Lampiran
             </h2>
-            <p className="text-xs text-[#8C7B6B] mt-0.5">
+            <p className="text-xs text-[#64748B] mt-0.5">
               Mencatat otomatis waktu, sumber, dan rincian setiap kali data surat atau lampiran dibuat, diedit, dihapus, atau diimpor.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-4 text-xs border border-[#DFD0BE] bg-[#E9DCCB]/60 rounded-lg px-3.5 py-2 font-mono-tabular">
+            <div className="flex items-center gap-4 text-xs border border-[#E2EBF8] bg-[#F8FBFF] rounded-xl px-3.5 py-2 font-mono-tabular">
               <span>
-                Dibuat: <strong className="text-emerald-700">{counts.created}</strong>
+                Dibuat: <strong className="text-[#15803D]">{counts.created}</strong>
               </span>
-              <span className="text-[#DFD0BE]">|</span>
+              <span className="text-[#E2EBF8]">|</span>
               <span>
-                Diedit: <strong className="text-[#8E512D]">{counts.updated}</strong>
+                Diedit: <strong className="text-[#6D28D9]">{counts.updated}</strong>
               </span>
-              <span className="text-[#DFD0BE]">|</span>
+              <span className="text-[#E2EBF8]">|</span>
               <span>
-                Dihapus: <strong className="text-red-700">{counts.deleted}</strong>
+                Dihapus: <strong className="text-[#BE185D]">{counts.deleted}</strong>
               </span>
             </div>
 
@@ -121,7 +121,7 @@ export const ChangeLogTab: React.FC<ChangeLogTabProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmClear(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#BE185D] bg-[#FCE7F3] hover:bg-[#FBCFE8] border border-[#FBCFE8] rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Bersihkan Log
@@ -132,17 +132,17 @@ export const ChangeLogTab: React.FC<ChangeLogTabProps> = ({
       </section>
 
       {/* Filter & Log Table */}
-      <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl overflow-hidden mocha-shadow">
-        <div className="p-4 border-b border-[#DFD0BE] bg-[#E9DCCB]/45 flex flex-wrap items-end justify-between gap-3">
+      <section className="bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl overflow-hidden soft-shadow">
+        <div className="p-4 border-b border-[#E4ECF7] bg-[#F8FBFF] flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-wrap items-end gap-2.5 flex-1">
             <div className="w-full sm:w-40">
-              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
+              <label className="block text-xs font-medium text-[#1E293B] mb-1">
                 Filter Aksi
               </label>
               <select
                 value={filterAction}
                 onChange={(e) => setFilterAction(e.target.value as 'SEMUA' | ChangeLogAction)}
-                className="w-full px-3 py-2 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                className="w-full px-3 py-2 text-xs bg-[#FFFFFF] text-[#1E293B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
               >
                 <option value="SEMUA">Semua Aksi</option>
                 <option value="CREATE">Dibuat (CREATE)</option>
@@ -153,13 +153,13 @@ export const ChangeLogTab: React.FC<ChangeLogTabProps> = ({
             </div>
 
             <div className="w-full sm:w-44">
-              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
+              <label className="block text-xs font-medium text-[#1E293B] mb-1">
                 Kategori Data
               </label>
               <select
                 value={filterEntity}
                 onChange={(e) => setFilterEntity(e.target.value as 'SEMUA' | ChangeLogEntity)}
-                className="w-full px-3 py-2 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                className="w-full px-3 py-2 text-xs bg-[#FFFFFF] text-[#1E293B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
               >
                 <option value="SEMUA">Semua Data</option>
                 <option value="surat">Database Surat</option>
@@ -170,17 +170,17 @@ export const ChangeLogTab: React.FC<ChangeLogTabProps> = ({
             </div>
 
             <div className="flex-1 min-w-[200px]">
-              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
+              <label className="block text-xs font-medium text-[#1E293B] mb-1">
                 Cari Riwayat Perubahan
               </label>
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[#8C7B6B] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari nama DUDI, siswa, nomor surat, atau kolom yang berubah..."
-                  className="w-full pl-8 pr-3 py-2 text-xs bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
+                  className="w-full pl-8 pr-3 py-2 text-xs bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
                 />
               </div>
             </div>
@@ -197,7 +197,7 @@ export const ChangeLogTab: React.FC<ChangeLogTabProps> = ({
             </div>
           </div>
 
-          <span className="text-xs text-[#8C7B6B] font-mono-tabular py-2">
+          <span className="text-xs text-[#64748B] font-mono-tabular py-2">
             {filteredLogs.length} / {logs.length} entri
           </span>
         </div>
@@ -205,17 +205,17 @@ export const ChangeLogTab: React.FC<ChangeLogTabProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-[#DFD0BE] bg-[#E9DCCB] text-[#2B1D14] font-semibold">
+              <tr className="border-b border-[#E2EBF8] bg-[#EBF2FC] text-[#1E293B] font-semibold">
                 <th className="py-2.5 px-4 whitespace-nowrap w-44">Waktu</th>
                 <th className="py-2.5 px-3 whitespace-nowrap w-24">Aksi</th>
                 <th className="py-2.5 px-3 whitespace-nowrap w-40">Target &amp; Sumber</th>
                 <th className="py-2.5 px-4">Ringkasan &amp; Rincian Perubahan</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#DFD0BE]">
+            <tbody className="divide-y divide-[#E4ECF7]">
               {filteredLogs.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="py-12 text-center text-[#8C7B6B]">
+                  <td colSpan={4} className="py-12 text-center text-[#64748B]">
                     {logs.length === 0
                       ? 'Belum ada aktivitas perubahan tercatat. Setiap penambahan, pengeditan, atau penghapusan surat dan lampiran akan otomatis muncul di sini.'
                       : 'Tidak ada log perubahan yang sesuai dengan filter atau pencarian.'}
@@ -225,16 +225,16 @@ export const ChangeLogTab: React.FC<ChangeLogTabProps> = ({
                 filteredLogs.map((entry, idx) => (
                   <tr
                     key={entry.id}
-                    className={`hover:bg-[#EFE4D6] align-top transition-colors ${
-                      idx % 2 === 1 ? 'bg-[#F6EFE6]/55' : 'bg-[#FBF7F2]'
+                    className={`hover:bg-[#F4F8FE] align-top transition-colors ${
+                      idx % 2 === 1 ? 'bg-[#F8FBFF]/60' : 'bg-[#FFFFFF]'
                     }`}
                   >
-                    <td className="py-3 px-4 whitespace-nowrap font-mono-tabular text-[11px] text-[#8C7B6B]">
+                    <td className="py-3 px-4 whitespace-nowrap font-mono-tabular text-[11px] text-[#64748B]">
                       {formatLogTimestamp(entry.timestamp)}
                     </td>
                     <td className="py-3 px-3 whitespace-nowrap">
                       <span
-                        className={`inline-block px-2 py-0.5 text-[11px] font-semibold border rounded-md ${
+                        className={`inline-block px-2 py-0.5 text-[11px] font-semibold border rounded-lg ${
                           ACTION_STYLES[entry.action]
                         }`}
                       >
@@ -242,20 +242,20 @@ export const ChangeLogTab: React.FC<ChangeLogTabProps> = ({
                       </span>
                     </td>
                     <td className="py-3 px-3 whitespace-nowrap">
-                      <div className="font-medium text-[#2B1D14]">
+                      <div className="font-medium text-[#1E293B]">
                         {ENTITY_LABELS[entry.entity]}
                       </div>
-                      <div className="text-[11px] text-[#8C7B6B]">{entry.source}</div>
+                      <div className="text-[11px] text-[#64748B]">{entry.source}</div>
                       {entry.updatedBy && (
-                        <div className="text-[10.5px] text-[#8E512D] font-medium mt-0.5">
+                        <div className="text-[10.5px] text-[#6C63FF] font-medium mt-0.5">
                           Oleh: {entry.updatedBy}
                         </div>
                       )}
                     </td>
                     <td className="py-3 px-4">
-                      <div className="font-semibold text-[#2B1D14]">{entry.summary}</div>
+                      <div className="font-semibold text-[#1E293B]">{entry.summary}</div>
                       {entry.detail && (
-                        <div className="text-[11px] text-[#8C7B6B] mt-0.5 leading-relaxed">
+                        <div className="text-[11px] text-[#64748B] mt-0.5 leading-relaxed">
                           {entry.detail}
                         </div>
                       )}

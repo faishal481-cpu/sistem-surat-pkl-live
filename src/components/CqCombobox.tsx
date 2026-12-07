@@ -17,7 +17,7 @@ export const CqCombobox: React.FC<CqComboboxProps> = ({
   onChange,
   cqList = [],
   placeholder = 'Pilih atau ketik CQ / Jabatan...',
-  inputClassName = 'w-full pl-3 pr-8 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]',
+  inputClassName = 'w-full pl-3 pr-8 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] placeholder:text-[#64748B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]',
   id,
 }) => {
   const [open, setOpen] = useState(false);
@@ -75,14 +75,14 @@ export const CqCombobox: React.FC<CqComboboxProps> = ({
           onClick={() => setOpen((v) => !v)}
           tabIndex={-1}
           aria-label="Tampilkan daftar pilihan CQ / Jabatan"
-          className="absolute right-1.5 p-1 text-[#8C7B6B] hover:text-[#2B1D14] cursor-pointer"
+          className="absolute right-1.5 p-1 text-[#64748B] hover:text-[#1E293B] cursor-pointer"
         >
           <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
       </div>
 
       {open && options.length > 0 && (
-        <div className="absolute left-0 right-0 z-40 mt-1 max-h-56 overflow-y-auto bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl shadow-lg divide-y divide-[#DFD0BE]/60">
+        <div className="absolute left-0 right-0 z-40 mt-1 max-h-56 overflow-y-auto bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl soft-shadow divide-y divide-[#E4ECF7]">
           {options.map((opt) => {
             const isSelected = normalizeText(value) === normalizeText(opt);
             return (
@@ -96,12 +96,12 @@ export const CqCombobox: React.FC<CqComboboxProps> = ({
                 }}
                 className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-[#EFE4D6] text-[#8E512D] font-semibold'
-                    : 'text-[#2B1D14] hover:bg-[#EFE4D6]/60'
+                    ? 'bg-[#EDE9FE] text-[#6D28D9] font-semibold'
+                    : 'text-[#1E293B] hover:bg-[#F4F8FE]'
                 }`}
               >
                 <span className="truncate">{opt}</span>
-                {isSelected && <Check className="w-3.5 h-3.5 text-[#A8643A] shrink-0" />}
+                {isSelected && <Check className="w-3.5 h-3.5 text-[#6C63FF] shrink-0" />}
               </button>
             );
           })}

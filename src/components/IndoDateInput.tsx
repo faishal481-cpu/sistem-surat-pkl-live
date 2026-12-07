@@ -140,7 +140,7 @@ export const IndoDateInput: React.FC<IndoDateInputProps> = ({
   return (
     <div ref={wrapperRef} className="relative">
       {label && (
-        <label className="block text-xs font-medium text-[#2B1D14] mb-1">{label}</label>
+        <label className="block text-xs font-medium text-[#1E293B] mb-1">{label}</label>
       )}
       <div className="relative flex items-center gap-1.5">
         <div className="relative flex-1 min-w-0">
@@ -151,7 +151,7 @@ export const IndoDateInput: React.FC<IndoDateInputProps> = ({
             onFocus={openCalendar}
             onChange={(e) => onChange(e.target.value)}
             placeholder={placeholder}
-            className={`w-full bg-[#FBF7F2] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A] text-[#2B1D14] placeholder:text-[#8C7B6B] ${
+            className={`w-full bg-[#FFFFFF] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF] text-[#1E293B] placeholder:text-[#64748B] ${
               compact ? 'px-2.5 py-2 text-xs' : 'px-3 py-2 text-sm'
             } ${allowClear && value ? 'pr-7' : ''}`}
           />
@@ -161,7 +161,7 @@ export const IndoDateInput: React.FC<IndoDateInputProps> = ({
               onClick={() => onChange('')}
               title="Kosongkan tanggal"
               aria-label="Kosongkan tanggal"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-[#8C7B6B] hover:text-[#2B1D14] cursor-pointer"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#1E293B] cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -172,10 +172,10 @@ export const IndoDateInput: React.FC<IndoDateInputProps> = ({
           onClick={handleToggleCalendar}
           title="Pilih tanggal dari kalender"
           aria-expanded={isOpen}
-          className={`px-2.5 py-2 border rounded-lg transition-colors shrink-0 cursor-pointer ${
+          className={`px-2.5 py-2 border rounded-xl transition-colors shrink-0 cursor-pointer ${
             isOpen
-              ? 'bg-[#EFE4D6] border-[#A8643A] text-[#8E512D]'
-              : 'bg-[#E9DCCB]/75 hover:bg-[#EFE4D6] border-[#DFD0BE] text-[#2B1D14]'
+              ? 'bg-[#EDE9FE] border-[#6C63FF] text-[#6D28D9]'
+              : 'bg-[#F8FBFF] hover:bg-[#EDE9FE]/60 border-[#E2EBF8] text-[#1E293B]'
           }`}
         >
           <Calendar className="w-4 h-4" />
@@ -183,13 +183,13 @@ export const IndoDateInput: React.FC<IndoDateInputProps> = ({
       </div>
 
       {isOpen && (
-        <div className="absolute right-0 z-40 mt-1.5 w-72 bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl shadow-lg p-3">
+        <div className="absolute right-0 z-40 mt-1.5 w-72 bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl soft-shadow p-3">
           {/* Month / Year Navigation */}
-          <div className="flex items-center justify-between gap-1.5 pb-2.5 mb-2 border-b border-[#DFD0BE]">
+          <div className="flex items-center justify-between gap-1.5 pb-2.5 mb-2 border-b border-[#E4ECF7]">
             <button
               type="button"
               onClick={handlePrevMonth}
-              className="p-1.5 text-[#8C7B6B] hover:text-[#2B1D14] hover:bg-[#EFE4D6] rounded-lg cursor-pointer"
+              className="p-1.5 text-[#64748B] hover:text-[#1E293B] hover:bg-[#F4F8FE] rounded-xl cursor-pointer"
               aria-label="Bulan sebelumnya"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -199,7 +199,7 @@ export const IndoDateInput: React.FC<IndoDateInputProps> = ({
               <select
                 value={viewMonth}
                 onChange={(e) => setViewMonth(Number(e.target.value))}
-                className="px-1.5 py-1 text-xs font-semibold text-[#2B1D14] bg-[#F6EFE6] border border-[#DFD0BE] rounded-lg cursor-pointer"
+                className="px-1.5 py-1 text-xs font-semibold text-[#1E293B] bg-[#F8FBFF] border border-[#E2EBF8] rounded-lg cursor-pointer"
               >
                 {BULAN_INDO.map((nama, idx) => (
                   <option key={nama} value={idx}>
@@ -210,7 +210,7 @@ export const IndoDateInput: React.FC<IndoDateInputProps> = ({
               <select
                 value={viewYear}
                 onChange={(e) => setViewYear(Number(e.target.value))}
-                className="px-1.5 py-1 text-xs font-semibold text-[#2B1D14] bg-[#F6EFE6] border border-[#DFD0BE] rounded-lg font-mono-tabular cursor-pointer"
+                className="px-1.5 py-1 text-xs font-semibold text-[#1E293B] bg-[#F8FBFF] border border-[#E2EBF8] rounded-lg font-mono-tabular cursor-pointer"
               >
                 {yearOptions.map((y) => (
                   <option key={y} value={y}>
@@ -223,7 +223,7 @@ export const IndoDateInput: React.FC<IndoDateInputProps> = ({
             <button
               type="button"
               onClick={handleNextMonth}
-              className="p-1.5 text-[#8C7B6B] hover:text-[#2B1D14] hover:bg-[#EFE4D6] rounded-lg cursor-pointer"
+              className="p-1.5 text-[#64748B] hover:text-[#1E293B] hover:bg-[#F4F8FE] rounded-xl cursor-pointer"
               aria-label="Bulan berikutnya"
             >
               <ChevronRight className="w-4 h-4" />
@@ -233,7 +233,7 @@ export const IndoDateInput: React.FC<IndoDateInputProps> = ({
           {/* Weekday Headers */}
           <div className="grid grid-cols-7 gap-1 text-center mb-1">
             {HARI_SINGKAT.map((h) => (
-              <div key={h} className="text-[11px] font-semibold text-[#8C7B6B] py-1">
+              <div key={h} className="text-[11px] font-semibold text-[#64748B] py-1">
                 {h}
               </div>
             ))}
@@ -262,12 +262,12 @@ export const IndoDateInput: React.FC<IndoDateInputProps> = ({
                   key={day}
                   type="button"
                   onClick={() => handleSelectDay(day)}
-                  className={`h-8 rounded-lg text-xs font-mono-tabular transition-colors cursor-pointer ${
+                  className={`h-8 rounded-xl text-xs font-mono-tabular transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-[#A8643A] text-[#F6EFE6] font-semibold'
+                      ? 'bg-[#6C63FF] text-white font-semibold'
                       : isToday
-                        ? 'bg-[#EFE4D6] text-[#8E512D] border border-[#A8643A]/40 font-semibold hover:bg-[#E9DCCB]'
-                        : 'text-[#2B1D14] hover:bg-[#EFE4D6]'
+                        ? 'bg-[#EDE9FE] text-[#6D28D9] border border-[#DDD6FE] font-semibold hover:bg-[#DDD6FE]'
+                        : 'text-[#1E293B] hover:bg-[#F4F8FE]'
                   }`}
                 >
                   {day}
@@ -277,18 +277,18 @@ export const IndoDateInput: React.FC<IndoDateInputProps> = ({
           </div>
 
           {/* Footer Shortcuts */}
-          <div className="flex items-center justify-between pt-2.5 mt-2 border-t border-[#DFD0BE]">
+          <div className="flex items-center justify-between pt-2.5 mt-2 border-t border-[#E4ECF7]">
             <button
               type="button"
               onClick={handleSelectToday}
-              className="text-xs font-medium text-[#A8643A] hover:text-[#8E512D] cursor-pointer"
+              className="text-xs font-medium text-[#6C63FF] hover:text-[#5A52E8] cursor-pointer"
             >
               Hari Ini
             </button>
             <button
               type="button"
               onClick={() => setIsOpen(false)}
-              className="text-xs font-medium text-[#8C7B6B] hover:text-[#2B1D14] cursor-pointer"
+              className="text-xs font-medium text-[#64748B] hover:text-[#1E293B] cursor-pointer"
             >
               Tutup
             </button>

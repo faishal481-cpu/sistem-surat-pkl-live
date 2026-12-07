@@ -65,26 +65,26 @@ export const BlockingUpdateModal: React.FC<BlockingUpdateModalProps> = ({ update
       aria-modal="true"
       aria-labelledby="blocking-update-title"
       aria-describedby="blocking-update-desc"
-      className="fixed inset-0 z-[9999] bg-[#2B1D14]/65 backdrop-blur-sm pointer-events-auto flex items-center justify-center p-4 select-none"
+      className="fixed inset-0 z-[9999] bg-[#1E293B]/45 backdrop-blur-sm pointer-events-auto flex items-center justify-center p-4 select-none"
     >
       <div
-        className="w-full max-w-md bg-[#FBF7F2] border border-[#DFD0BE] rounded-2xl shadow-2xl p-6 sm:p-7 text-center"
+        className="w-full max-w-md bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl shadow-2xl p-6 sm:p-7 text-center"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mx-auto mb-4 w-14 h-14 rounded-full bg-[#EFE4D6] border-2 border-[#A8643A]/40 flex items-center justify-center">
-          <AlertTriangle className="w-7 h-7 text-[#A8643A]" />
+        <div className="mx-auto mb-4 w-14 h-14 rounded-2xl bg-[#EDE9FE] border border-[#DDD6FE] flex items-center justify-center">
+          <AlertTriangle className="w-7 h-7 text-[#6D28D9]" />
         </div>
 
         <h2
           id="blocking-update-title"
-          className="text-lg font-bold text-[#2B1D14] tracking-tight"
+          className="text-lg font-bold text-[#1E293B] tracking-tight"
         >
           Pembaruan Sistem Tersedia
         </h2>
 
         <p
           id="blocking-update-desc"
-          className="mt-3 text-sm text-[#8C7B6B] leading-relaxed"
+          className="mt-3 text-sm text-[#64748B] leading-relaxed"
         >
           Aplikasi telah diperbarui (GitHub / Netlify / Firebase). Halaman dikunci
           sementara untuk mencegah kesalahan penyimpanan data. Silakan muat ulang
@@ -97,7 +97,7 @@ export const BlockingUpdateModal: React.FC<BlockingUpdateModalProps> = ({ update
             type="button"
             disabled={isReloading}
             onClick={handleRefreshClick}
-            className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 text-sm font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] disabled:opacity-60 rounded-lg shadow-md transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#A8643A] focus:ring-offset-2"
+            className="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 text-sm font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] disabled:opacity-60 rounded-xl soft-cta-shadow transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#6C63FF] focus:ring-offset-2"
           >
             {isReloading ? (
               <>

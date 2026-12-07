@@ -35,24 +35,26 @@ export class ErrorBoundary extends React.Component<
   override render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#F6EFE6] flex items-center justify-center p-6">
-          <div className="max-w-lg w-full bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl shadow-sm p-6 space-y-4">
+        <div className="min-h-screen bg-gradient-to-br from-[#EEF4FC] to-[#F6F9FE] flex items-center justify-center p-6">
+          <div className="max-w-lg w-full bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl soft-shadow p-6 space-y-4">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="w-6 h-6 text-red-600 shrink-0 mt-0.5" />
+              <div className="w-9 h-9 rounded-xl bg-[#FCE7F3] text-[#BE185D] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
               <div>
-                <h1 className="text-base font-semibold text-[#2B1D14]">
+                <h1 className="text-base font-semibold text-[#1E293B]">
                   Terjadi Gangguan pada Aplikasi
                 </h1>
-                <p className="text-xs text-[#8C7B6B] mt-1 leading-relaxed">
+                <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
                   {this.state.message}
                 </p>
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#DFD0BE]">
+            <div className="flex justify-end gap-2 pt-3 border-t border-[#E2EBF8]">
               <button
                 type="button"
                 onClick={() => window.location.reload()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] rounded-xl soft-cta-shadow cursor-pointer transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 Muat Ulang Aplikasi
