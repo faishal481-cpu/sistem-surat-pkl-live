@@ -336,6 +336,22 @@ export function buildPengantarNarasiPreset(
   return buildDefaultPengantarNarasi(sekolah, tahun);
 }
 
+export function resolvePengantarNarasiTemplate(params: {
+  customTemplate?: string;
+  namaSekolah: string;
+  tahunPkl: string;
+  namaDudi?: string;
+}): string {
+  const base = (params.customTemplate || '').trim()
+    ? params.customTemplate!
+    : buildDefaultPengantarNarasi(params.namaSekolah, params.tahunPkl);
+  const dudi = (params.namaDudi || '').trim();
+  if (dudi && /\[Nama DUDI\]/i.test(base)) {
+    return base.replace(/\[Nama DUDI\]/gi, dudi);
+  }
+  return base;
+}
+
 export function formatCityDisplay(city: string | undefined | null): string {
   const trimmed = (city || '').trim();
   if (!trimmed) return '';

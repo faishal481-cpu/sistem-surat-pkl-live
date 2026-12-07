@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calculator, Edit3, Eraser, Plus, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
+import { Calculator, Edit3, Eraser, Plus, Printer, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
 import {
   CqJabatanItem,
   Dudi,
@@ -57,6 +57,7 @@ interface DatabaseSuratTabProps {
   onSaveAll: (nextList: SuratRecord[]) => void;
   onDeleteArchives?: (suratIds: string[]) => void;
   onOpenInUnifiedForm: (surat: SuratRecord) => void;
+  onPreviewPrintSurat?: (surat: SuratRecord) => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -100,6 +101,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
   onSaveAll,
   onDeleteArchives,
   onOpenInUnifiedForm,
+  onPreviewPrintSurat,
   onNotify,
 }) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -115,6 +117,9 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
 
   const [searchCriteria, setSearchCriteria] = useState<
     'semua' | 'dudi' | 'kota_dudi' | 'gel_pkl' | 'program_keahlian' | 'nomor'
+  >('semua');
+  const [jenisFilter, setJenisFilter] = useState<
+    'semua' | 'permohonan' | 'pengantar' | 'penarikan'
   >('semua');
   const [searchQuery, setSearchQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
@@ -419,12 +424,45 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
     if (targets.length > 0) setDeleteTargets(targets);
   };
 
+  const jenisCounts = useMemo(() => {
+    let permohonan = 0;
+    let pengantar = 0;
+    let penarikan = 0;
+    suratList.forEach((item) => {
+      const stage = inferSuratStage(item);
+      if (stage === 'permohonan') permohonan += 1;
+      else if (stage === 'pengantar') pengantar += 1;
+      else if (stage === 'penarikan') penarikan += 1;
+      else if (stage === 'keduanya') {
+        permohonan += 1;
+        pengantar += 1;
+      }
+    });
+    return {
+      semua: suratList.length,
+      permohonan,
+      pengantar,
+      penarikan,
+    };
+  }, [suratList]);
+
   const filteredSurat = useMemo(() => {
     const q = normalizeText(appliedQuery || searchQuery);
     const targetDateObj = filterDate ? parseIndoDate(filterDate) : null;
     const targetDateKey = filterDate ? normalizeIndoDateKey(filterDate) : '';
 
     return suratList.filter((item) => {
+      const stage = inferSuratStage(item);
+      if (jenisFilter === 'permohonan' && stage !== 'permohonan' && stage !== 'keduanya') {
+        return false;
+      }
+      if (jenisFilter === 'pengantar' && stage !== 'pengantar' && stage !== 'keduanya') {
+        return false;
+      }
+      if (jenisFilter === 'penarikan' && stage !== 'penarikan') {
+        return false;
+      }
+
       if (filterDate) {
         const matchExactDate =
           normalizeIndoDateKey(item.tanggal_awal_pkl) === targetDateKey ||
@@ -474,7 +512,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
         normalizeText(item.nomor_surat_penarikan).includes(q)
       );
     });
-  }, [suratList, searchCriteria, searchQuery, appliedQuery, filterDate]);
+  }, [suratList, jenisFilter, searchCriteria, searchQuery, appliedQuery, filterDate]);
 
   const dudiOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -944,8 +982,74 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
         </div>
       </section>
 
-      {/* Search, Bulk Actions & Table Section */}
+      {/* Search, Quick Filter Tabs, Bulk Actions & Table Section */}
       <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        {/* 4 Quick Filter Tabs per Jenis Surat */}
+        <div className="px-4 py-3 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filter Jenis Surat">
+            {(
+              [
+                {
+                  id: 'semua' as const,
+                  label: 'Semua Surat',
+                  count: jenisCounts.semua,
+                  activeCls: 'bg-slate-900 text-white border-slate-900',
+                  badgeCls: 'bg-white/20 text-white',
+                },
+                {
+                  id: 'permohonan' as const,
+                  label: 'Surat Permohonan',
+                  count: jenisCounts.permohonan,
+                  activeCls: 'bg-amber-600 text-white border-amber-600',
+                  badgeCls: 'bg-white/25 text-white',
+                },
+                {
+                  id: 'pengantar' as const,
+                  label: 'Surat Pengantar',
+                  count: jenisCounts.pengantar,
+                  activeCls: 'bg-blue-700 text-white border-blue-700',
+                  badgeCls: 'bg-white/25 text-white',
+                },
+                {
+                  id: 'penarikan' as const,
+                  label: 'Surat Penarikan / Pamitan',
+                  count: jenisCounts.penarikan,
+                  activeCls: 'bg-teal-700 text-white border-teal-700',
+                  badgeCls: 'bg-white/25 text-white',
+                },
+              ] as const
+            ).map((tab) => {
+              const isActive = jenisFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setJenisFilter(tab.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                    isActive
+                      ? tab.activeCls
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`px-1.5 py-0.5 text-[10.5px] font-mono-tabular rounded ${
+                      isActive ? tab.badgeCls : 'bg-slate-200/80 text-slate-700'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <span className="text-[11px] text-slate-500">
+            Centang kotak di kiri lalu klik <strong>Hapus Terpilih</strong> di kanan bila ingin menghapus arsip.
+          </span>
+        </div>
+
         <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-wrap items-end gap-2.5 flex-1">
             <div className="w-full sm:w-44">
@@ -1055,22 +1159,25 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                   />
                 </th>
                 <th className="py-2.5 px-3 w-12 text-right">NO</th>
-                <th className="py-2.5 px-3 whitespace-nowrap">Gel</th>
-                <th className="py-2.5 px-3 whitespace-nowrap">Tgl Pengantar</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Aksi</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Gelombang</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Jenis Surat</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Nomor Surat</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Tanggal Surat</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">CQ / Jabatan</th>
                 <th className="py-2.5 px-3 min-w-[190px]">DUDI &amp; Kota</th>
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">Jml</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Pelaksanaan PKL</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">Program Keahlian</th>
-                <th className="py-2.5 px-3 whitespace-nowrap text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               {filteredSurat.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-10 text-center text-slate-500">
-                    Riwayat Database Surat kosong.
+                  <td colSpan={12} className="py-10 text-center text-slate-500">
+                    {suratList.length === 0
+                      ? 'Riwayat Database Surat kosong.'
+                      : 'Tidak ada data surat yang sesuai dengan filter jenis surat atau pencarian saat ini.'}
                   </td>
                 </tr>
               ) : (
@@ -1111,21 +1218,35 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                       <td className="py-2.5 px-3 text-right font-mono-tabular font-medium">
                         {row.no}
                       </td>
+                      <td
+                        className="py-2.5 px-3 whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onOpenInUnifiedForm(row)}
+                            title="Edit surat di Input Terpadu & Preview"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            Edit
+                          </button>
+                          {onPreviewPrintSurat && (
+                            <button
+                              type="button"
+                              onClick={() => onPreviewPrintSurat(row)}
+                              title="Buka Cetak / Preview PDF"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded cursor-pointer"
+                            >
+                              <Printer className="w-3 h-3" />
+                              Cetak / PDF
+                            </button>
+                          )}
+                        </div>
+                      </td>
                       <td className="py-2.5 px-3 whitespace-nowrap font-medium">
                         <div>{inferred === 'penarikan' ? '-' : row.gel_pkl}</div>
-                        <div
-                          className={`text-[10px] font-semibold uppercase tracking-wide ${
-                            inferred === 'penarikan' ? 'text-teal-700' : 'text-slate-500'
-                          }`}
-                        >
-                          {inferred === 'penarikan'
-                            ? 'Penarikan'
-                            : inferred === 'permohonan'
-                              ? 'Permohonan'
-                              : inferred === 'pengantar'
-                                ? 'Pengantar'
-                                : 'Gabungan'}
-                        </div>
                         {Array.isArray(row.rincian_kelompok) &&
                           row.rincian_kelompok.length > 1 && (
                             <span className="inline-block mt-0.5 px-1.5 py-0.5 text-[9.5px] font-semibold bg-blue-50 text-blue-800 border border-blue-200 rounded">
@@ -1134,11 +1255,25 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                           )}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
-                        {inferred === 'penarikan'
-                          ? row.tanggal_surat_penarikan || '-'
-                          : inferred === 'permohonan'
-                            ? row.tanggal_surat_permohonan || row.tanggal_surat_pengantar
-                            : row.tanggal_surat_pengantar || row.tanggal_surat_permohonan}
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-[10.5px] font-semibold border ${
+                            inferred === 'penarikan'
+                              ? 'bg-teal-50 text-teal-800 border-teal-200'
+                              : inferred === 'permohonan'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : inferred === 'pengantar'
+                                  ? 'bg-blue-50 text-blue-800 border-blue-200'
+                                  : 'bg-slate-100 text-slate-800 border-slate-300'
+                          }`}
+                        >
+                          {inferred === 'penarikan'
+                            ? 'Surat Penarikan'
+                            : inferred === 'permohonan'
+                              ? 'Surat Permohonan'
+                              : inferred === 'pengantar'
+                                ? 'Surat Pengantar'
+                                : 'Permohonan & Pengantar'}
+                        </span>
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap font-mono-tabular text-slate-800">
                         {inferred === 'penarikan'
@@ -1146,6 +1281,13 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                           : inferred === 'permohonan'
                             ? row.nomor_surat_permohonan || row.nomor_surat_pengantar
                             : row.nomor_surat_pengantar || row.nomor_surat_permohonan}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        {inferred === 'penarikan'
+                          ? row.tanggal_surat_penarikan || '-'
+                          : inferred === 'permohonan'
+                            ? row.tanggal_surat_permohonan || row.tanggal_surat_pengantar
+                            : row.tanggal_surat_pengantar || row.tanggal_surat_permohonan}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">{row.cq_jabatan}</td>
                       <td className="py-2.5 px-3">
@@ -1189,30 +1331,6 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                         {inferred === 'penarikan'
                           ? row.alamat_dudi || 'Tanpa Lampiran'
                           : row.program_keahlian}
-                      </td>
-                      <td
-                        className="py-2.5 px-3 text-right whitespace-nowrap"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onOpenInUnifiedForm(row)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
-                          >
-                            <Edit3 className="w-3 h-3" />
-                            Edit Terpadu
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTargets([row])}
-                            title="Hapus Arsip Surat Permanen"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded cursor-pointer"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            Hapus Surat
-                          </button>
-                        </div>
                       </td>
                     </tr>
                   );

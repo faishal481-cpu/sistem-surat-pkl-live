@@ -28,9 +28,11 @@ import {
   AppDatabase,
   DatasetKey,
   LastEditInfo,
+  LetterPreferences,
   SchoolSettings,
   SyncSliceKey,
 } from '../types';
+import { saveStoredDefaultPengantarNarasi } from './storage';
 
 export const DATASET_KEYS: DatasetKey[] = [
   'siswa',
@@ -43,13 +45,19 @@ export const DATASET_KEYS: DatasetKey[] = [
   'changeLogs',
 ];
 
-export const ALL_SYNC_SLICES: SyncSliceKey[] = [...DATASET_KEYS, 'settings', 'assets'];
+export const ALL_SYNC_SLICES: SyncSliceKey[] = [
+  ...DATASET_KEYS,
+  'settings',
+  'assets',
+  'letterPrefs',
+];
 
 export type CloudSyncState = 'offline' | 'syncing' | 'synced' | 'error';
 
 export interface CloudSyncPatch {
   datasets?: Partial<Pick<AppDatabase, DatasetKey>>;
   settingsPatch?: Partial<SchoolSettings>;
+  letterPrefsPatch?: LetterPreferences;
   timestamps: Partial<Record<SyncSliceKey, number>>;
   lastEditInfo?: LastEditInfo;
   isRemote?: boolean;
@@ -361,6 +369,41 @@ async function executePushSlice(params: {
     return;
   }
 
+  if (slice === 'letterPrefs') {
+    const path = `users/${uid}/settings/letter_preferences`;
+    const ref = doc(db, 'users', uid, 'settings', 'letter_preferences');
+    const prefText = clampString(dbState.letterPrefs?.defaultPengantarNarasi || '', 4000);
+    try {
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        await setDoc(ref, {
+          ownerId: uid,
+          defaultPengantarNarasi: prefText,
+          last_updated: timestamp,
+          updatedByEmail: email,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await updateDoc(ref, {
+          defaultPengantarNarasi: prefText,
+          last_updated: timestamp,
+          updatedByEmail: email,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      if (isPermissionDeniedError(error)) {
+        console.warn(
+          'Dokumen "settings/letter_preferences" belum diizinkan oleh firestore.rules live project. Template narasi tetap tersimpan aman di penyimpanan lokal.'
+        );
+        return;
+      }
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+    return;
+  }
+
   // Dataset list slice
   const datasetKey: DatasetKey = slice;
   const path = `users/${uid}/datasets/${datasetKey}`;
@@ -585,6 +628,7 @@ export async function pushAllLocalToCloud(params: {
     changeLogs: dbState.lastUpdatedMap?.changeLogs || now,
     settings: dbState.lastUpdatedMap?.settings || now,
     assets: dbState.lastUpdatedMap?.assets || now,
+    letterPrefs: dbState.lastUpdatedMap?.letterPrefs || now,
   };
 
   if (forceNewTimestamp) {
@@ -679,9 +723,24 @@ export async function reconcileCloudOnConnect(params: {
     handleFirestoreError(error, OperationType.GET, assetsPath);
   }
 
+  let letterPrefsCloud: Record<string, unknown> | null = null;
+  const letterPrefsPath = `users/${uid}/settings/letter_preferences`;
+  try {
+    const lpSnap = await fetchDocSmart(
+      doc(db, 'users', uid, 'settings', 'letter_preferences'),
+      forceFromServer
+    );
+    if (lpSnap.exists()) letterPrefsCloud = lpSnap.data() as Record<string, unknown>;
+  } catch (error) {
+    if (!isPermissionDeniedError(error)) {
+      handleFirestoreError(error, OperationType.GET, letterPrefsPath);
+    }
+  }
+
   const localDb = getLocalDb();
   const datasetsPatch: Partial<Pick<AppDatabase, DatasetKey>> = {};
   let settingsPatch: Partial<SchoolSettings> | undefined;
+  let letterPrefsPatch: LetterPreferences | undefined;
   const nextTimestamps: Partial<Record<SyncSliceKey, number>> = {};
   const updatedSlices: SyncSliceKey[] = [];
   const toUpload: Array<{ slice: SyncSliceKey; ts: number }> = [];
@@ -809,15 +868,59 @@ export async function reconcileCloudOnConnect(params: {
     toUpload.push({ slice: 'assets', ts: uploadTs });
   }
 
+  // Letter Preferences slice (custom default Pengantar narrative)
+  const lpKnownServerMs = lastServerUpdatedAtMap.get(sliceKey(uid, 'letterPrefs')) || 0;
+  const localLpTs = Number(
+    localDb.lastUpdatedMap?.letterPrefs || localDb.letterPrefs?.updatedAt || 0
+  );
+  const cloudLpTs = Number(letterPrefsCloud?.last_updated || 0);
+  const cloudLpServerMs = getTimestampMillis(letterPrefsCloud?.updatedAt);
+  trackLatestEdit('letterPrefs', letterPrefsCloud, user.email || '');
+  const lpServerNewer =
+    Boolean(forceFromServer) &&
+    cloudLpServerMs > lpKnownServerMs &&
+    getInFlightCount(uid, 'letterPrefs') === 0;
+
+  if (
+    letterPrefsCloud &&
+    (cloudLpTs > localLpTs ||
+      (localLpTs === 0 && cloudLpServerMs > 0) ||
+      lpServerNewer)
+  ) {
+    const appliedTs = Math.max(
+      cloudLpTs,
+      cloudLpServerMs,
+      localLpTs + (lpServerNewer ? 1 : 0),
+      1
+    );
+    const syncedNarasi = String(letterPrefsCloud.defaultPengantarNarasi ?? '');
+    letterPrefsPatch = {
+      defaultPengantarNarasi: syncedNarasi,
+      updatedAt: appliedTs,
+    };
+    saveStoredDefaultPengantarNarasi(syncedNarasi, appliedTs);
+    nextTimestamps.letterPrefs = appliedTs;
+    updatedSlices.push('letterPrefs');
+  } else if (
+    (localDb.letterPrefs?.defaultPengantarNarasi || localLpTs > 0) &&
+    (!letterPrefsCloud || (localLpTs > cloudLpTs && !lpServerNewer))
+  ) {
+    const uploadTs = localLpTs > 0 ? localLpTs : Date.now();
+    nextTimestamps.letterPrefs = uploadTs;
+    toUpload.push({ slice: 'letterPrefs', ts: uploadTs });
+  }
+
   if (
     Object.keys(datasetsPatch).length > 0 ||
     settingsPatch ||
+    letterPrefsPatch ||
     Object.keys(nextTimestamps).length > 0 ||
     latestCloudEdit
   ) {
     onApplyCloudPatch({
       datasets: Object.keys(datasetsPatch).length > 0 ? datasetsPatch : undefined,
       settingsPatch,
+      letterPrefsPatch,
       timestamps: nextTimestamps,
       lastEditInfo: latestCloudEdit,
       isRemote: false,
@@ -1103,11 +1206,73 @@ export function subscribeCloudWorkspace(params: {
     }
   );
 
+  const letterPrefsPath = `users/${uid}/settings/letter_preferences`;
+  const unsubLetterPrefs = onSnapshot(
+    doc(db, 'users', uid, 'settings', 'letter_preferences'),
+    (docSnap) => {
+      if (!docSnap.exists() || docSnap.metadata.hasPendingWrites) return;
+      const k = sliceKey(uid, 'letterPrefs');
+      const data = docSnap.data();
+      const cloudTs = Number(data?.last_updated || 0);
+      const serverMs = getTimestampMillis(data?.updatedAt);
+      const lastKnownServerMs = lastServerUpdatedAtMap.get(k) || 0;
+      const lastPushedTs = lastPushedClientTsMap.get(k) || 0;
+
+      if (serverMs > lastKnownServerMs) {
+        lastServerUpdatedAtMap.set(k, serverMs);
+      }
+
+      const editInfo: LastEditInfo = {
+        updatedBy: String(data?.updatedByEmail || user.email || 'Admin PKL'),
+        updatedAt: Math.max(cloudTs, serverMs, Date.now()),
+        slice: 'letterPrefs',
+      };
+
+      if (cloudTs > 0 && cloudTs === lastPushedTs) {
+        onSyncActivity?.({ timestamp: Date.now(), editInfo });
+        return;
+      }
+      if (getInFlightCount(uid, 'letterPrefs') > 0) return;
+
+      const localDb = getLocalDb();
+      const localTs = Number(
+        localDb.lastUpdatedMap?.letterPrefs || localDb.letterPrefs?.updatedAt || 0
+      );
+      const isNewerByClient = cloudTs > localTs;
+      const isNewerByServer = serverMs > 0 && serverMs > lastKnownServerMs;
+
+      if (isNewerByClient || isNewerByServer) {
+        const appliedTs = Math.max(cloudTs, localTs + 1);
+        const syncedNarasi = String(data.defaultPengantarNarasi ?? '');
+        saveStoredDefaultPengantarNarasi(syncedNarasi, appliedTs);
+        onApplyCloudPatch({
+          letterPrefsPatch: {
+            defaultPengantarNarasi: syncedNarasi,
+            updatedAt: appliedTs,
+          },
+          timestamps: { letterPrefs: appliedTs },
+          lastEditInfo: editInfo,
+          isRemote: true,
+          updatedSlices: ['letterPrefs'],
+        });
+        onSyncActivity?.({ timestamp: Date.now(), editInfo });
+      }
+    },
+    (error) => {
+      if (isPermissionDeniedError(error)) {
+        return;
+      }
+      const info = reportFirestoreError(error, OperationType.GET, letterPrefsPath);
+      onSyncError?.(info.error);
+    }
+  );
+
   return () => {
     disposed = true;
     unsubDatasetsPrimary?.();
     perDocUnsubs.forEach((u) => u());
     unsubSettings();
     unsubAssets();
+    unsubLetterPrefs();
   };
 }

@@ -103,7 +103,12 @@ import {
   deduplicateStudentDatabase,
   matchesCanonicalStudentIdentity,
 } from './utils/studentDeduplication';
-import { loadDatabase, resetDatabaseToSeed, saveDatabase } from './utils/storage';
+import {
+  loadDatabase,
+  resetDatabaseToSeed,
+  saveDatabase,
+  saveStoredDefaultPengantarNarasi,
+} from './utils/storage';
 
 interface ToastState {
   id: number;
@@ -122,6 +127,7 @@ const SYNC_SLICE_LABELS: Record<SyncSliceKey, string> = {
   changeLogs: 'Log Perubahan',
   settings: 'Pengaturan Kop/TTD',
   assets: 'Logo/TTD/Stempel',
+  letterPrefs: 'Preferensi Narasi Surat',
 };
 
 const NAV_ITEMS: Array<{
@@ -195,6 +201,10 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editingSurat, setEditingSurat] = useState<SuratRecord | null>(null);
   const [plotingPrefill, setPlotingPrefill] = useState<PlotingDraftPrefill | null>(null);
+  const [printPreviewTarget, setPrintPreviewTarget] = useState<{
+    surat: SuratRecord;
+    nonce: number;
+  } | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   useEffect(() => {
@@ -328,6 +338,7 @@ export default function App() {
           ...prev,
           ...normalizedDatasets,
           settings: nextSettings,
+          letterPrefs: cloudPatch.letterPrefsPatch ?? prev.letterPrefs,
           lastUpdatedMap: nextMap,
           lastEditInfo: nextEditInfo,
         };
@@ -592,6 +603,14 @@ export default function App() {
           if (diskSettingsTs > memSettingsTs) {
             nextDb.settings = { ...nextDb.settings, ...freshLocal.settings };
             nextMap.settings = diskSettingsTs;
+            changed = true;
+          }
+
+          const memLetterPrefsTs = Number(prev.lastUpdatedMap?.letterPrefs || 0);
+          const diskLetterPrefsTs = Number(freshLocal.lastUpdatedMap?.letterPrefs || 0);
+          if (diskLetterPrefsTs > memLetterPrefsTs && freshLocal.letterPrefs) {
+            nextDb.letterPrefs = freshLocal.letterPrefs;
+            nextMap.letterPrefs = diskLetterPrefsTs;
             changed = true;
           }
 
@@ -2087,6 +2106,7 @@ export default function App() {
       changeLogs: ts,
       settings: ts,
       assets: ts,
+      letterPrefs: ts,
     };
     const nextDb = { ...fresh, lastUpdatedMap: allMap };
     setDb(nextDb);
@@ -2103,6 +2123,7 @@ export default function App() {
         'changeLogs',
         'settings',
         'assets',
+        'letterPrefs',
       ],
       nextDb,
       ts
@@ -2112,6 +2133,32 @@ export default function App() {
   const handleSaveSettings = (nextSettings: SchoolSettings) => {
     mutateDb(['settings', 'assets'], (prev) => ({ ...prev, settings: nextSettings }));
     notify('Pengaturan Kop Surat & Kepala Sekolah disimpan.', 'success');
+  };
+
+  const handleSaveDefaultPengantarNarasi = (template: string) => {
+    const ts = Date.now();
+    saveStoredDefaultPengantarNarasi(template, ts);
+    mutateDb(['letterPrefs'], (prev) => ({
+      ...prev,
+      letterPrefs: {
+        defaultPengantarNarasi: template,
+        updatedAt: ts,
+      },
+    }));
+    notify('Template narasi pengantar berhasil disimpan sebagai bawaan', 'success');
+  };
+
+  const handleResetDefaultPengantarNarasi = () => {
+    const ts = Date.now();
+    saveStoredDefaultPengantarNarasi('', ts);
+    mutateDb(['letterPrefs'], (prev) => ({
+      ...prev,
+      letterPrefs: {
+        defaultPengantarNarasi: '',
+        updatedAt: ts,
+      },
+    }));
+    notify('Template narasi pengantar dikembalikan ke standar sistem.', 'info');
   };
 
   const handleUpdateLogoOffset = (offsetX: number, offsetY: number) => {
@@ -2647,6 +2694,7 @@ export default function App() {
               lampiranList={db.lampiran}
               plotingList={db.ploting}
               settings={db.settings}
+              defaultPengantarNarasi={db.letterPrefs?.defaultPengantarNarasi || ''}
               editingSurat={editingSurat}
               plotingPrefill={plotingPrefill}
               onSaveBatch={handleSaveBatch}
@@ -2660,6 +2708,8 @@ export default function App() {
               onOpenSettings={() => setSettingsOpen(true)}
               onGoToPloting={() => setActiveTab('ploting')}
               onUpdateLogoOffset={handleUpdateLogoOffset}
+              onSaveDefaultPengantarNarasi={handleSaveDefaultPengantarNarasi}
+              onResetDefaultPengantarNarasi={handleResetDefaultPengantarNarasi}
               onNotify={notify}
             />
           )}
@@ -2762,6 +2812,10 @@ export default function App() {
                       'info'
                     );
                   }}
+                  onPreviewPrintSurat={(surat) => {
+                    setPrintPreviewTarget({ surat, nonce: Date.now() });
+                    setActiveTab('cetak');
+                  }}
                   onNotify={notify}
                 />
               )}
@@ -2796,6 +2850,7 @@ export default function App() {
               suratList={db.surat}
               lampiranList={db.lampiran}
               settings={db.settings}
+              initialFocusedTarget={printPreviewTarget}
               onOpenSettings={() => setSettingsOpen(true)}
               onUpdateLogoOffset={handleUpdateLogoOffset}
               onEditSurat={(surat) => {

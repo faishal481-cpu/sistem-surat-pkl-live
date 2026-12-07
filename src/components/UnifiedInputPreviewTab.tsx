@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BookmarkCheck,
   Building2,
   Check,
   CheckSquare,
@@ -13,6 +14,7 @@ import {
   Maximize2,
   Printer,
   RefreshCw,
+  RotateCcw,
   Save,
   Search,
   Settings2,
@@ -65,6 +67,7 @@ import {
   PengantarNarasiPresetKey,
   PERIODE_PKL_OPTIONS,
   resolveArchiveViewForDudi,
+  resolvePengantarNarasiTemplate,
 } from '../utils/formatters';
 import {
   buildStudentConflictMap,
@@ -75,6 +78,7 @@ import {
 } from '../utils/overlapValidation';
 import { buildPdfFilename, exportOfficialDocumentToPdf } from '../utils/pdfExport';
 import { MONTH_SHORT_LABELS } from '../utils/plotingSync';
+import { loadStoredDefaultPengantarNarasi } from '../utils/storage';
 import { CqCombobox } from './CqCombobox';
 import { GelombangInput } from './GelombangInput';
 import { IndoDateInput } from './IndoDateInput';
@@ -95,6 +99,7 @@ interface UnifiedInputPreviewTabProps {
   lampiranList: LampiranRecord[];
   plotingList?: PlotingRecord[];
   settings: SchoolSettings;
+  defaultPengantarNarasi?: string;
   editingSurat: SuratRecord | null;
   plotingPrefill?: PlotingDraftPrefill | null;
   onSaveBatch: (suratRecord: SuratRecord, lampiranRecords: LampiranRecord[]) => void;
@@ -111,6 +116,8 @@ interface UnifiedInputPreviewTabProps {
   onOpenSettings: () => void;
   onGoToPloting?: () => void;
   onUpdateLogoOffset?: (offsetX: number, offsetY: number) => void;
+  onSaveDefaultPengantarNarasi?: (template: string) => void;
+  onResetDefaultPengantarNarasi?: () => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
@@ -133,6 +140,7 @@ interface PersistedTerpaduDraft {
   tanggalSuratIndo: string;
   nomorSurat: string;
   narasiPengantar?: string;
+  narasiEditedByUser?: boolean;
   narasiPenarikan?: string;
   dudiInput: string;
   alamatDudi?: string;
@@ -327,6 +335,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   lampiranList,
   plotingList = [],
   settings,
+  defaultPengantarNarasi,
   editingSurat,
   plotingPrefill,
   onSaveBatch,
@@ -337,10 +346,19 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   onOpenSettings,
   onGoToPloting,
   onUpdateLogoOffset,
+  onSaveDefaultPengantarNarasi,
+  onResetDefaultPengantarNarasi,
   onNotify,
 }) => {
   const previewContainerRef = useRef<HTMLDivElement | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+
+  const effectiveDefaultNarasi = useMemo(() => {
+    const fromProp = (defaultPengantarNarasi || '').trim();
+    if (fromProp) return defaultPengantarNarasi || '';
+    const fromStorage = loadStoredDefaultPengantarNarasi().defaultPengantarNarasi;
+    return fromStorage || '';
+  }, [defaultPengantarNarasi]);
 
   const initialDraft = useMemo(() => {
     if (editingSurat || plotingPrefill) return null;
@@ -353,6 +371,9 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     return draft;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const initialDudiName =
+    initialDraft?.dudiInput ?? (dudiList[0]?.nama_dudi || 'PT. KENINDO GRAND SEJAHTERA');
 
   // Unified Form State
   const [jenisSurat, setJenisSurat] = useState<JenisSurat>(
@@ -367,15 +388,22 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const [nomorSurat, setNomorSurat] = useState<string>(
     initialDraft?.nomorSurat || '400.14.5/2410/101.6.16.9/2026'
   );
-  const [narasiPengantar, setNarasiPengantar] = useState<string>(
-    () =>
-      initialDraft?.narasiPengantar ||
-      buildDefaultPengantarNarasi(settings.namaSekolah, settings.tahunPkl)
+  const [narasiEditedByUser, setNarasiEditedByUser] = useState<boolean>(
+    () => Boolean(initialDraft?.narasiEditedByUser)
   );
+  const [narasiPengantar, setNarasiPengantar] = useState<string>(() => {
+    if (initialDraft?.narasiEditedByUser && initialDraft?.narasiPengantar) {
+      return initialDraft.narasiPengantar;
+    }
+    return resolvePengantarNarasiTemplate({
+      customTemplate: effectiveDefaultNarasi,
+      namaSekolah: settings.namaSekolah,
+      tahunPkl: settings.tahunPkl,
+      namaDudi: initialDudiName,
+    });
+  });
 
-  const [dudiInput, setDudiInput] = useState<string>(
-    () => initialDraft?.dudiInput ?? (dudiList[0]?.nama_dudi || 'PT. KENINDO GRAND SEJAHTERA')
-  );
+  const [dudiInput, setDudiInput] = useState<string>(() => initialDudiName);
   const [alamatDudi, setAlamatDudi] = useState<string>(() => initialDraft?.alamatDudi || '');
   const [showDudiDropdown, setShowDudiDropdown] = useState(false);
   const [dudiFilterActive, setDudiFilterActive] = useState(false);
@@ -422,7 +450,6 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const [selectedWaveKeys, setSelectedWaveKeys] = useState<string[]>(
     () => initialDraft?.selectedWaveKeys || initialDraft?.selectedPengantarWaveKeys || []
   );
-  const [narasiEditedByUser, setNarasiEditedByUser] = useState<boolean>(false);
   const [editingSubWaves, setEditingSubWaves] = useState<PlotingWaveOption[]>([]);
   const [showManualSiswaFallback, setShowManualSiswaFallback] = useState<boolean>(false);
 
@@ -590,10 +617,45 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     });
   }, [dudiInput, alamatDudi, kotaDudi, settings.namaSekolah]);
 
+  const prevEditingSuratIdRef = useRef<string | null>(editingSurat?.id || null);
+
+  // Keep narasiPengantar synced with saved custom default whenever not manually edited or editing a saved archive
+  useEffect(() => {
+    if (editingSurat || narasiEditedByUser) return;
+    setNarasiPengantar(
+      resolvePengantarNarasiTemplate({
+        customTemplate: effectiveDefaultNarasi,
+        namaSekolah: settings.namaSekolah,
+        tahunPkl: settings.tahunPkl,
+        namaDudi: dudiInput,
+      })
+    );
+  }, [
+    effectiveDefaultNarasi,
+    editingSurat,
+    narasiEditedByUser,
+    settings.namaSekolah,
+    settings.tahunPkl,
+    dudiInput,
+  ]);
+
   // Sync form fields when user opens a saved SuratRecord for Unified Editing
   useEffect(() => {
+    const prevId = prevEditingSuratIdRef.current;
+    prevEditingSuratIdRef.current = editingSurat?.id || null;
     if (!editingSurat) {
       setEditingSubWaves([]);
+      if (prevId) {
+        setNarasiEditedByUser(false);
+        setNarasiPengantar(
+          resolvePengantarNarasiTemplate({
+            customTemplate: effectiveDefaultNarasi,
+            namaSekolah: settings.namaSekolah,
+            tahunPkl: settings.tahunPkl,
+            namaDudi: dudiInput,
+          })
+        );
+      }
       return;
     }
 
@@ -654,7 +716,12 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     setNarasiPengantar(
       inferredJenis === 'pengantar' && editingSurat.narasi_pembuka
         ? editingSurat.narasi_pembuka
-        : buildDefaultPengantarNarasi(settings.namaSekolah, settings.tahunPkl)
+        : resolvePengantarNarasiTemplate({
+            customTemplate: effectiveDefaultNarasi,
+            namaSekolah: settings.namaSekolah,
+            tahunPkl: settings.tahunPkl,
+            namaDudi: editingSurat.dudi || '',
+          })
     );
 
     const loadedLoc = buildPenarikanDudiLocation(
@@ -903,14 +970,19 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       setSelectedWaveKeys(matchedWave ? [matchedWave.key] : []);
     }
 
-    setNarasiPengantar((prev) =>
-      prev.includes('[Nama DUDI]') && plotingPrefill.dudi
-        ? prev.replace(/\[Nama DUDI\]/g, plotingPrefill.dudi)
-        : prev
+    setNarasiEditedByUser(false);
+    setNarasiPengantar(
+      resolvePengantarNarasiTemplate({
+        customTemplate: effectiveDefaultNarasi,
+        namaSekolah: settings.namaSekolah,
+        tahunPkl: settings.tahunPkl,
+        namaDudi: plotingPrefill.dudi || '',
+      })
     );
     setShowStamp(false);
     setPreviewMode('draft');
     setLayoutView('split');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plotingPrefill, plotingList, suratList, siswaList, dudiList]);
 
   // Persist active draft across tab switches & jenisSurat toggling (when not editing saved Surat)
@@ -923,6 +995,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         tanggalSuratIndo,
         nomorSurat,
         narasiPengantar,
+        narasiEditedByUser,
         narasiPenarikan,
         dudiInput,
         alamatDudi,
@@ -955,6 +1028,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     tanggalSuratIndo,
     nomorSurat,
     narasiPengantar,
+    narasiEditedByUser,
     narasiPenarikan,
     dudiInput,
     alamatDudi,
@@ -1108,8 +1182,17 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     setGelPkl(Array.from(new Set(sortedByStart.map((w) => w.gelPkl))).join(', '));
     setSelectedSiswaIds(combinedIds);
     if (previewMode === 'merged') setPreviewMode('draft');
-    if (targetDudiName && narasiPengantar.includes('[Nama DUDI]')) {
-      setNarasiPengantar((prev) => prev.replace(/\[Nama DUDI\]/g, targetDudiName));
+    if (!editingSurat && !narasiEditedByUser) {
+      setNarasiPengantar(
+        resolvePengantarNarasiTemplate({
+          customTemplate: effectiveDefaultNarasi,
+          namaSekolah: settings.namaSekolah,
+          tahunPkl: settings.tahunPkl,
+          namaDudi: targetDudiName,
+        })
+      );
+    } else if (targetDudiName && /\[Nama DUDI\]/i.test(narasiPengantar)) {
+      setNarasiPengantar((prev) => prev.replace(/\[Nama DUDI\]/gi, targetDudiName));
     }
   };
 
@@ -1238,22 +1321,34 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       }
     }
 
-    if (nextJenis === 'pengantar' && availablePlotingWaves.length > 0 && selectedWaveKeys.length <= 1) {
-      const byStart = new Map<string, PlotingWaveOption[]>();
-      availablePlotingWaves.forEach((w) => {
-        const sk = normalizeIndoDateKey(w.tanggalAwal);
-        if (!sk) return;
-        const list = byStart.get(sk) || [];
-        list.push(w);
-        byStart.set(sk, list);
-      });
-      const firstSameStart = Array.from(byStart.values()).find((list) => list.length > 1);
-      if (firstSameStart && selectedWaveKeys.length === 0) {
-        applyCheckedWaves(
-          firstSameStart.map((w) => w.key),
-          availablePlotingWaves,
-          dudiInput
+    if (nextJenis === 'pengantar') {
+      if (!editingSurat && !narasiEditedByUser) {
+        setNarasiPengantar(
+          resolvePengantarNarasiTemplate({
+            customTemplate: effectiveDefaultNarasi,
+            namaSekolah: settings.namaSekolah,
+            tahunPkl: settings.tahunPkl,
+            namaDudi: dudiInput,
+          })
         );
+      }
+      if (availablePlotingWaves.length > 0 && selectedWaveKeys.length <= 1) {
+        const byStart = new Map<string, PlotingWaveOption[]>();
+        availablePlotingWaves.forEach((w) => {
+          const sk = normalizeIndoDateKey(w.tanggalAwal);
+          if (!sk) return;
+          const list = byStart.get(sk) || [];
+          list.push(w);
+          byStart.set(sk, list);
+        });
+        const firstSameStart = Array.from(byStart.values()).find((list) => list.length > 1);
+        if (firstSameStart && selectedWaveKeys.length === 0) {
+          applyCheckedWaves(
+            firstSameStart.map((w) => w.key),
+            availablePlotingWaves,
+            dudiInput
+          );
+        }
       }
     }
   };
@@ -1266,6 +1361,21 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     });
     setNarasiEditedByUser(true);
     setNarasiPengantar(nextNarasi);
+  };
+
+  const handleSaveAsDefaultPengantar = () => {
+    if (!narasiPengantar.trim()) {
+      onNotify('Isi narasi pengantar terlebih dahulu sebelum disimpan sebagai bawaan.', 'error');
+      return;
+    }
+    onSaveDefaultPengantarNarasi?.(narasiPengantar);
+    setNarasiEditedByUser(false);
+  };
+
+  const handleResetToSystemPengantar = () => {
+    onResetDefaultPengantarNarasi?.();
+    setNarasiEditedByUser(false);
+    setNarasiPengantar(buildDefaultPengantarNarasi(settings.namaSekolah, settings.tahunPkl));
   };
 
   const handleResetPenarikanNarasi = () => {
@@ -1285,11 +1395,22 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     if (nextCanon !== prevLoadedCanon) {
       setAlamatDudi('');
     }
-    setNarasiPengantar((prev) =>
-      prev.includes('[Nama DUDI]') && resolvedName.trim()
-        ? prev.replace(/\[Nama DUDI\]/g, resolvedName.trim())
-        : prev
-    );
+    if (!editingSurat && !narasiEditedByUser) {
+      setNarasiPengantar(
+        resolvePengantarNarasiTemplate({
+          customTemplate: effectiveDefaultNarasi,
+          namaSekolah: settings.namaSekolah,
+          tahunPkl: settings.tahunPkl,
+          namaDudi: resolvedName,
+        })
+      );
+    } else {
+      setNarasiPengantar((prev) =>
+        /\[Nama DUDI\]/i.test(prev) && resolvedName.trim()
+          ? prev.replace(/\[Nama DUDI\]/gi, resolvedName.trim())
+          : prev
+      );
+    }
 
     if (masterDudi) {
       setKotaDudi(masterDudi.kota_dudi || '');
@@ -2727,35 +2848,47 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                 </div>
 
                 {jenisSurat === 'pengantar' && (
-                  <div className="sm:col-span-12 bg-blue-50/50 border border-blue-200 rounded-md p-3 space-y-2">
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold text-slate-800">
-                        Narasi / Dasar Surat Pengantar (Dapat Diedit Manual)
-                      </label>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleApplyNarasiPreset('surat_balasan')}
-                          className="px-2.5 py-1 text-[11px] font-semibold text-blue-800 bg-white hover:bg-blue-100 border border-blue-300 rounded cursor-pointer transition-colors"
-                        >
-                          Dasar Surat Balasan
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleApplyNarasiPreset('balasan_email')}
-                          className="px-2.5 py-1 text-[11px] font-semibold text-emerald-800 bg-white hover:bg-emerald-100 border border-emerald-300 rounded cursor-pointer transition-colors"
-                        >
-                          Dasar Balasan Email
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleApplyNarasiPreset('default')}
-                          className="px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded cursor-pointer transition-colors"
-                        >
-                          Teks Standar / Reset
-                        </button>
+                  <div className="sm:col-span-12 bg-blue-50/50 border border-blue-200 rounded-md p-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="block text-xs font-semibold text-slate-800">
+                          Narasi / Dasar Surat Pengantar (Dapat Diedit Manual)
+                        </label>
+                        {effectiveDefaultNarasi.trim() && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
+                            <BookmarkCheck className="w-3 h-3" />
+                            Bawaan Kustom Aktif
+                          </span>
+                        )}
                       </div>
                     </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleApplyNarasiPreset('surat_balasan')}
+                        className="px-2.5 py-1 text-[11px] font-semibold text-blue-800 bg-white hover:bg-blue-100 border border-blue-300 rounded cursor-pointer transition-colors"
+                      >
+                        Dasar Surat Balasan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyNarasiPreset('balasan_email')}
+                        className="px-2.5 py-1 text-[11px] font-semibold text-emerald-800 bg-white hover:bg-emerald-100 border border-emerald-300 rounded cursor-pointer transition-colors"
+                      >
+                        Dasar Balasan Email
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleResetToSystemPengantar}
+                        title="Hapus narasi bawaan kustom dan kembalikan ke teks standar bawaan aplikasi"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded cursor-pointer transition-colors"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Kembalikan ke Standar Sistem
+                      </button>
+                    </div>
+
                     <textarea
                       rows={4}
                       value={narasiPengantar}
@@ -2766,10 +2899,20 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                       placeholder="Tuliskan narasi / dasar surat balasan atau konfirmasi email DUDI..."
                       className="w-full px-3 py-2 text-xs leading-relaxed bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                     />
-                    <p className="text-[10.5px] text-slate-600">
-                      Setiap perubahan teks langsung tampil di preview Surat Pengantar (kanan), ikut
-                      tercetak pada PDF, dan tersimpan ke database saat menekan Simpan.
-                    </p>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={handleSaveAsDefaultPengantar}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md shadow-xs cursor-pointer transition-colors"
+                      >
+                        <BookmarkCheck className="w-3.5 h-3.5" />
+                        Simpan sebagai Narasi Bawaan (Default)
+                      </button>
+                      <p className="text-[10.5px] text-slate-600 flex-1 min-w-[200px]">
+                        Gunakan placeholder <code className="px-1 py-0.5 bg-white border border-slate-200 rounded text-[10px]">[Nama DUDI]</code> agar nama DUDI otomatis menyesuaikan saat berganti tujuan.
+                      </p>
+                    </div>
                   </div>
                 )}
 

@@ -228,6 +228,45 @@
         "updatedAt"
       ]
     },
+    "LetterPreferencesDoc": {
+      "title": "LetterPreferencesDoc",
+      "description": "Custom default narrative preferences for official PKL letters (users/{userId}/settings/letter_preferences).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "defaultPengantarNarasi": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "last_updated": {
+          "type": "number"
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "defaultPengantarNarasi",
+        "last_updated",
+        "updatedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "AssetsDoc": {
       "title": "AssetsDoc",
       "description": "Synchronized visual assets (Kop logo, principal signature, school stamp data URLs) stored separately from settings text.",

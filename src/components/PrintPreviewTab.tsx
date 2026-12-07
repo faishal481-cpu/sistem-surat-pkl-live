@@ -43,6 +43,7 @@ interface PrintPreviewTabProps {
   suratList: SuratRecord[];
   lampiranList: LampiranRecord[];
   settings: SchoolSettings;
+  initialFocusedTarget?: { surat: SuratRecord; nonce: number } | null;
   onOpenSettings: () => void;
   onUpdateLogoOffset?: (offsetX: number, offsetY: number) => void;
   onEditSurat?: (surat: SuratRecord) => void;
@@ -54,6 +55,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
   suratList,
   lampiranList,
   settings,
+  initialFocusedTarget,
   onOpenSettings,
   onUpdateLogoOffset,
   onEditSurat,
@@ -106,8 +108,14 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
     return Array.from(map.values()).sort((a, b) => compareIndoAlpha(a.dudi, b.dudi));
   }, [suratList, lampiranList]);
 
-  const hasAutoSelectedInitialRef = useRef<boolean>(uniqueDudis.length > 0);
+  const hasAutoSelectedInitialRef = useRef<boolean>(
+    uniqueDudis.length > 0 || Boolean(initialFocusedTarget?.surat)
+  );
+  const lastHandledTargetNonceRef = useRef<number | null>(null);
   const [selectedDudiKey, setSelectedDudiKey] = useState<string>(() => {
+    if (initialFocusedTarget?.surat?.dudi) {
+      return normalizeText(initialFocusedTarget.surat.dudi);
+    }
     const kenindo = uniqueDudis.find((d) => normalizeText(d.dudi).includes('kenindo'));
     return kenindo ? normalizeText(kenindo.dudi) : normalizeText(uniqueDudis[0]?.dudi);
   });
@@ -116,7 +124,13 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
   const [dudiDropdownOpen, setDudiDropdownOpen] = useState<boolean>(false);
   const [highlightedIdx, setHighlightedIdx] = useState<number>(0);
 
-  const [jenisSurat, setJenisSurat] = useState<JenisSurat>('pengantar');
+  const [jenisSurat, setJenisSurat] = useState<JenisSurat>(() => {
+    if (initialFocusedTarget?.surat) {
+      const st = inferSuratStage(initialFocusedTarget.surat);
+      return st === 'keduanya' ? 'pengantar' : st;
+    }
+    return 'pengantar';
+  });
   const [paperSize, setPaperSize] = useState<PaperSize>('F4');
   const [lampiranOrientation, setLampiranOrientation] =
     useState<LampiranOrientation>('landscape');
@@ -518,6 +532,15 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
       'info'
     );
   };
+
+  useEffect(() => {
+    if (!initialFocusedTarget) return;
+    if (lastHandledTargetNonceRef.current === initialFocusedTarget.nonce) return;
+    lastHandledTargetNonceRef.current = initialFocusedTarget.nonce;
+    hasAutoSelectedInitialRef.current = true;
+    handleOpenRowPreview(initialFocusedTarget.surat);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialFocusedTarget]);
 
   return (
     <div className="space-y-5">

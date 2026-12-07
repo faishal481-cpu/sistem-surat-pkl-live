@@ -192,7 +192,12 @@ export type DatasetKey =
   | 'ploting'
   | 'changeLogs';
 
-export type SyncSliceKey = DatasetKey | 'settings' | 'assets';
+export interface LetterPreferences {
+  defaultPengantarNarasi: string;
+  updatedAt: number;
+}
+
+export type SyncSliceKey = DatasetKey | 'settings' | 'assets' | 'letterPrefs';
 
 export type LastUpdatedMap = Partial<Record<SyncSliceKey, number>>;
 
@@ -212,6 +217,7 @@ export interface AppDatabase {
   ploting: PlotingRecord[];
   changeLogs: ChangeLogEntry[];
   settings: SchoolSettings;
+  letterPrefs?: LetterPreferences;
   lastUpdatedMap?: LastUpdatedMap;
   lastEditInfo?: LastEditInfo;
 }

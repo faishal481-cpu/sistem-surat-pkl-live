@@ -190,6 +190,37 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidLetterPreferencesDoc(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'defaultPengantarNarasi',
+          'last_updated',
+          'updatedByEmail',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'defaultPengantarNarasi',
+          'last_updated',
+          'updatedByEmail',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.ownerId.size() <= 128 &&
+        data.defaultPengantarNarasi is string &&
+        data.defaultPengantarNarasi.size() <= 4000 &&
+        (data.last_updated is int || data.last_updated is float) &&
+        data.last_updated >= 0 &&
+        data.updatedByEmail is string &&
+        data.updatedByEmail.size() <= 254 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidAssetsDoc(data, userId) {
       return data.keys().hasAll([
           'ownerId',
@@ -312,7 +343,8 @@ service cloud.firestore {
       }
 
       match /settings/{docId} {
-        allow get: if isValidId(userId) && isValidId(docId) && docId == 'school' &&
+        allow get: if isValidId(userId) && isValidId(docId) &&
+          (docId == 'school' || docId == 'letter_preferences') &&
           isOwner(userId) && existing().ownerId == request.auth.uid &&
           hasValidParentWorkspace(userId);
         allow list: if isValidId(userId) && isOwner(userId) &&
@@ -320,43 +352,51 @@ service cloud.firestore {
         allow create: if isVerified() &&
           isValidId(userId) &&
           isValidId(docId) &&
-          docId == 'school' &&
           isOwner(userId) &&
-          isValidSettingsDoc(incoming(), userId) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
-          hasValidParentWorkspace(userId);
+          hasValidParentWorkspace(userId) &&
+          ((docId == 'school' && isValidSettingsDoc(incoming(), userId)) ||
+            (docId == 'letter_preferences' && isValidLetterPreferencesDoc(incoming(), userId)));
         allow update: if isVerified() &&
           isValidId(userId) &&
           isValidId(docId) &&
-          docId == 'school' &&
           isOwner(userId) &&
-          isValidSettingsDoc(incoming(), userId) &&
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'provinsi',
-            'dinas',
-            'namaSekolah',
-            'alamat',
-            'kontak',
-            'tempatSurat',
-            'tahunPkl',
-            'lampiranText',
-            'kepalaSekolah',
-            'pangkat',
-            'nip',
-            'logoWidthPx',
-            'logoHeightPx',
-            'logoOffsetX',
-            'logoOffsetY',
-            'logoLockAspect',
-            'showBuiltInStamp',
-            'last_updated',
-            'updatedAt'
-          ]) &&
-          hasValidParentWorkspace(userId);
+          hasValidParentWorkspace(userId) &&
+          ((docId == 'school' &&
+            isValidSettingsDoc(incoming(), userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'provinsi',
+              'dinas',
+              'namaSekolah',
+              'alamat',
+              'kontak',
+              'tempatSurat',
+              'tahunPkl',
+              'lampiranText',
+              'kepalaSekolah',
+              'pangkat',
+              'nip',
+              'logoWidthPx',
+              'logoHeightPx',
+              'logoOffsetX',
+              'logoOffsetY',
+              'logoLockAspect',
+              'showBuiltInStamp',
+              'last_updated',
+              'updatedAt'
+            ])) ||
+            (docId == 'letter_preferences' &&
+              isValidLetterPreferencesDoc(incoming(), userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'defaultPengantarNarasi',
+                'last_updated',
+                'updatedByEmail',
+                'updatedAt'
+              ])));
         allow delete: if false;
       }
 

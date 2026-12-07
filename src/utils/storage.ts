@@ -8,6 +8,48 @@ const DB_VERSION = 1;
 const STORE_NAME = 'app_state';
 const RECORD_KEY = 'master_database';
 const LS_BACKUP_KEY = 'smkn3_pkl_admin_backup_v1';
+const DEFAULT_PENGANTAR_NARASI_LS_KEY = 'smkn3_pkl_default_pengantar_narasi_v1';
+
+export function loadStoredDefaultPengantarNarasi(): {
+  defaultPengantarNarasi: string;
+  updatedAt: number;
+} {
+  if (typeof window === 'undefined') {
+    return { defaultPengantarNarasi: '', updatedAt: 0 };
+  }
+  try {
+    const raw = window.localStorage.getItem(DEFAULT_PENGANTAR_NARASI_LS_KEY);
+    if (!raw) return { defaultPengantarNarasi: '', updatedAt: 0 };
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      return {
+        defaultPengantarNarasi:
+          typeof parsed.defaultPengantarNarasi === 'string'
+            ? parsed.defaultPengantarNarasi
+            : '',
+        updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0,
+      };
+    }
+  } catch {
+    // Ignore localStorage parse error
+  }
+  return { defaultPengantarNarasi: '', updatedAt: 0 };
+}
+
+export function saveStoredDefaultPengantarNarasi(
+  defaultPengantarNarasi: string,
+  updatedAt: number = Date.now()
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      DEFAULT_PENGANTAR_NARASI_LS_KEY,
+      JSON.stringify({ defaultPengantarNarasi, updatedAt })
+    );
+  } catch {
+    // Ignore localStorage write error
+  }
+}
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -86,6 +128,21 @@ function normalizeLoadedDb(raw: Partial<AppDatabase> | null | undefined): AppDat
           ? mergedSettings.logoLockAspect
           : DEFAULT_SETTINGS.logoLockAspect,
     },
+    letterPrefs: (() => {
+      const lsPref = loadStoredDefaultPengantarNarasi();
+      const dbPref = raw.letterPrefs;
+      if (
+        dbPref &&
+        typeof dbPref === 'object' &&
+        (Number(dbPref.updatedAt || 0) >= lsPref.updatedAt || !lsPref.defaultPengantarNarasi)
+      ) {
+        return {
+          defaultPengantarNarasi: String(dbPref.defaultPengantarNarasi || ''),
+          updatedAt: Number(dbPref.updatedAt || 0),
+        };
+      }
+      return lsPref;
+    })(),
   };
 }
 
