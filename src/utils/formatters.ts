@@ -324,15 +324,14 @@ export function buildPengantarNarasiPreset(
   const sekolah = (params.namaSekolah || '').trim() || 'SMK Negeri 3 Kota Madiun';
   const tahun = (params.tahunPkl || '').trim() || '2027';
   const dudi = (params.namaDudi || '').trim() || '[Nama DUDI]';
-  const nomor = (params.nomorBalasan || '').trim() || '[Nomor Surat Balasan]';
-  const tanggal = (params.tanggalBalasan || '').trim() || '[Tanggal Surat]';
-  const tanggalEmail = (params.tanggalBalasan || '').trim() || '[Tanggal Email]';
+  const nomor = (params.nomorBalasan || '').trim() || '...';
+  const tanggal = (params.tanggalBalasan || '').trim() || '...';
 
   if (preset === 'surat_balasan') {
-    return `Menindaklanjuti surat balasan dari ${dudi} Nomor: ${nomor} tanggal ${tanggal}, perihal persetujuan tempat Praktik Kerja Lapangan (PKL), maka bersama ini kami menyampaikan pengantar bagi peserta didik ${sekolah} di bawah bimbingan instruktur dari Industri dan guru di sekolah untuk melaksanakan Praktik Kerja Lapangan (PKL) Tahun ${tahun} di`;
+    return `Menindaklanjuti surat balasan dari ${dudi} Nomor: ${nomor} tanggal ${tanggal}, perihal persetujuan tempat Praktik Kerja Lapangan (PKL), bersama ini kami menyerahkan/mengantarkan peserta didik ${sekolah} untuk melaksanakan PKL dengan rincian sebagai berikut:`;
   }
   if (preset === 'balasan_email') {
-    return `Menindaklanjuti balasan email dari pihak ${dudi} tanggal ${tanggalEmail}, perihal konfirmasi penerimaan peserta Praktik Kerja Lapangan (PKL), maka bersama ini kami menyampaikan pengantar bagi peserta didik ${sekolah} di bawah bimbingan instruktur dari Industri dan guru di sekolah untuk melaksanakan Praktik Kerja Lapangan (PKL) Tahun ${tahun} di`;
+    return `Menindaklanjuti balasan email dari pihak ${dudi} tanggal ${tanggal}, perihal konfirmasi penerimaan peserta Praktik Kerja Lapangan (PKL), bersama ini kami menyerahkan/mengantarkan peserta didik ${sekolah} untuk melaksanakan PKL dengan rincian sebagai berikut:`;
   }
   return buildDefaultPengantarNarasi(sekolah, tahun);
 }

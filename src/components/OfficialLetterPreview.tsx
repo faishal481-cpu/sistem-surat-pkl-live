@@ -317,32 +317,61 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
               <p className="mb-3">Dengan hormat,</p>
 
               {jenisSurat === 'permohonan' ? (
-                <p className="text-justify mb-3">
-                  Sesuai Kurikulum SMK yang mewajibkan setiap siswa SMK melaksanakan Praktik Kerja
-                  Lapangan (PKL) di bawah bimbingan instruktur dari Industri dan seorang guru di
-                  sekolah, serta masih terbatasnya institusi pasangan saat ini, maka dengan ini kami
-                  mengajukan permohonan agar berkenan memberikan kesempatan yang sangat bermanfaat,
-                  berharga, dan berarti bagi siswa kami untuk melaksanakan Praktik Kerja Lapangan
-                  (PKL) sesuai kompetensi yang dimiliki Tahun {settings.tahunPkl} di
-                </p>
+                <>
+                  <p className="text-justify mb-3">
+                    Sesuai Kurikulum SMK yang mewajibkan setiap siswa SMK melaksanakan Praktik Kerja
+                    Lapangan (PKL) di bawah bimbingan instruktur dari Industri dan seorang guru di
+                    sekolah, serta masih terbatasnya institusi pasangan saat ini, maka dengan ini kami
+                    mengajukan permohonan agar berkenan memberikan kesempatan yang sangat bermanfaat,
+                    berharga, dan berarti bagi siswa kami untuk melaksanakan Praktik Kerja Lapangan
+                    (PKL) sesuai kompetensi yang dimiliki Tahun {settings.tahunPkl} di
+                  </p>
+                  <p className="font-bold mb-3">
+                    {namaDudi || '[NAMA DUDI]'} - {kotaDudi || '[KOTA DUDI]'}
+                  </p>
+                  <p className="mb-2">
+                    Dalam PKL dimaksud, kami mengajukan:{' '}
+                    <span className="font-bold italic">
+                      {totalPeserta} peserta dengan rincian:
+                    </span>
+                  </p>
+                </>
               ) : (
-                <p className="text-justify mb-3 whitespace-pre-line">
-                  {(narasiPengantar && narasiPengantar.trim()) ||
-                    buildDefaultPengantarNarasi(settings.namaSekolah, settings.tahunPkl)}
-                </p>
+                (() => {
+                  const resolvedNarasi =
+                    (narasiPengantar && narasiPengantar.trim()) ||
+                    buildDefaultPengantarNarasi(settings.namaSekolah, settings.tahunPkl);
+                  const endsWithPunctuation = /[:.]$/.test(resolvedNarasi.trim());
+                  return (
+                    <>
+                      <p className="text-justify mb-3 whitespace-pre-line">{resolvedNarasi}</p>
+                      {!endsWithPunctuation && (
+                        <p className="font-bold mb-3">
+                          {namaDudi || '[NAMA DUDI]'} - {kotaDudi || '[KOTA DUDI]'}
+                        </p>
+                      )}
+                      <p className="mb-2">
+                        {endsWithPunctuation ? (
+                          <>
+                            Tempat PKL:{' '}
+                            <span className="font-bold">
+                              {namaDudi || '[NAMA DUDI]'} - {kotaDudi || '[KOTA DUDI]'}
+                            </span>{' '}
+                            (<span className="font-bold italic">{totalPeserta} peserta</span>):
+                          </>
+                        ) : (
+                          <>
+                            Dalam PKL dimaksud, kami menyerahkan/mengantarkan:{' '}
+                            <span className="font-bold italic">
+                              {totalPeserta} peserta dengan rincian:
+                            </span>
+                          </>
+                        )}
+                      </p>
+                    </>
+                  );
+                })()
               )}
-
-              <p className="font-bold mb-3">
-                {namaDudi || '[NAMA DUDI]'} - {kotaDudi || '[KOTA DUDI]'}
-              </p>
-
-              <p className="mb-2">
-                Dalam PKL dimaksud, kami{' '}
-                {jenisSurat === 'permohonan' ? 'mengajukan' : 'menyerahkan/mengantarkan'}:{' '}
-                <span className="font-bold italic">
-                  {totalPeserta} peserta dengan rincian:
-                </span>
-              </p>
 
               {/* Tabel Rincian Gelombang & Periode */}
               <table className="official-data-table w-full border border-black text-[11pt] mb-5">

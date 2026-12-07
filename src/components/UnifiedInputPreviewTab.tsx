@@ -140,6 +140,7 @@ interface PersistedTerpaduDraft {
   periodePkl: string;
   selectedSiswaIds: string[];
   selectedWaveKey: string;
+  selectedPengantarWaveKeys?: string[];
   previewMode: 'draft' | 'merged';
   layoutView: 'split' | 'full_preview';
   paperSize: PaperSize;
@@ -151,6 +152,13 @@ const GELOMBANG_OPTIONS = ['Gel 1', 'Gel 2', 'Gel 3', 'Gel 4', 'Gel 5', 'Gel 6',
 const TERPADU_DRAFT_STORAGE_KEY = 'pkl_terpadu_draft_v1';
 const ALL_WAVES_KEY = 'ALL_WAVES';
 const SAME_START_PREFIX = 'SAME_START:';
+const MULTI_CHECKED_PREFIX = 'MULTI_CHECKED:';
+
+function buildCanonicalWaveKey(gelPkl: string, tanggalAwal: string, tanggalAkhir: string): string {
+  return `${normalizeText(gelPkl || 'Gel 1')}|${normalizeIndoDateKey(
+    tanggalAwal
+  )}|${normalizeIndoDateKey(tanggalAkhir)}`;
+}
 
 function getTodayIso(): string {
   const now = new Date();
@@ -384,6 +392,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const [selectedWaveKey, setSelectedWaveKey] = useState<string>(
     initialDraft?.selectedWaveKey || ''
   );
+  const [selectedPengantarWaveKeys, setSelectedPengantarWaveKeys] = useState<string[]>(
+    () => initialDraft?.selectedPengantarWaveKeys || []
+  );
+  const [narasiEditedByUser, setNarasiEditedByUser] = useState<boolean>(false);
   const [editingSubWaves, setEditingSubWaves] = useState<PlotingWaveOption[]>([]);
 
   // Multi-Student Selection State
@@ -430,6 +442,27 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       }),
     [dudiInput, plotingList, siswaList, dudiList]
   );
+
+  const pengantarAvailableWaves = useMemo<PlotingWaveOption[]>(() => {
+    if (!editingSurat) {
+      return activeDudiPlotingWaves;
+    }
+    const merged = new Map<string, PlotingWaveOption>();
+    editingSubWaves.forEach((w) => {
+      merged.set(w.key, w);
+    });
+    activeDudiPlotingWaves.forEach((w) => {
+      if (!merged.has(w.key)) {
+        merged.set(w.key, w);
+      }
+    });
+    return Array.from(merged.values()).sort((a, b) => {
+      const ta = parseIndoDate(a.tanggalAwal)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+      const tb = parseIndoDate(b.tanggalAwal)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+      if (ta !== tb) return ta - tb;
+      return compareIndoAlpha(a.gelPkl, b.gelPkl);
+    });
+  }, [editingSurat, editingSubWaves, activeDudiPlotingWaves]);
 
   const plotingSummaryByDudiKey = useMemo(() => {
     const map = new Map<string, { studentKeys: Set<string>; waveKeys: Set<string> }>();
@@ -545,6 +578,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         ? editingSurat.nomor_surat_permohonan
         : editingSurat.nomor_surat_pengantar;
     setNomorSurat(rawNomor || '400.14.5/.../101.6.16.9/2026');
+    setNarasiEditedByUser(false);
     setNarasiPengantar(
       editingSurat.narasi_pembuka ||
         buildDefaultPengantarNarasi(settings.namaSekolah, settings.tahunPkl)
@@ -593,17 +627,19 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       }
     });
 
-    // Preserve multi-group sub-waves if this SuratRecord combines multiple durations/gelombang
+    // Preserve sub-waves using canonical keys so checkboxes & multi-group merging stay aligned
     const subWaveMap = new Map<string, PlotingWaveOption>();
-    if (Array.isArray(editingSurat.rincian_kelompok) && editingSurat.rincian_kelompok.length > 1) {
-      editingSurat.rincian_kelompok.forEach((rk, idx) => {
-        const key = `${normalizeText(rk.gel_pkl)}|${normalizeIndoDateKey(
-          rk.tanggal_awal_pkl
-        )}|${normalizeIndoDateKey(rk.tanggal_akhir_pkl)}`;
+    if (Array.isArray(editingSurat.rincian_kelompok) && editingSurat.rincian_kelompok.length > 0) {
+      editingSurat.rincian_kelompok.forEach((rk) => {
+        const key = buildCanonicalWaveKey(
+          rk.gel_pkl || editingSurat.gel_pkl || 'Gel 1',
+          rk.tanggal_awal_pkl,
+          rk.tanggal_akhir_pkl
+        );
         if (!subWaveMap.has(key)) {
           subWaveMap.set(key, {
-            key: rk.id || `edit_sub_${idx}_${key}`,
-            gelPkl: rk.gel_pkl,
+            key,
+            gelPkl: rk.gel_pkl || editingSurat.gel_pkl || 'Gel 1',
             tanggalAwal: rk.tanggal_awal_pkl,
             tanggalAkhir: rk.tanggal_akhir_pkl,
             periodePkl:
@@ -620,22 +656,23 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       });
     }
     linkedParticipants.forEach((p) => {
-      const key = `${normalizeText(p.gel_pkl)}|${normalizeIndoDateKey(
-        p.tanggal_awal_pkl
-      )}|${normalizeIndoDateKey(p.tanggal_akhir_pkl)}`;
+      const pGel = p.gel_pkl || editingSurat.gel_pkl || 'Gel 1';
+      const pStart = p.tanggal_awal_pkl || editingSurat.tanggal_awal_pkl;
+      const pEnd = p.tanggal_akhir_pkl || editingSurat.tanggal_akhir_pkl;
+      const key = buildCanonicalWaveKey(pGel, pStart, pEnd);
       let sub = subWaveMap.get(key);
       if (!sub) {
         sub = {
           key,
-          gelPkl: p.gel_pkl || editingSurat.gel_pkl || 'Gel 1',
-          tanggalAwal: p.tanggal_awal_pkl || editingSurat.tanggal_awal_pkl,
-          tanggalAkhir: p.tanggal_akhir_pkl || editingSurat.tanggal_akhir_pkl,
+          gelPkl: pGel,
+          tanggalAwal: pStart,
+          tanggalAkhir: pEnd,
           periodePkl:
             p.periode_pkl ||
-            estimatePeriodeFromDates(p.tanggal_awal_pkl, p.tanggal_akhir_pkl) ||
+            estimatePeriodeFromDates(pStart, pEnd) ||
             editingSurat.periode_pkl ||
             'Periode 3 (tiga) bulan',
-          rangeLabel: formatWaveRangeLabel(p.tanggal_awal_pkl, p.tanggal_akhir_pkl),
+          rangeLabel: formatWaveRangeLabel(pStart, pEnd),
           siswaIds: [],
           programKeahlian: '',
           kotaDudi: editingSurat.kota_dudi || '',
@@ -648,7 +685,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       }
     });
     const builtSubWaves = Array.from(subWaveMap.values());
-    setEditingSubWaves(builtSubWaves.length > 1 ? builtSubWaves : []);
+    setEditingSubWaves(builtSubWaves);
+    setSelectedPengantarWaveKeys(
+      inferredJenis === 'pengantar' ? builtSubWaves.map((w) => w.key) : []
+    );
 
     if (matchedSiswaIds.length === 0 && inferredJenis === 'pengantar') {
       const permFallback = findPermohonanSourceForPengantar({
@@ -727,6 +767,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       dudiList,
     });
     const prefillStartKey = normalizeIndoDateKey(plotingPrefill.tanggalAwal || '');
+    const prefillEndKey = normalizeIndoDateKey(plotingPrefill.tanggalAkhir || '');
     const sameStartWaves = wavesForPrefill.filter(
       (w) => normalizeIndoDateKey(w.tanggalAwal) === prefillStartKey
     );
@@ -736,11 +777,25 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       sameStartWaves.length > 1
     ) {
       setSelectedWaveKey(`${SAME_START_PREFIX}${prefillStartKey}`);
+      setSelectedPengantarWaveKeys(sameStartWaves.map((w) => w.key));
     } else {
-      const matchedWaveKey = `${normalizeText(prefillGel || expectedPrefillAuto)}|${prefillStartKey}|${normalizeIndoDateKey(
+      const exactKey = buildCanonicalWaveKey(
+        prefillGel || expectedPrefillAuto,
+        plotingPrefill.tanggalAwal || '',
         plotingPrefill.tanggalAkhir || ''
-      )}`;
-      setSelectedWaveKey(matchedWaveKey);
+      );
+      const matchedWave =
+        wavesForPrefill.find((w) => w.key === exactKey) ||
+        wavesForPrefill.find(
+          (w) =>
+            normalizeIndoDateKey(w.tanggalAwal) === prefillStartKey &&
+            normalizeIndoDateKey(w.tanggalAkhir) === prefillEndKey
+        ) ||
+        wavesForPrefill.find((w) =>
+          (plotingPrefill.siswaIds || []).some((sid) => w.siswaIds.includes(sid))
+        );
+      setSelectedWaveKey(matchedWave?.key || exactKey);
+      setSelectedPengantarWaveKeys(matchedWave ? [matchedWave.key] : []);
     }
 
     setNarasiPengantar((prev) =>
@@ -774,6 +829,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         periodePkl,
         selectedSiswaIds,
         selectedWaveKey,
+        selectedPengantarWaveKeys,
         previewMode,
         layoutView,
         paperSize,
@@ -802,6 +858,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     periodePkl,
     selectedSiswaIds,
     selectedWaveKey,
+    selectedPengantarWaveKeys,
     previewMode,
     layoutView,
     paperSize,
@@ -873,6 +930,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     targetDudiName: string = dudiInput
   ) => {
     setSelectedWaveKey(wave.key);
+    setSelectedPengantarWaveKeys([wave.key]);
     setTanggalAwal(wave.tanggalAwal);
     setTanggalAkhir(wave.tanggalAkhir);
     setPeriodePkl(wave.periodePkl);
@@ -929,14 +987,20 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   ) => {
     if (waves.length === 0) return;
     setSelectedWaveKey(waveKey);
+    const sortedByStart = [...waves].sort((a, b) => {
+      const sa = parseIndoDate(a.tanggalAwal)?.getTime() ?? 0;
+      const sb = parseIndoDate(b.tanggalAwal)?.getTime() ?? 0;
+      return sa - sb;
+    });
+    setSelectedPengantarWaveKeys(sortedByStart.map((w) => w.key));
     const combinedIds: string[] = [];
-    waves.forEach((w) => {
+    sortedByStart.forEach((w) => {
       w.siswaIds.forEach((id) => {
         if (!combinedIds.includes(id)) combinedIds.push(id);
       });
     });
 
-    const sortedByEnd = [...waves].sort((a, b) => {
+    const sortedByEnd = [...sortedByStart].sort((a, b) => {
       const ea = parseIndoDate(a.tanggalAkhir)?.getTime() ?? 0;
       const eb = parseIndoDate(b.tanggalAkhir)?.getTime() ?? 0;
       return ea - eb;
@@ -948,11 +1012,14 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       setProgramKeahlian(formatProgramKeahlianSelections(detected));
     }
 
-    setTanggalAwal(waves[0].tanggalAwal);
-    setTanggalAkhir(sortedByEnd[sortedByEnd.length - 1]?.tanggalAkhir || waves[waves.length - 1].tanggalAkhir);
-    setPeriodePkl(waves[0].periodePkl);
+    setTanggalAwal(sortedByStart[0].tanggalAwal);
+    setTanggalAkhir(
+      sortedByEnd[sortedByEnd.length - 1]?.tanggalAkhir ||
+        sortedByStart[sortedByStart.length - 1].tanggalAkhir
+    );
+    setPeriodePkl(sortedByStart[0].periodePkl);
     setGelManualOverride(true);
-    setGelPkl(Array.from(new Set(waves.map((w) => w.gelPkl))).join(', '));
+    setGelPkl(Array.from(new Set(sortedByStart.map((w) => w.gelPkl))).join(', '));
     setSelectedSiswaIds(combinedIds);
     if (previewMode === 'merged') setPreviewMode('draft');
     if (targetDudiName && narasiPengantar.includes('[Nama DUDI]')) {
@@ -964,12 +1031,117 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     applyCombinedPlotingWaves(waves, ALL_WAVES_KEY, dudiInput);
   };
 
+  const applyPengantarCheckedWaves = (
+    nextKeys: string[],
+    wavesSource: PlotingWaveOption[],
+    targetDudiName: string = dudiInput
+  ) => {
+    const nextKeySet = new Set(nextKeys);
+    const checkedWaves = wavesSource.filter((w) => nextKeySet.has(w.key));
+    const orderedKeys = checkedWaves.map((w) => w.key);
+    setSelectedPengantarWaveKeys(orderedKeys);
+
+    if (checkedWaves.length === 0) {
+      setSelectedWaveKey('');
+      setSelectedSiswaIds([]);
+      if (previewMode === 'merged') setPreviewMode('draft');
+      return;
+    }
+
+    if (checkedWaves.length === 1) {
+      applyPlotingWave(checkedWaves[0], targetDudiName);
+      return;
+    }
+
+    const allChecked =
+      wavesSource.length > 0 && checkedWaves.length === wavesSource.length;
+    const uniqueStarts = new Set(
+      checkedWaves.map((w) => normalizeIndoDateKey(w.tanggalAwal)).filter(Boolean)
+    );
+    const combinedKey = allChecked
+      ? ALL_WAVES_KEY
+      : uniqueStarts.size === 1
+      ? `${SAME_START_PREFIX}${Array.from(uniqueStarts)[0]}`
+      : `${MULTI_CHECKED_PREFIX}${orderedKeys.join('||')}`;
+
+    applyCombinedPlotingWaves(checkedWaves, combinedKey, targetDudiName);
+  };
+
+  const handleTogglePengantarWave = (waveKey: string) => {
+    const exists = selectedPengantarWaveKeys.includes(waveKey);
+    const nextKeys = exists
+      ? selectedPengantarWaveKeys.filter((k) => k !== waveKey)
+      : [...selectedPengantarWaveKeys, waveKey];
+    applyPengantarCheckedWaves(nextKeys, pengantarAvailableWaves, dudiInput);
+  };
+
+  const handleSelectAllPengantarWaves = () => {
+    if (pengantarAvailableWaves.length === 0) return;
+    applyPengantarCheckedWaves(
+      pengantarAvailableWaves.map((w) => w.key),
+      pengantarAvailableWaves,
+      dudiInput
+    );
+  };
+
+  const handleClearPengantarWaves = () => {
+    applyPengantarCheckedWaves([], pengantarAvailableWaves, dudiInput);
+  };
+
+  const handleChangeJenisSurat = (nextJenis: JenisSurat) => {
+    setJenisSurat(nextJenis);
+    if (nextJenis === 'pengantar' && pengantarAvailableWaves.length > 0) {
+      if (selectedWaveKey === ALL_WAVES_KEY) {
+        applyPengantarCheckedWaves(
+          pengantarAvailableWaves.map((w) => w.key),
+          pengantarAvailableWaves,
+          dudiInput
+        );
+      } else if (selectedWaveKey.startsWith(SAME_START_PREFIX)) {
+        const sk = selectedWaveKey.slice(SAME_START_PREFIX.length);
+        const matching = pengantarAvailableWaves.filter(
+          (w) => normalizeIndoDateKey(w.tanggalAwal) === sk
+        );
+        if (matching.length > 0) {
+          applyPengantarCheckedWaves(
+            matching.map((w) => w.key),
+            pengantarAvailableWaves,
+            dudiInput
+          );
+        }
+      } else if (selectedWaveKey) {
+        const matched = pengantarAvailableWaves.find((w) => w.key === selectedWaveKey);
+        if (matched) {
+          setSelectedPengantarWaveKeys([matched.key]);
+        }
+      } else if (selectedPengantarWaveKeys.length === 0) {
+        const byStart = new Map<string, PlotingWaveOption[]>();
+        pengantarAvailableWaves.forEach((w) => {
+          const sk = normalizeIndoDateKey(w.tanggalAwal);
+          if (!sk) return;
+          const list = byStart.get(sk) || [];
+          list.push(w);
+          byStart.set(sk, list);
+        });
+        const firstSameStart = Array.from(byStart.values()).find((list) => list.length > 1);
+        if (firstSameStart) {
+          applyPengantarCheckedWaves(
+            firstSameStart.map((w) => w.key),
+            pengantarAvailableWaves,
+            dudiInput
+          );
+        }
+      }
+    }
+  };
+
   const handleApplyNarasiPreset = (preset: PengantarNarasiPresetKey) => {
     const nextNarasi = buildPengantarNarasiPreset(preset, {
       namaSekolah: settings.namaSekolah,
       tahunPkl: settings.tahunPkl,
       namaDudi: dudiInput,
     });
+    setNarasiEditedByUser(true);
     setNarasiPengantar(nextNarasi);
   };
 
@@ -1040,6 +1212,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     }
 
     setSelectedWaveKey('');
+    setSelectedPengantarWaveKeys([]);
     if (jenisSurat === 'pengantar') {
       const source = findPermohonanSourceForPengantar({
         dudi: resolvedName,
@@ -1129,6 +1302,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     setDudiInput('');
     lastLoadedDudiRef.current = '';
     setSelectedWaveKey('');
+    setSelectedPengantarWaveKeys([]);
     setDudiFilterActive(false);
     setShowDudiDropdown(true);
   };
@@ -1239,10 +1413,16 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     return new Set(linked.map((l) => l.id));
   }, [editingSurat, lampiranList]);
 
-  // Multi-wave payload breakdown for combined waves ("Semua Gelombang", "SAME_START:", or editing combined SuratRecord)
+  // Multi-wave payload breakdown for combined waves (Pengantar multi-checkboxes, Permohonan "Semua Gelombang"/"SAME_START:", or editing combined SuratRecord)
   const allWavesPayloads = useMemo(() => {
     let targetWaves: PlotingWaveOption[] = [];
-    if (editingSurat) {
+    if (jenisSurat === 'pengantar') {
+      const checkedSet = new Set(selectedPengantarWaveKeys);
+      const checkedWaves = pengantarAvailableWaves.filter((w) => checkedSet.has(w.key));
+      if (checkedWaves.length > 1) {
+        targetWaves = checkedWaves;
+      }
+    } else if (editingSurat) {
       if (editingSubWaves.length > 1) {
         targetWaves = editingSubWaves;
       }
@@ -1287,6 +1467,9 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       })
       .filter((item) => item.students.length > 0);
   }, [
+    jenisSurat,
+    selectedPengantarWaveKeys,
+    pengantarAvailableWaves,
     editingSurat,
     editingSubWaves,
     selectedWaveKey,
@@ -1462,16 +1645,24 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         periode_pkl: periodePkl,
       }));
 
-      const sRows: PreviewSuratRow[] = [
-        {
-          id: 'draft_surat_row',
-          jumlah: draftParticipants.length,
-          tanggal_awal_pkl: tanggalAwal,
-          tanggal_akhir_pkl: tanggalAkhir,
-          program_keahlian: programKeahlian,
-          gel_pkl: gelPkl,
-        },
-      ];
+      const isPengantarAllWavesUnchecked =
+        jenisSurat === 'pengantar' &&
+        pengantarAvailableWaves.length > 0 &&
+        selectedPengantarWaveKeys.length === 0 &&
+        draftParticipants.length === 0;
+
+      const sRows: PreviewSuratRow[] = isPengantarAllWavesUnchecked
+        ? []
+        : [
+            {
+              id: 'draft_surat_row',
+              jumlah: draftParticipants.length,
+              tanggal_awal_pkl: tanggalAwal,
+              tanggal_akhir_pkl: tanggalAkhir,
+              program_keahlian: programKeahlian,
+              gel_pkl: gelPkl,
+            },
+          ];
       const lGroups: PreviewLampiranGroup[] =
         draftParticipants.length > 0
           ? [
@@ -1614,11 +1805,15 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         jenisSurat === 'pengantar' &&
         nonEmptyGroups.length > 1 &&
         (hasCombinedRecord || savedSurat.length <= 1),
-      previewNarasiPengantar: savedNarasi || narasiPengantar,
+      previewNarasiPengantar: narasiEditedByUser
+        ? narasiPengantar
+        : savedNarasi || narasiPengantar,
     };
   }, [
     allWavesPayloads,
     selectedSiswaObjects,
+    pengantarAvailableWaves.length,
+    selectedPengantarWaveKeys.length,
     gelPkl,
     dudiInput,
     kotaDudi,
@@ -1633,6 +1828,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     selectedWaveKey,
     editingSurat,
     narasiPengantar,
+    narasiEditedByUser,
   ]);
 
   const executeSaveToDatabase = () => {
@@ -2237,7 +2433,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                 </div>
                 <select
                   value={jenisSurat}
-                  onChange={(e) => setJenisSurat(e.target.value as JenisSurat)}
+                  onChange={(e) => handleChangeJenisSurat(e.target.value as JenisSurat)}
                   className="px-2.5 py-1.5 text-xs font-medium bg-slate-50 border border-slate-300 rounded-md"
                 >
                   <option value="pengantar">Surat Pengantar PKL</option>
@@ -2282,45 +2478,48 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                 </div>
 
                 {jenisSurat === 'pengantar' && (
-                  <div className="sm:col-span-12 pt-2 border-t border-slate-100 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="block text-xs font-medium text-slate-700">
-                        Narasi Pembuka Surat Pengantar (Dasar Surat / Email Balasan)
+                  <div className="sm:col-span-12 bg-blue-50/50 border border-blue-200 rounded-md p-3 space-y-2">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-800">
+                        Narasi / Dasar Surat Pengantar (Dapat Diedit Manual)
                       </label>
-                      <div className="flex flex-wrap items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleApplyNarasiPreset('default')}
-                          className="px-2 py-0.5 text-[10.5px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer"
-                        >
-                          Default (Umum)
-                        </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => handleApplyNarasiPreset('surat_balasan')}
-                          className="px-2 py-0.5 text-[10.5px] font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
+                          className="px-2.5 py-1 text-[11px] font-semibold text-blue-800 bg-white hover:bg-blue-100 border border-blue-300 rounded cursor-pointer transition-colors"
                         >
                           Dasar Surat Balasan
                         </button>
                         <button
                           type="button"
                           onClick={() => handleApplyNarasiPreset('balasan_email')}
-                          className="px-2 py-0.5 text-[10.5px] font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded cursor-pointer"
+                          className="px-2.5 py-1 text-[11px] font-semibold text-emerald-800 bg-white hover:bg-emerald-100 border border-emerald-300 rounded cursor-pointer transition-colors"
                         >
                           Dasar Balasan Email
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleApplyNarasiPreset('default')}
+                          className="px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded cursor-pointer transition-colors"
+                        >
+                          Teks Standar / Reset
                         </button>
                       </div>
                     </div>
                     <textarea
                       rows={4}
                       value={narasiPengantar}
-                      onChange={(e) => setNarasiPengantar(e.target.value)}
-                      placeholder="Tuliskan paragraf pembuka Surat Pengantar PKL..."
+                      onChange={(e) => {
+                        setNarasiEditedByUser(true);
+                        setNarasiPengantar(e.target.value);
+                      }}
+                      placeholder="Tuliskan narasi / dasar surat balasan atau konfirmasi email DUDI..."
                       className="w-full px-3 py-2 text-xs leading-relaxed bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                     />
-                    <p className="text-[10.5px] text-slate-500">
-                      Ubah bebas sesuai surat balasan / konfirmasi email DUDI. Teks langsung tampil di
-                      preview dan tersimpan saat menekan Simpan.
+                    <p className="text-[10.5px] text-slate-600">
+                      Setiap perubahan teks langsung tampil di preview Surat Pengantar (kanan), ikut
+                      tercetak pada PDF, dan tersimpan ke database saat menekan Simpan.
                     </p>
                   </div>
                 )}
@@ -2448,117 +2647,90 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                   />
                 </div>
 
-                {/* Ploting PKL Auto-Sync Status & Multi-Wave Quick Selector */}
-                {!editingSurat && canonicalizeDudiName(dudiInput) && (
+                {/* Ploting PKL Multi-Gelombang Checklist (Surat Pengantar) / Quick Selector (Surat Permohonan) */}
+                {jenisSurat === 'pengantar' && canonicalizeDudiName(dudiInput) ? (
                   <div className="sm:col-span-12">
-                    {activeDudiPlotingWaves.length === 1 ? (
-                      <div className="bg-emerald-50/80 border border-emerald-200 rounded-md px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-[11px] text-emerald-950 flex items-center gap-1.5">
-                          <Building2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                          <span>
-                            Ploting PKL:{' '}
-                            <strong>
-                              {activeDudiPlotingWaves[0].gelPkl} (
-                              {activeDudiPlotingWaves[0].rangeLabel} ·{' '}
-                              {activeDudiPlotingWaves[0].siswaIds.length} Siswa)
-                            </strong>
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            applyPlotingWave(activeDudiPlotingWaves[0], dudiInput);
-                            onNotify(
-                              `Data ${activeDudiPlotingWaves[0].gelPkl} (${activeDudiPlotingWaves[0].siswaIds.length} siswa) dimuat ulang dari Ploting PKL.`,
-                              'success'
-                            );
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-900 bg-white hover:bg-emerald-100 border border-emerald-300 rounded cursor-pointer whitespace-nowrap"
-                        >
-                          <RefreshCw className="w-3 h-3" />
-                          Muat Ulang Ploting
-                        </button>
-                      </div>
-                    ) : activeDudiPlotingWaves.length > 1 ? (
-                      <div className="bg-blue-50/80 border border-blue-200 rounded-md p-2.5 space-y-2">
-                        <div className="flex items-center justify-between gap-2 text-[11px] text-blue-950">
-                          <span className="font-semibold inline-flex items-center gap-1.5">
+                    {pengantarAvailableWaves.length > 0 ? (
+                      <div className="bg-blue-50/80 border border-blue-200 rounded-md p-3 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-blue-950 inline-flex items-center gap-1.5">
                             <Layers className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-                            Pilih Gelombang / Gabung Kelompok Ploting ({activeDudiPlotingWaves.length}{' '}
-                            Gelombang Aktif)
+                            Pilih Gelombang yang Masuk ke Surat Pengantar
                           </span>
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {activeDudiPlotingWaves.map((w) => {
-                            const isActive = selectedWaveKey === w.key;
-                            return (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={handleSelectAllPengantarWaves}
+                              className="px-2.5 py-1 text-[11px] font-semibold text-blue-800 bg-white hover:bg-blue-100 border border-blue-300 rounded cursor-pointer transition-colors whitespace-nowrap"
+                            >
+                              Pilih Semua Gelombang
+                            </button>
+                            {selectedPengantarWaveKeys.length > 0 && (
                               <button
-                                key={w.key}
                                 type="button"
-                                onClick={() => applyPlotingWave(w, dudiInput)}
-                                className={`px-2.5 py-1 text-[11px] font-medium rounded border transition-colors cursor-pointer ${
-                                  isActive
-                                    ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
-                                    : 'bg-white text-slate-700 border-slate-300 hover:bg-blue-100'
-                                }`}
+                                onClick={handleClearPengantarWaves}
+                                className="px-2 py-1 text-[11px] font-medium text-slate-600 bg-white hover:bg-slate-100 border border-slate-300 rounded cursor-pointer transition-colors whitespace-nowrap"
                               >
-                                {w.gelPkl} ({w.rangeLabel} · {w.siswaIds.length} Siswa)
+                                Kosongkan
                               </button>
-                            );
-                          })}
-                          {sameStartWaveGroups.map((sg) => {
-                            const isActive = selectedWaveKey === sg.key;
-                            return (
-                              <button
-                                key={sg.key}
-                                type="button"
-                                onClick={() =>
-                                  applyCombinedPlotingWaves(sg.waves, sg.key, dudiInput)
-                                }
-                                className={`px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors cursor-pointer ${
-                                  isActive
-                                    ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
-                                    : 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
-                                }`}
-                              >
-                                Gabung Berangkat Bersama · {sg.tanggalAwal} ({sg.uniqueSiswaCount}{' '}
-                                Siswa)
-                              </button>
-                            );
-                          })}
-                          <button
-                            type="button"
-                            onClick={() => applyAllPlotingWaves(activeDudiPlotingWaves)}
-                            className={`px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors cursor-pointer ${
-                              selectedWaveKey === ALL_WAVES_KEY
-                                ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
-                                : 'bg-white text-blue-800 border-blue-300 hover:bg-blue-100'
-                            }`}
-                          >
-                            Semua Gelombang / Gabung Berangkat Bersama (
-                            {new Set(activeDudiPlotingWaves.flatMap((w) => w.siswaIds)).size}{' '}
-                            Siswa)
-                          </button>
-                        </div>
-                        {(selectedWaveKey === ALL_WAVES_KEY ||
-                          selectedWaveKey.startsWith(SAME_START_PREFIX)) && (
-                          <div className="text-[10.5px] text-blue-800 leading-snug">
-                            {jenisSurat === 'pengantar' ||
-                            selectedWaveKey.startsWith(SAME_START_PREFIX) ? (
-                              <>
-                                Mode <strong>Gabung Berangkat Bersama</strong>: seluruh kelompok
-                                disatukan ke <strong>1 Surat Pengantar</strong> &amp;{' '}
-                                <strong>1 Lampiran berurut (1..N)</strong> sambil mempertahankan
-                                durasi &amp; gelombang masing-masing siswa.
-                              </>
-                            ) : (
-                              <>
-                                Mode <strong>Semua Gelombang</strong>: setiap gelombang mempertahankan
-                                rentang tanggal &amp; daftar siswanya masing-masing.
-                              </>
                             )}
                           </div>
-                        )}
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-1.5">
+                          {pengantarAvailableWaves.map((w) => {
+                            const isChecked = selectedPengantarWaveKeys.includes(w.key);
+                            return (
+                              <label
+                                key={w.key}
+                                className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded border text-xs cursor-pointer transition-colors select-none ${
+                                  isChecked
+                                    ? 'bg-white border-blue-400 text-blue-950 shadow-2xs'
+                                    : 'bg-white/70 border-slate-200 text-slate-700 hover:bg-white'
+                                }`}
+                              >
+                                <span className="inline-flex items-center gap-2 min-w-0">
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => handleTogglePengantarWave(w.key)}
+                                    className="w-4 h-4 rounded border-slate-300 text-blue-700 cursor-pointer shrink-0"
+                                  />
+                                  <span className="font-semibold truncate">{w.gelPkl}</span>
+                                  <span className="text-[11px] text-slate-600 truncate">
+                                    ({w.rangeLabel} · {w.siswaIds.length} Siswa)
+                                  </span>
+                                </span>
+                                {w.programKeahlian && (
+                                  <span className="hidden sm:inline-block text-[10px] font-medium text-slate-500 truncate max-w-[160px]">
+                                    {w.programKeahlian}
+                                  </span>
+                                )}
+                              </label>
+                            );
+                          })}
+                        </div>
+
+                        <div className="text-[10.5px] leading-snug text-blue-900">
+                          {selectedPengantarWaveKeys.length >= 2 ? (
+                            <>
+                              <strong>{selectedPengantarWaveKeys.length} gelombang dicentang</strong>{' '}
+                              — digabungkan otomatis menjadi <strong>1 Surat Pengantar</strong>{' '}
+                              &amp; <strong>1 Lampiran berurut (1..N)</strong> beserta keterangan
+                              pelaksanaan masing-masing siswa.
+                            </>
+                          ) : selectedPengantarWaveKeys.length === 1 ? (
+                            <>
+                              1 gelombang dipilih. Centang gelombang tambahan di atas bila ingin
+                              menggabungkannya ke dalam 1 Surat Pengantar &amp; 1 Lampiran.
+                            </>
+                          ) : (
+                            <span className="text-amber-800 font-medium">
+                              Belum ada gelombang dicentang — centang minimal 1 gelombang atau klik
+                              &ldquo;Pilih Semua Gelombang&rdquo;.
+                            </span>
+                          )}
+                        </div>
                       </div>
                     ) : (
                       <div className="bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-[11px] text-slate-600">
@@ -2568,6 +2740,127 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                       </div>
                     )}
                   </div>
+                ) : (
+                  !editingSurat &&
+                  canonicalizeDudiName(dudiInput) && (
+                    <div className="sm:col-span-12">
+                      {activeDudiPlotingWaves.length === 1 ? (
+                        <div className="bg-emerald-50/80 border border-emerald-200 rounded-md px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-[11px] text-emerald-950 flex items-center gap-1.5">
+                            <Building2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                            <span>
+                              Ploting PKL:{' '}
+                              <strong>
+                                {activeDudiPlotingWaves[0].gelPkl} (
+                                {activeDudiPlotingWaves[0].rangeLabel} ·{' '}
+                                {activeDudiPlotingWaves[0].siswaIds.length} Siswa)
+                              </strong>
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              applyPlotingWave(activeDudiPlotingWaves[0], dudiInput);
+                              onNotify(
+                                `Data ${activeDudiPlotingWaves[0].gelPkl} (${activeDudiPlotingWaves[0].siswaIds.length} siswa) dimuat ulang dari Ploting PKL.`,
+                                'success'
+                              );
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-900 bg-white hover:bg-emerald-100 border border-emerald-300 rounded cursor-pointer whitespace-nowrap"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            Muat Ulang Ploting
+                          </button>
+                        </div>
+                      ) : activeDudiPlotingWaves.length > 1 ? (
+                        <div className="bg-blue-50/80 border border-blue-200 rounded-md p-2.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-blue-950">
+                            <span className="font-semibold inline-flex items-center gap-1.5">
+                              <Layers className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                              Pilih Gelombang / Gabung Kelompok Ploting (
+                              {activeDudiPlotingWaves.length} Gelombang Aktif)
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {activeDudiPlotingWaves.map((w) => {
+                              const isActive = selectedWaveKey === w.key;
+                              return (
+                                <button
+                                  key={w.key}
+                                  type="button"
+                                  onClick={() => applyPlotingWave(w, dudiInput)}
+                                  className={`px-2.5 py-1 text-[11px] font-medium rounded border transition-colors cursor-pointer ${
+                                    isActive
+                                      ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
+                                      : 'bg-white text-slate-700 border-slate-300 hover:bg-blue-100'
+                                  }`}
+                                >
+                                  {w.gelPkl} ({w.rangeLabel} · {w.siswaIds.length} Siswa)
+                                </button>
+                              );
+                            })}
+                            {sameStartWaveGroups.map((sg) => {
+                              const isActive = selectedWaveKey === sg.key;
+                              return (
+                                <button
+                                  key={sg.key}
+                                  type="button"
+                                  onClick={() =>
+                                    applyCombinedPlotingWaves(sg.waves, sg.key, dudiInput)
+                                  }
+                                  className={`px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors cursor-pointer ${
+                                    isActive
+                                      ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                                      : 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
+                                  }`}
+                                >
+                                  Gabung Berangkat Bersama · {sg.tanggalAwal} (
+                                  {sg.uniqueSiswaCount} Siswa)
+                                </button>
+                              );
+                            })}
+                            <button
+                              type="button"
+                              onClick={() => applyAllPlotingWaves(activeDudiPlotingWaves)}
+                              className={`px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors cursor-pointer ${
+                                selectedWaveKey === ALL_WAVES_KEY
+                                  ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
+                                  : 'bg-white text-blue-800 border-blue-300 hover:bg-blue-100'
+                              }`}
+                            >
+                              Semua Gelombang / Gabung Berangkat Bersama (
+                              {new Set(activeDudiPlotingWaves.flatMap((w) => w.siswaIds)).size}{' '}
+                              Siswa)
+                            </button>
+                          </div>
+                          {(selectedWaveKey === ALL_WAVES_KEY ||
+                            selectedWaveKey.startsWith(SAME_START_PREFIX)) && (
+                            <div className="text-[10.5px] text-blue-800 leading-snug">
+                              {selectedWaveKey.startsWith(SAME_START_PREFIX) ? (
+                                <>
+                                  Mode <strong>Gabung Berangkat Bersama</strong>: seluruh kelompok
+                                  disatukan ke <strong>1 Surat</strong> &amp;{' '}
+                                  <strong>1 Lampiran berurut (1..N)</strong> sambil mempertahankan
+                                  durasi &amp; gelombang masing-masing siswa.
+                                </>
+                              ) : (
+                                <>
+                                  Mode <strong>Semua Gelombang</strong>: setiap gelombang
+                                  mempertahankan rentang tanggal &amp; daftar siswanya masing-masing.
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-[11px] text-slate-600">
+                          Belum ada siswa terploting aktif untuk DUDI ini di{' '}
+                          <strong>Ploting &amp; Timetable PKL</strong> — Anda dapat memilih siswa
+                          secara manual di Bagian 3.
+                        </div>
+                      )}
+                    </div>
+                  )
                 )}
 
                 {/* CQ Jabatan Dropdown + Editable */}
