@@ -183,36 +183,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const logoY = form.logoOffsetY ?? 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 no-print">
-      <div className="bg-white border border-slate-200 rounded-lg shadow-xl w-full max-w-3xl max-h-[92vh] flex flex-col">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B1D14]/45 p-4 no-print">
+      <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-2xl shadow-xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between px-5 py-4 bg-[#E9DCCB] border-b border-[#DFD0BE]">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-[#2B1D14]">
               Pengaturan Kop Surat, Kepala Sekolah &amp; Tanda Tangan
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-[#8C7B6B] mt-0.5">
               Konfigurasi Kop Surat (ukuran &amp; posisi logo manual) diterapkan langsung pada cetak dan PDF.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-500 hover:text-slate-900 rounded-md hover:bg-slate-100 cursor-pointer"
+            className="p-1.5 text-[#8C7B6B] hover:text-[#2B1D14] rounded-lg hover:bg-[#EFE4D6] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-6">
+        <div className="p-5 overflow-y-auto space-y-6 bg-[#F6EFE6]/50">
           {/* Interactive Kop Surat Logo Position & Size Customizer */}
-          <div className="border border-slate-200 rounded-lg bg-slate-50/70 p-4 space-y-4">
+          <div className="border border-[#DFD0BE] rounded-xl bg-[#E9DCCB]/45 p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
-                  <Move className="w-3.5 h-3.5 text-blue-700" />
+                <h3 className="text-xs font-semibold text-[#2B1D14] flex items-center gap-1.5">
+                  <Move className="w-3.5 h-3.5 text-[#A8643A]" />
                   Kustomisasi Posisi &amp; Ukuran Logo Kop Surat (Drag &amp; Drop atau Presisi)
                 </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-[11px] text-[#8C7B6B] mt-0.5">
                   Seret gambar logo langsung di area Kop Surat di bawah, atau atur ukuran (px/mm) dan koordinat X/Y secara manual.
                 </p>
               </div>
@@ -229,15 +229,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     logoLockAspect: true,
                   }));
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg cursor-pointer"
               >
-                <RotateCcw className="w-3 h-3" />
+                <RotateCcw className="w-3 h-3 text-[#A8643A]" />
                 Reset Posisi &amp; Ukuran
               </button>
             </div>
 
-            {/* Interactive Kop Surat Preview Stage */}
-            <div className="bg-white border border-slate-300 rounded-md p-4 overflow-hidden select-none">
+            {/* Interactive Kop Surat Preview Stage (Keep pure white official paper) */}
+            <div className="bg-white border border-[#DFD0BE] rounded-xl p-4 overflow-hidden select-none">
               <div
                 className="official-document mx-auto"
                 style={{ transform: 'scale(0.85)', transformOrigin: 'top center' }}
@@ -269,8 +269,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       title="Klik & seret logo untuk memindah posisi X / Y"
                       className={`relative z-20 cursor-grab active:cursor-grabbing rounded border transition-colors ${
                         isDraggingLogo
-                          ? 'border-blue-600 bg-blue-50/40 ring-2 ring-blue-500/30'
-                          : 'border-dashed border-blue-400/70 hover:border-blue-600'
+                          ? 'border-[#A8643A] bg-[#EFE4D6]/40 ring-2 ring-[#A8643A]/30'
+                          : 'border-dashed border-[#A8643A]/60 hover:border-[#A8643A]'
                       }`}
                     >
                       {form.logoDataUrl ? (
@@ -299,22 +299,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
                 <div className="border-t-[3px] border-black pt-[2px] border-b border-black" />
               </div>
-              <div className="text-center text-[11px] text-slate-500 mt-1 font-mono-tabular">
+              <div className="text-center text-[11px] text-[#8C7B6B] mt-1 font-mono-tabular">
                 Ukuran: {logoW}×{logoH} px ({pxToMm(logoW)}×{pxToMm(logoH)} mm) · Posisi X:{' '}
                 {logoX >= 0 ? `+${logoX}` : logoX} px, Y: {logoY >= 0 ? `+${logoY}` : logoY} px
               </div>
             </div>
 
             {/* Precision Sliders & Numeric Inputs */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-white border border-slate-200 rounded-md p-3.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-3.5">
               {/* Size Controls */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-800">
+                  <span className="text-xs font-semibold text-[#2B1D14]">
                     Ukuran Logo Manual
                   </span>
                   <div className="flex items-center gap-2">
-                    <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-[#8C7B6B] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={form.logoLockAspect}
@@ -325,18 +325,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           }
                           setForm((p) => ({ ...p, logoLockAspect: locked }));
                         }}
-                        className="rounded border-slate-300 text-blue-700"
+                        className="rounded border-[#DFD0BE] accent-[#A8643A]"
                       />
                       Kunci Rasio
                     </label>
-                    <div className="inline-flex rounded border border-slate-300 overflow-hidden text-[11px]">
+                    <div className="inline-flex rounded-lg border border-[#DFD0BE] overflow-hidden text-[11px]">
                       <button
                         type="button"
                         onClick={() => setSizeUnit('px')}
                         className={`px-2 py-0.5 cursor-pointer ${
                           sizeUnit === 'px'
-                            ? 'bg-blue-700 text-white font-semibold'
-                            : 'bg-slate-50 text-slate-600'
+                            ? 'bg-[#A8643A] text-[#F6EFE6] font-semibold'
+                            : 'bg-[#F6EFE6] text-[#8C7B6B]'
                         }`}
                       >
                         px
@@ -346,8 +346,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onClick={() => setSizeUnit('mm')}
                         className={`px-2 py-0.5 cursor-pointer ${
                           sizeUnit === 'mm'
-                            ? 'bg-blue-700 text-white font-semibold'
-                            : 'bg-slate-50 text-slate-600'
+                            ? 'bg-[#A8643A] text-[#F6EFE6] font-semibold'
+                            : 'bg-[#F6EFE6] text-[#8C7B6B]'
                         }`}
                       >
                         mm
@@ -358,9 +358,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 {/* Width */}
                 <div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1">
+                  <div className="flex items-center justify-between text-[11px] text-[#8C7B6B] mb-1">
                     <span>Lebar Logo ({sizeUnit})</span>
-                    <span className="font-mono-tabular text-slate-500">
+                    <span className="font-mono-tabular text-[#8C7B6B]">
                       {logoW} px / {pxToMm(logoW)} mm
                     </span>
                   </div>
@@ -371,7 +371,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       max={200}
                       value={logoW}
                       onChange={(e) => updateLogoWidthPx(Number(e.target.value))}
-                      className="flex-1 accent-blue-700 cursor-pointer"
+                      className="flex-1 accent-[#A8643A] cursor-pointer"
                     />
                     <input
                       type="number"
@@ -385,16 +385,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           updateLogoWidthPx(sizeUnit === 'mm' ? mmToPx(val) : val);
                         }
                       }}
-                      className="w-20 px-2 py-1 text-xs border border-slate-300 rounded font-mono-tabular text-right"
+                      className="w-20 px-2 py-1 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg font-mono-tabular text-right focus:outline-none focus:border-[#A8643A]"
                     />
                   </div>
                 </div>
 
                 {/* Height */}
                 <div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1">
+                  <div className="flex items-center justify-between text-[11px] text-[#8C7B6B] mb-1">
                     <span>Tinggi Logo ({sizeUnit})</span>
-                    <span className="font-mono-tabular text-slate-500">
+                    <span className="font-mono-tabular text-[#8C7B6B]">
                       {logoH} px / {pxToMm(logoH)} mm
                     </span>
                   </div>
@@ -405,7 +405,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       max={200}
                       value={logoH}
                       onChange={(e) => updateLogoHeightPx(Number(e.target.value))}
-                      className="flex-1 accent-blue-700 cursor-pointer"
+                      className="flex-1 accent-[#A8643A] cursor-pointer"
                     />
                     <input
                       type="number"
@@ -419,7 +419,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           updateLogoHeightPx(sizeUnit === 'mm' ? mmToPx(val) : val);
                         }
                       }}
-                      className="w-20 px-2 py-1 text-xs border border-slate-300 rounded font-mono-tabular text-right"
+                      className="w-20 px-2 py-1 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg font-mono-tabular text-right focus:outline-none focus:border-[#A8643A]"
                     />
                   </div>
                 </div>
@@ -428,19 +428,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {/* Position X/Y Controls */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-800">
+                  <span className="text-xs font-semibold text-[#2B1D14]">
                     Koordinat Posisi Logo (X / Y)
                   </span>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-[#8C7B6B]">
                     Geser kiri-kanan &amp; atas-bawah
                   </span>
                 </div>
 
                 {/* Offset X */}
                 <div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1">
+                  <div className="flex items-center justify-between text-[11px] text-[#8C7B6B] mb-1">
                     <span>Posisi Horizontal (X)</span>
-                    <span className="font-mono-tabular text-slate-500">
+                    <span className="font-mono-tabular text-[#8C7B6B]">
                       {logoX >= 0 ? `+${logoX}` : logoX} px ({pxToMm(logoX)} mm)
                     </span>
                   </div>
@@ -453,7 +453,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onChange={(e) =>
                         setForm((p) => ({ ...p, logoOffsetX: Number(e.target.value) }))
                       }
-                      className="flex-1 accent-blue-700 cursor-pointer"
+                      className="flex-1 accent-[#A8643A] cursor-pointer"
                     />
                     <input
                       type="number"
@@ -469,16 +469,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           }));
                         }
                       }}
-                      className="w-20 px-2 py-1 text-xs border border-slate-300 rounded font-mono-tabular text-right"
+                      className="w-20 px-2 py-1 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg font-mono-tabular text-right focus:outline-none focus:border-[#A8643A]"
                     />
                   </div>
                 </div>
 
                 {/* Offset Y */}
                 <div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1">
+                  <div className="flex items-center justify-between text-[11px] text-[#8C7B6B] mb-1">
                     <span>Posisi Vertikal (Y)</span>
-                    <span className="font-mono-tabular text-slate-500">
+                    <span className="font-mono-tabular text-[#8C7B6B]">
                       {logoY >= 0 ? `+${logoY}` : logoY} px ({pxToMm(logoY)} mm)
                     </span>
                   </div>
@@ -491,7 +491,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       onChange={(e) =>
                         setForm((p) => ({ ...p, logoOffsetY: Number(e.target.value) }))
                       }
-                      className="flex-1 accent-blue-700 cursor-pointer"
+                      className="flex-1 accent-[#A8643A] cursor-pointer"
                     />
                     <input
                       type="number"
@@ -507,7 +507,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           }));
                         }
                       }}
-                      className="w-20 px-2 py-1 text-xs border border-slate-300 rounded font-mono-tabular text-right"
+                      className="w-20 px-2 py-1 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg font-mono-tabular text-right focus:outline-none focus:border-[#A8643A]"
                     />
                   </div>
                 </div>
@@ -518,133 +518,133 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Text Kop Surat & Kepala Sekolah */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
                 Pemerintah Provinsi
               </label>
               <input
                 type="text"
                 value={form.provinsi}
                 onChange={(e) => setForm((p) => ({ ...p, provinsi: e.target.value }))}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Dinas</label>
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">Dinas</label>
               <input
                 type="text"
                 value={form.dinas}
                 onChange={(e) => setForm((p) => ({ ...p, dinas: e.target.value }))}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Nama Sekolah</label>
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">Nama Sekolah</label>
               <input
                 type="text"
                 value={form.namaSekolah}
                 onChange={(e) => setForm((p) => ({ ...p, namaSekolah: e.target.value }))}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
                 Alamat Kop Surat
               </label>
               <input
                 type="text"
                 value={form.alamat}
                 onChange={(e) => setForm((p) => ({ ...p, alamat: e.target.value }))}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
                 Telepon / Fax / Email
               </label>
               <input
                 type="text"
                 value={form.kontak}
                 onChange={(e) => setForm((p) => ({ ...p, kontak: e.target.value }))}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
                 Kota Penetapan Surat
               </label>
               <input
                 type="text"
                 value={form.tempatSurat}
                 onChange={(e) => setForm((p) => ({ ...p, tempatSurat: e.target.value }))}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Tahun PKL</label>
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">Tahun PKL</label>
               <input
                 type="text"
                 value={form.tahunPkl}
                 onChange={(e) => setForm((p) => ({ ...p, tahunPkl: e.target.value }))}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md font-mono-tabular"
+                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
                 Nama Kepala Sekolah
               </label>
               <input
                 type="text"
                 value={form.kepalaSekolah}
                 onChange={(e) => setForm((p) => ({ ...p, kepalaSekolah: e.target.value }))}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
                 Pangkat / Golongan
               </label>
               <input
                 type="text"
                 value={form.pangkat}
                 onChange={(e) => setForm((p) => ({ ...p, pangkat: e.target.value }))}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
                 NIP Kepala Sekolah
               </label>
               <input
                 type="text"
                 value={form.nip}
                 onChange={(e) => setForm((p) => ({ ...p, nip: e.target.value }))}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md font-mono-tabular"
+                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
                 Teks Lampiran
               </label>
               <input
                 type="text"
                 value={form.lampiranText}
                 onChange={(e) => setForm((p) => ({ ...p, lampiranText: e.target.value }))}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               />
             </div>
           </div>
 
           {/* Asset Uploads */}
-          <div className="pt-4 border-t border-slate-200 space-y-4">
-            <h3 className="text-xs font-semibold text-slate-900">
+          <div className="pt-4 border-t border-[#DFD0BE] space-y-4">
+            <h3 className="text-xs font-semibold text-[#2B1D14]">
               Aset Visual Dokumen (Opsional — PNG Transparan Disarankan)
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {/* Custom Logo */}
-              <div className="border border-slate-200 rounded-md p-3 space-y-2">
-                <div className="text-xs font-medium text-slate-700">Logo Kop Surat</div>
-                <div className="h-16 bg-slate-50 border border-dashed border-slate-300 rounded flex items-center justify-center overflow-hidden">
+              <div className="border border-[#DFD0BE] bg-[#FBF7F2] rounded-xl p-3 space-y-2">
+                <div className="text-xs font-medium text-[#2B1D14]">Logo Kop Surat</div>
+                <div className="h-16 bg-[#F6EFE6] border border-dashed border-[#DFD0BE] rounded-lg flex items-center justify-center overflow-hidden">
                   {form.logoDataUrl ? (
                     <img
                       src={form.logoDataUrl}
@@ -652,12 +652,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       className="max-h-14 object-contain"
                     />
                   ) : (
-                    <span className="text-[11px] text-slate-500">Default Vektor Jatim</span>
+                    <span className="text-[11px] text-[#8C7B6B]">Default Vektor Jatim</span>
                   )}
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <label className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer">
-                    <Upload className="w-3 h-3" />
+                  <label className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 text-xs font-medium text-[#2B1D14] bg-[#E9DCCB] hover:bg-[#EFE4D6] rounded-lg cursor-pointer">
+                    <Upload className="w-3 h-3 text-[#A8643A]" />
                     Unggah
                     <input
                       type="file"
@@ -670,7 +670,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setForm((p) => ({ ...p, logoDataUrl: '' }))}
-                      className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                      className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
                       title="Hapus Logo Kustom"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -680,9 +680,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               {/* Custom Signature */}
-              <div className="border border-slate-200 rounded-md p-3 space-y-2">
-                <div className="text-xs font-medium text-slate-700">Tanda Tangan (TTD)</div>
-                <div className="h-16 bg-slate-50 border border-dashed border-slate-300 rounded flex items-center justify-center overflow-hidden">
+              <div className="border border-[#DFD0BE] bg-[#FBF7F2] rounded-xl p-3 space-y-2">
+                <div className="text-xs font-medium text-[#2B1D14]">Tanda Tangan (TTD)</div>
+                <div className="h-16 bg-[#F6EFE6] border border-dashed border-[#DFD0BE] rounded-lg flex items-center justify-center overflow-hidden">
                   {form.ttdDataUrl ? (
                     <img
                       src={form.ttdDataUrl}
@@ -690,12 +690,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       className="max-h-14 object-contain"
                     />
                   ) : (
-                    <span className="text-[11px] text-slate-500">Ruang Kosong TTD Basah</span>
+                    <span className="text-[11px] text-[#8C7B6B]">Ruang Kosong TTD Basah</span>
                   )}
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <label className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer">
-                    <Upload className="w-3 h-3" />
+                  <label className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 text-xs font-medium text-[#2B1D14] bg-[#E9DCCB] hover:bg-[#EFE4D6] rounded-lg cursor-pointer">
+                    <Upload className="w-3 h-3 text-[#A8643A]" />
                     Unggah
                     <input
                       type="file"
@@ -708,7 +708,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setForm((p) => ({ ...p, ttdDataUrl: '' }))}
-                      className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                      className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
                       title="Hapus TTD"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -718,9 +718,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               {/* Custom Stamp */}
-              <div className="border border-slate-200 rounded-md p-3 space-y-2">
-                <div className="text-xs font-medium text-slate-700">Stempel Sekolah (Opsional)</div>
-                <div className="h-16 bg-slate-50 border border-dashed border-slate-300 rounded flex items-center justify-center overflow-hidden relative">
+              <div className="border border-[#DFD0BE] bg-[#FBF7F2] rounded-xl p-3 space-y-2">
+                <div className="text-xs font-medium text-[#2B1D14]">Stempel Sekolah (Opsional)</div>
+                <div className="h-16 bg-[#F6EFE6] border border-dashed border-[#DFD0BE] rounded-lg flex items-center justify-center overflow-hidden relative">
                   {form.stempelDataUrl ? (
                     <>
                       <img
@@ -731,20 +731,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         }`}
                       />
                       {!form.showBuiltInStamp && (
-                        <span className="absolute bottom-1 right-1 px-1.5 py-0.5 text-[9px] font-semibold bg-slate-200 text-slate-700 rounded">
+                        <span className="absolute bottom-1 right-1 px-1.5 py-0.5 text-[9px] font-semibold bg-[#E9DCCB] text-[#2B1D14] rounded">
                           Nonaktif
                         </span>
                       )}
                     </>
                   ) : (
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-[11px] text-[#8C7B6B]">
                       {form.showBuiltInStamp ? 'Stempel Digital Aktif' : 'Nonaktif (Opsional)'}
                     </span>
                   )}
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <label className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded cursor-pointer">
-                    <Upload className="w-3 h-3" />
+                  <label className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 text-xs font-medium text-[#2B1D14] bg-[#E9DCCB] hover:bg-[#EFE4D6] rounded-lg cursor-pointer">
+                    <Upload className="w-3 h-3 text-[#A8643A]" />
                     Unggah
                     <input
                       type="file"
@@ -757,7 +757,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setForm((p) => ({ ...p, stempelDataUrl: '' }))}
-                      className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                      className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
                       title="Hapus Stempel"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -767,18 +767,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
 
-            <label className="inline-flex items-start gap-2 text-xs text-slate-700 cursor-pointer select-none">
+            <label className="inline-flex items-start gap-2 text-xs text-[#2B1D14] cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={form.showBuiltInStamp}
                 onChange={(e) =>
                   setForm((p) => ({ ...p, showBuiltInStamp: e.target.checked }))
                 }
-                className="mt-0.5 rounded border-slate-300 text-blue-700 cursor-pointer"
+                className="mt-0.5 rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
               />
               <span>
-                <span className="font-medium text-slate-800">Tampilkan Stempel Resmi</span>{' '}
-                <span className="text-slate-500">
+                <span className="font-medium text-[#2B1D14]">Tampilkan Stempel Resmi</span>{' '}
+                <span className="text-[#8C7B6B]">
                   (opsional — default nonaktif; aktifkan jika ingin stempel muncul otomatis di pratinjau &amp; Download PDF)
                 </span>
               </span>
@@ -786,31 +786,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           {/* Cloud Sync & Multi-Device Workspace Settings */}
-          <div className="pt-4 border-t border-slate-200 space-y-3">
+          <div className="pt-4 border-t border-[#DFD0BE] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
+                <h3 className="text-xs font-semibold text-[#2B1D14] flex items-center gap-1.5">
                   {cloudUser ? (
                     <Cloud className="w-4 h-4 text-emerald-600" />
                   ) : (
-                    <CloudOff className="w-4 h-4 text-slate-500" />
+                    <CloudOff className="w-4 h-4 text-[#8C7B6B]" />
                   )}
                   Sinkronisasi Cloud Real-Time (Firebase Firestore)
                 </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-[11px] text-[#8C7B6B] mt-0.5">
                   Login dengan akun Google yang sama di komputer kantor dan laptop rumah agar data
                   otomatis tersinkron berdasarkan waktu edit terakhir (<code>last_updated</code>).
                 </p>
               </div>
               <span
-                className={`px-2 py-1 text-[11px] font-medium border rounded font-mono-tabular ${
+                className={`px-2 py-1 text-[11px] font-medium border rounded-lg font-mono-tabular ${
                   cloudSyncState === 'synced'
                     ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                     : cloudSyncState === 'syncing'
-                      ? 'bg-blue-50 text-blue-800 border-blue-200'
+                      ? 'bg-[#EFE4D6] text-[#8E512D] border-[#A8643A]/40'
                       : cloudSyncState === 'error'
                         ? 'bg-red-50 text-red-800 border-red-200'
-                        : 'bg-slate-100 text-slate-700 border-slate-300'
+                        : 'bg-[#E9DCCB] text-[#2B1D14] border-[#DFD0BE]'
                 }`}
               >
                 {cloudSyncState === 'synced'
@@ -823,21 +823,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </span>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-md p-3.5 space-y-3">
+            <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-3.5 space-y-3">
               {cloudUser ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="text-xs space-y-0.5">
-                    <div className="font-semibold text-slate-900">
+                    <div className="font-semibold text-[#2B1D14]">
                       {cloudUser.displayName || 'Akun Google Terhubung'}
                     </div>
-                    <div className="text-[11px] text-slate-600">
+                    <div className="text-[11px] text-[#8C7B6B]">
                       {cloudUser.email}
                       {lastSyncedAt
                         ? ` · Terakhir sinkron: ${new Date(lastSyncedAt).toLocaleTimeString('id-ID')}`
                         : ''}
                     </div>
                     {lastEditInfo && (
-                      <div className="text-[11px] text-blue-700 font-medium">
+                      <div className="text-[11px] text-[#8E512D] font-medium">
                         Pembaruan terakhir: {lastEditInfo.updatedBy} ·{' '}
                         {new Date(lastEditInfo.updatedAt).toLocaleString('id-ID', {
                           day: '2-digit',
@@ -854,7 +854,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       type="button"
                       onClick={() => onSyncNow()}
                       disabled={cloudSyncState === 'syncing'}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 bg-white hover:bg-blue-50 border border-blue-200 rounded-md cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#8E512D] bg-[#F6EFE6] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg cursor-pointer disabled:opacity-60"
                     >
                       <RefreshCw
                         className={`w-3.5 h-3.5 ${
@@ -867,15 +867,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       type="button"
                       onClick={() => onForcePushLocalToCloud()}
                       disabled={cloudSyncState === 'syncing'}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg cursor-pointer disabled:opacity-60"
                     >
-                      <Upload className="w-3.5 h-3.5" />
+                      <Upload className="w-3.5 h-3.5 text-[#A8643A]" />
                       Upload Data Lokal ke Cloud
                     </button>
                     <button
                       type="button"
                       onClick={() => onSignOutGoogle()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg cursor-pointer"
                     >
                       <LogOut className="w-3.5 h-3.5" />
                       Keluar
@@ -884,14 +884,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs text-slate-600">
+                  <div className="text-xs text-[#8C7B6B]">
                     Saat ini perubahan disimpan lokal di browser (IndexedDB). Masuk dengan Google
                     untuk mengaktifkan sinkronisasi real-time lintas perangkat.
                   </div>
                   <button
                     type="button"
                     onClick={() => onSignInGoogle()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg cursor-pointer whitespace-nowrap"
                   >
                     <LogIn className="w-3.5 h-3.5" />
                     Login Akun Google
@@ -899,19 +899,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               )}
 
-              <div className="pt-2 border-t border-slate-200 text-[11px] text-slate-500 leading-relaxed space-y-1">
+              <div className="pt-2 border-t border-[#DFD0BE] text-[11px] text-[#8C7B6B] leading-relaxed space-y-1">
                 <div>
                   <strong>Info Konfigurasi:</strong> Proyek Firebase aktif:{' '}
-                  <code className="font-mono-tabular text-slate-700">
+                  <code className="font-mono-tabular text-[#2B1D14]">
                     {firebaseConfig.projectId}
                   </code>{' '}
                   — Database Firestore:{' '}
-                  <code className="font-mono-tabular text-slate-700">(default)</code>. Setiap
+                  <code className="font-mono-tabular text-[#2B1D14]">(default)</code>. Setiap
                   dataset (Siswa, DUDI, CQ, Jurusan, Surat, Lampiran, Log, Kop Surat) membandingkan{' '}
                   <code className="font-mono-tabular">last_updated</code> secara otomatis sehingga
                   versi edit terbaru selalu menang saat berpindah perangkat.
                 </div>
-                <div className="text-slate-400">
+                <div className="text-[#8C7B6B]/85">
                   Pastikan di Firebase Console proyek <code className="font-mono-tabular">{firebaseConfig.projectId}</code>: Cloud Firestore <code className="font-mono-tabular">(default)</code> aktif, Authentication Google Sign-In aktif (beserta Authorized Domains aplikasi), dan Security Rules sudah diterapkan.
                 </div>
               </div>
@@ -919,14 +919,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center justify-between px-5 py-4 border-t border-slate-200 bg-slate-50">
+        <div className="flex items-center justify-between px-5 py-4 border-t border-[#DFD0BE] bg-[#E9DCCB]/75">
           <button
             type="button"
             onClick={() => {
               setAspectRatio(74 / 86);
               setForm({ ...DEFAULT_SETTINGS });
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#8C7B6B] hover:text-[#2B1D14] cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Reset Pengaturan Default
@@ -936,7 +936,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-md cursor-pointer"
+              className="px-4 py-2 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] border border-[#DFD0BE] hover:bg-[#EFE4D6] rounded-lg cursor-pointer"
             >
               Batal
             </button>
@@ -946,7 +946,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 onSave(form);
                 onClose();
               }}
-              className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg cursor-pointer shadow-xs"
             >
               Simpan Pengaturan
             </button>

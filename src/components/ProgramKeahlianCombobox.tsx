@@ -20,7 +20,7 @@ export const ProgramKeahlianCombobox: React.FC<ProgramKeahlianComboboxProps> = (
   programKeahlianList = [],
   extraOptions = [],
   placeholder = 'Pilih atau ketik Program Keahlian...',
-  inputClassName = 'w-full pl-3 pr-14 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600',
+  inputClassName = 'w-full pl-3 pr-14 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]',
   id,
   allowClear = true,
 }) => {
@@ -154,7 +154,7 @@ export const ProgramKeahlianCombobox: React.FC<ProgramKeahlianComboboxProps> = (
                 setIsFiltering(false);
                 setOpen(true);
               }}
-              className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              className="p-1 text-[#8C7B6B] hover:text-[#2B1D14] cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -167,7 +167,7 @@ export const ProgramKeahlianCombobox: React.FC<ProgramKeahlianComboboxProps> = (
               setIsFiltering(false);
               setOpen((v) => !v);
             }}
-            className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+            className="p-1 text-[#8C7B6B] hover:text-[#2B1D14] cursor-pointer"
           >
             <ChevronDown
               className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`}
@@ -177,7 +177,7 @@ export const ProgramKeahlianCombobox: React.FC<ProgramKeahlianComboboxProps> = (
       </div>
 
       {open && (
-        <div className="absolute left-0 right-0 z-40 mt-1 max-h-56 overflow-y-auto bg-white border border-slate-300 rounded-md shadow-lg divide-y divide-slate-100">
+        <div className="absolute left-0 right-0 z-40 mt-1 max-h-56 overflow-y-auto bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl shadow-lg divide-y divide-[#DFD0BE]/60">
           {filteredOptions.map((opt, idx) => {
             const isSelected = normalizeText(value) === normalizeText(opt);
             const isHighlighted = idx === highlightedIdx;
@@ -192,14 +192,14 @@ export const ProgramKeahlianCombobox: React.FC<ProgramKeahlianComboboxProps> = (
                 onMouseEnter={() => setHighlightedIdx(idx)}
                 className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-blue-50 text-blue-900 font-semibold'
+                    ? 'bg-[#EFE4D6] text-[#8E512D] font-semibold'
                     : isHighlighted
-                      ? 'bg-slate-100 text-slate-900'
-                      : 'text-slate-800 hover:bg-slate-50'
+                      ? 'bg-[#EFE4D6]/70 text-[#2B1D14]'
+                      : 'text-[#2B1D14] hover:bg-[#EFE4D6]/50'
                 }`}
               >
                 <span className="truncate">{opt}</span>
-                {isSelected && <Check className="w-3.5 h-3.5 text-blue-700 shrink-0" />}
+                {isSelected && <Check className="w-3.5 h-3.5 text-[#A8643A] shrink-0" />}
               </button>
             );
           })}
@@ -212,10 +212,10 @@ export const ProgramKeahlianCombobox: React.FC<ProgramKeahlianComboboxProps> = (
                 handleSelect(value.trim());
               }}
               onMouseEnter={() => setHighlightedIdx(filteredOptions.length)}
-              className={`w-full text-left px-3 py-2 text-xs flex items-center gap-1.5 text-blue-800 cursor-pointer ${
+              className={`w-full text-left px-3 py-2 text-xs flex items-center gap-1.5 text-[#8E512D] cursor-pointer ${
                 highlightedIdx === filteredOptions.length
-                  ? 'bg-blue-50'
-                  : 'bg-slate-50/70 hover:bg-blue-50'
+                  ? 'bg-[#EFE4D6]'
+                  : 'bg-[#F6EFE6] hover:bg-[#EFE4D6]'
               }`}
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />

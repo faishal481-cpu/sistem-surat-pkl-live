@@ -545,19 +545,19 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
   return (
     <div className="space-y-5">
       {/* Tabel Manajemen Daftar Surat Tersimpan (Hidden when printing) */}
-      <section className="no-print bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-end justify-between gap-3">
+      <section className="no-print bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl overflow-hidden mocha-shadow">
+        <div className="p-4 border-b border-[#DFD0BE] bg-[#E9DCCB]/55 flex flex-wrap items-end justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <FileText className="w-4 h-4 text-blue-700" />
-              <h2 className="text-sm font-semibold text-slate-900">
+              <FileText className="w-4 h-4 text-[#A8643A]" />
+              <h2 className="text-sm font-semibold text-[#2B1D14]">
                 Daftar Arsip Surat Tersimpan
               </h2>
-              <span className="text-[11px] font-mono-tabular px-2 py-0.5 rounded bg-slate-200/80 text-slate-700 font-medium">
+              <span className="text-[11px] font-mono-tabular px-2 py-0.5 rounded-md bg-[#E9DCCB] text-[#2B1D14] font-medium">
                 {filteredArchiveList.length} / {suratList.length} surat
               </span>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#8C7B6B]">
               Kelola seluruh arsip Surat Permohonan, Surat Pengantar, dan Surat Penarikan yang
               tersimpan di database: Edit ke Input Terpadu, Cetak / PDF, atau Hapus arsip lama.
             </p>
@@ -565,20 +565,20 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-64 sm:w-72">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#8C7B6B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={archiveSearch}
                 onChange={(e) => setArchiveSearch(e.target.value)}
                 placeholder="Cari Nomor Surat / Nama DUDI..."
-                className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full pl-8 pr-7 py-1.5 text-xs bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               />
               {archiveSearch && (
                 <button
                   type="button"
                   onClick={() => setArchiveSearch('')}
                   aria-label="Bersihkan pencarian arsip"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#8C7B6B] hover:text-[#2B1D14] cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -593,7 +593,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                 )
               }
               aria-label="Filter Jenis Surat"
-              className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              className="px-2.5 py-1.5 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
             >
               <option value="semua">Semua Jenis Surat</option>
               <option value="permohonan">Surat Permohonan</option>
@@ -608,7 +608,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                   const targets = suratList.filter((s) => validCheckedArchiveIds.includes(s.id));
                   if (targets.length > 0) setDeleteTargets(targets);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Hapus Terpilih ({validCheckedArchiveIds.length})
@@ -619,7 +619,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
 
         <div className="overflow-x-auto max-h-[380px] overflow-y-auto">
           <table className="w-full text-left border-collapse text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+            <thead className="sticky top-0 z-10 bg-[#E9DCCB] border-b border-[#DFD0BE] text-[#2B1D14] font-semibold">
               <tr>
                 <th className="py-2.5 px-3 w-10 text-center">
                   <input
@@ -630,7 +630,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                       filteredArchiveList.every((s) => validCheckedArchiveIds.includes(s.id))
                     }
                     onChange={toggleAllVisibleArchives}
-                    className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                    className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
                   />
                 </th>
                 <th className="py-2.5 px-2.5 w-12 text-right">No</th>
@@ -642,10 +642,10 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                 <th className="py-2.5 px-3 text-right whitespace-nowrap">Aksi Kelola</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
+            <tbody className="divide-y divide-[#DFD0BE]">
               {filteredArchiveList.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-slate-500">
+                  <td colSpan={8} className="py-10 text-center text-[#8C7B6B]">
                     {suratList.length === 0
                       ? 'Belum ada arsip surat yang tersimpan di database.'
                       : 'Tidak ada arsip surat yang sesuai dengan pencarian atau filter.'}
@@ -662,10 +662,12 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                       key={row.id}
                       className={`transition-colors ${
                         isFocused
-                          ? 'bg-blue-50/70'
+                          ? 'bg-[#EFE4D6]'
                           : isChecked
-                            ? 'bg-red-50/40'
-                            : 'hover:bg-slate-50/90'
+                            ? 'bg-red-50/60'
+                            : idx % 2 === 1
+                              ? 'bg-[#F6EFE6]/55 hover:bg-[#EFE4D6]'
+                              : 'bg-[#FBF7F2] hover:bg-[#EFE4D6]'
                       }`}
                     >
                       <td className="py-2.5 px-3 text-center align-top">
@@ -674,36 +676,36 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                           checked={isChecked}
                           onChange={() => toggleArchiveCheck(row.id)}
                           aria-label={`Pilih arsip ${info.nomor}`}
-                          className="mt-0.5 rounded border-slate-300 text-blue-700 cursor-pointer"
+                          className="mt-0.5 rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
                         />
                       </td>
-                      <td className="py-2.5 px-2.5 text-right font-mono-tabular font-medium text-slate-600 align-top">
+                      <td className="py-2.5 px-2.5 text-right font-mono-tabular font-medium text-[#8C7B6B] align-top">
                         {idx + 1}
                       </td>
                       <td className="py-2.5 px-3 align-top">
-                        <div className="font-mono-tabular font-semibold text-slate-900">
+                        <div className="font-mono-tabular font-semibold text-[#2B1D14]">
                           {info.nomor}
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">{info.tanggal}</div>
+                        <div className="text-[11px] text-[#8C7B6B] mt-0.5">{info.tanggal}</div>
                       </td>
                       <td className="py-2.5 px-3 align-top whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 text-[10.5px] font-semibold rounded border ${
+                          className={`inline-flex items-center px-2 py-0.5 text-[10.5px] font-semibold rounded-md border ${
                             info.stage === 'penarikan'
                               ? 'bg-teal-50 text-teal-800 border-teal-200'
                               : info.stage === 'permohonan'
                                 ? 'bg-amber-50 text-amber-800 border-amber-200'
                                 : info.stage === 'pengantar'
-                                  ? 'bg-blue-50 text-blue-800 border-blue-200'
-                                  : 'bg-slate-100 text-slate-700 border-slate-300'
+                                  ? 'bg-[#EFE4D6] text-[#8E512D] border-[#A8643A]/40'
+                                  : 'bg-[#E9DCCB] text-[#2B1D14] border-[#DFD0BE]'
                           }`}
                         >
                           {info.jenisLabel}
                         </span>
                       </td>
                       <td className="py-2.5 px-3 align-top">
-                        <div className="font-semibold text-slate-900">{row.dudi}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
+                        <div className="font-semibold text-[#2B1D14]">{row.dudi}</div>
+                        <div className="text-[11px] text-[#8C7B6B] mt-0.5">
                           CQ: {row.cq_jabatan || (info.stage === 'penarikan' ? 'Pimpinan' : 'Pimpinan / HRD')}
                           {row.alamat_dudi ? ` · ${row.alamat_dudi}` : ''}
                           {row.kota_dudi ? ` · ${row.kota_dudi}` : ''}
@@ -718,18 +720,18 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                           row.rincian_kelompok.length > 1 ? (
                           <div className="space-y-0.5 text-[11px]">
                             {row.rincian_kelompok.map((rk, rkIdx) => (
-                              <div key={rk.id || rkIdx} className="font-mono-tabular text-slate-700">
-                                <span className="font-semibold text-blue-800">{rk.gel_pkl}:</span>{' '}
+                              <div key={rk.id || rkIdx} className="font-mono-tabular text-[#2B1D14]/85">
+                                <span className="font-semibold text-[#8E512D]">{rk.gel_pkl}:</span>{' '}
                                 {rk.tanggal_awal_pkl} s/d {rk.tanggal_akhir_pkl}
                               </div>
                             ))}
                           </div>
                         ) : (
                           <div>
-                            <span className="inline-block px-1.5 py-0.5 text-[10px] font-semibold bg-slate-100 text-slate-800 border border-slate-200 rounded mr-1.5">
+                            <span className="inline-block px-1.5 py-0.5 text-[10px] font-semibold bg-[#E9DCCB] text-[#2B1D14] border border-[#DFD0BE] rounded mr-1.5">
                               {row.gel_pkl || 'Gel 1'}
                             </span>
-                            <span className="text-[11px] text-slate-700">
+                            <span className="text-[11px] text-[#2B1D14]/85">
                               {row.tanggal_awal_pkl || '-'} s/d {row.tanggal_akhir_pkl || '-'}
                             </span>
                           </div>
@@ -739,14 +741,14 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                         {info.stage === 'penarikan' ? (
                           <>
                             <div className="font-semibold text-teal-800">1 Halaman Resmi</div>
-                            <div className="text-[11px] text-slate-500 mt-0.5">Tanpa Lampiran</div>
+                            <div className="text-[11px] text-[#8C7B6B] mt-0.5">Tanpa Lampiran</div>
                           </>
                         ) : (
                           <>
-                            <div className="font-semibold text-slate-900 font-mono-tabular">
+                            <div className="font-semibold text-[#2B1D14] font-mono-tabular">
                               {info.pesertaCount} Siswa
                             </div>
-                            <div className="text-[11px] text-slate-500 mt-0.5">
+                            <div className="text-[11px] text-[#8C7B6B] mt-0.5">
                               {row.program_keahlian || '-'}
                             </div>
                           </>
@@ -759,7 +761,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                               type="button"
                               onClick={() => onEditSurat(row)}
                               title="Edit arsip surat di Input Terpadu"
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors cursor-pointer"
                             >
                               <Edit3 className="w-3 h-3" />
                               Edit
@@ -769,7 +771,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                             type="button"
                             onClick={() => handleOpenRowPreview(row)}
                             title="Buka pratinjau dokumen untuk Cetak / Download PDF"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg transition-colors cursor-pointer"
                           >
                             <Printer className="w-3 h-3" />
                             Cetak / PDF
@@ -779,7 +781,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                               type="button"
                               onClick={() => setDeleteTargets([row])}
                               title="Hapus arsip surat permanen"
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-3 h-3" />
                               Hapus
@@ -799,19 +801,19 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
       {/* Toolbar Controls (Hidden when printing) */}
       <section
         ref={previewToolbarRef}
-        className="no-print bg-white border border-slate-200 rounded-lg p-4 space-y-3"
+        className="no-print bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-4 space-y-3 mocha-shadow"
       >
         {activeFocusedSurat && (
-          <div className="px-3 py-2 bg-blue-50 border border-blue-200 rounded-md flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
+          <div className="px-3 py-2 bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg flex flex-wrap items-center justify-between gap-2 text-xs text-[#2B1D14]">
             <div>
-              <span className="font-semibold">Menampilkan Pratinjau Arsip Terpilih:</span>{' '}
+              <span className="font-semibold text-[#8E512D]">Menampilkan Pratinjau Arsip Terpilih:</span>{' '}
               <span className="font-mono-tabular font-semibold">{nomorSurat}</span> — {namaDudi} (
               {activeFocusedSurat.gel_pkl})
             </div>
             <button
               type="button"
               onClick={() => setFocusedSuratId(null)}
-              className="px-2.5 py-1 text-[11px] font-medium bg-white hover:bg-blue-100 text-blue-800 border border-blue-200 rounded cursor-pointer"
+              className="px-2.5 py-1 text-[11px] font-medium bg-[#FBF7F2] hover:bg-[#E9DCCB] text-[#8E512D] border border-[#DFD0BE] rounded-lg cursor-pointer"
             >
               Tampilkan Gabungan Semua Arsip DUDI Ini
             </button>
@@ -820,11 +822,11 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 flex-1">
             <div ref={comboboxRef} className="relative">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
                 Pilih DUDI Tujuan (Cari Cepat)
               </label>
               <div className="relative flex items-center">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[#8C7B6B] absolute left-2.5 pointer-events-none" />
                 <input
                   type="text"
                   role="combobox"
@@ -874,7 +876,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                       : 'Pilih DUDI berarsip (ketik nama/kota)...'
                   }
                   disabled={uniqueDudis.length === 0}
-                  className="w-full pl-8 pr-12 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-slate-900 disabled:bg-slate-50 disabled:text-slate-400"
+                  className="w-full pl-8 pr-12 py-2 text-sm bg-[#FBF7F2] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A] text-[#2B1D14] placeholder:text-[#8C7B6B] disabled:bg-[#F6EFE6] disabled:text-[#8C7B6B]"
                 />
                 {((dudiDropdownOpen && dudiSearchQuery) ||
                   (!dudiDropdownOpen && activeDudiKey)) && (
@@ -890,7 +892,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                         setDudiSearchQuery('');
                       }
                     }}
-                    className="absolute right-7 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    className="absolute right-7 p-1 text-[#8C7B6B] hover:text-[#2B1D14] cursor-pointer"
                     aria-label="Bersihkan pilihan DUDI"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -908,7 +910,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                       setDudiSearchQuery('');
                     }
                   }}
-                  className="absolute right-1.5 p-1 text-slate-500 hover:text-slate-800 disabled:text-slate-300 cursor-pointer"
+                  className="absolute right-1.5 p-1 text-[#8C7B6B] hover:text-[#2B1D14] disabled:text-[#DFD0BE] cursor-pointer"
                   aria-label="Buka daftar DUDI"
                 >
                   <ChevronDown className="w-4 h-4" />
@@ -916,9 +918,9 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
               </div>
 
               {dudiDropdownOpen && (
-                <div className="absolute left-0 right-0 z-40 mt-1 max-h-64 overflow-y-auto bg-white border border-slate-300 rounded-md shadow-lg divide-y divide-slate-100">
+                <div className="absolute left-0 right-0 z-40 mt-1 max-h-64 overflow-y-auto bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl shadow-lg divide-y divide-[#DFD0BE]/60">
                   {filteredDudiOptions.length === 0 ? (
-                    <div className="px-3 py-4 text-xs text-slate-500 text-center">
+                    <div className="px-3 py-4 text-xs text-[#8C7B6B] text-center">
                       {uniqueDudis.length === 0
                         ? 'Belum ada arsip surat tersimpan untuk ditampilkan.'
                         : <>Tidak ada DUDI berarsip yang cocok dengan &ldquo;{dudiSearchQuery}&rdquo;.</>}
@@ -938,19 +940,19 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                           }}
                           className={`w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                             isSelected
-                              ? 'bg-blue-50 text-blue-900'
+                              ? 'bg-[#EFE4D6] text-[#8E512D]'
                               : isHighlighted
-                                ? 'bg-slate-100 text-slate-900'
-                                : 'hover:bg-slate-50 text-slate-800'
+                                ? 'bg-[#EFE4D6]/70 text-[#2B1D14]'
+                                : 'hover:bg-[#EFE4D6]/50 text-[#2B1D14]'
                           }`}
                         >
                           <div className="min-w-0">
                             <div className="text-xs font-semibold truncate">{d.dudi}</div>
-                            <div className="text-[11px] text-slate-500 truncate">
+                            <div className="text-[11px] text-[#8C7B6B] truncate">
                               {d.kota_dudi || '-'} · {d.suratCount} surat · {d.lampiranCount} siswa
                             </div>
                           </div>
-                          {isSelected && <Check className="w-3.5 h-3.5 text-blue-700 shrink-0" />}
+                          {isSelected && <Check className="w-3.5 h-3.5 text-[#A8643A] shrink-0" />}
                         </button>
                       );
                     })
@@ -960,7 +962,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
                 Jenis Surat
               </label>
               <select
@@ -969,7 +971,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                   setJenisSurat(e.target.value as JenisSurat);
                   setFocusedSuratId(null);
                 }}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               >
                 <option value="pengantar">Surat Pengantar PKL</option>
                 <option value="permohonan">Surat Permohonan Izin PKL</option>
@@ -978,7 +980,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
                 {jenisSurat === 'penarikan' ? 'Ukuran Kertas' : 'Ukuran Kertas & Lampiran'}
               </label>
               <div className="flex items-center gap-1.5">
@@ -987,7 +989,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                   onChange={(e) => setPaperSize(e.target.value as PaperSize)}
                   className={`${
                     jenisSurat === 'penarikan' ? 'w-full' : 'w-1/2'
-                  } px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-md`}
+                  } px-2.5 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg`}
                 >
                   <option value="F4">F4 (215×330)</option>
                   <option value="A4">A4 (210×297)</option>
@@ -998,7 +1000,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                     onChange={(e) =>
                       setLampiranOrientation(e.target.value as LampiranOrientation)
                     }
-                    className="w-1/2 px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                    className="w-1/2 px-2.5 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg"
                   >
                     <option value="landscape">Lamp. Landscape</option>
                     <option value="portrait">Lamp. Portrait</option>
@@ -1008,14 +1010,14 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
                 Tampilan Pratinjau
               </label>
               <div className="flex items-center gap-2">
                 <select
                   value={zoom}
                   onChange={(e) => setZoom(Number(e.target.value))}
-                  className="px-2.5 py-2 text-sm bg-white border border-slate-300 rounded-md font-mono-tabular"
+                  className="px-2.5 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg font-mono-tabular"
                 >
                   <option value={65}>Zoom 65%</option>
                   <option value={80}>Zoom 80%</option>
@@ -1024,17 +1026,17 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                 </select>
 
                 <label
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-md border transition-colors cursor-pointer select-none whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-lg border transition-colors cursor-pointer select-none whitespace-nowrap ${
                     showStampOnPreview
-                      ? 'bg-blue-50 text-blue-800 border-blue-200'
-                      : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                      ? 'bg-[#EFE4D6] text-[#8E512D] border-[#A8643A]/45'
+                      : 'bg-[#FBF7F2] text-[#8C7B6B] border-[#DFD0BE] hover:bg-[#EFE4D6]/60'
                   }`}
                 >
                   <input
                     type="checkbox"
                     checked={showStampOnPreview}
                     onChange={(e) => setShowStampOnPreview(e.target.checked)}
-                    className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                    className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
                   />
                   <Stamp className="w-3.5 h-3.5" />
                   <span>Tampilkan Stempel Resmi</span>
@@ -1047,9 +1049,9 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
             <button
               type="button"
               onClick={onOpenSettings}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#2B1D14] bg-[#E9DCCB]/75 hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
-              <Settings2 className="w-4 h-4" />
+              <Settings2 className="w-4 h-4 text-[#A8643A]" />
               Kop &amp; TTD
             </button>
 
@@ -1057,7 +1059,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
               type="button"
               onClick={() => window.print()}
               disabled={!activeDudiKey}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] disabled:bg-[#DFD0BE] disabled:text-[#8C7B6B] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               Cetak (Print)
@@ -1067,7 +1069,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
               type="button"
               onClick={handleDownloadPdf}
               disabled={!activeDudiKey || isExportingPdf}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-[#DFD0BE] disabled:text-[#8C7B6B] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
               {isExportingPdf ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -1081,15 +1083,15 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
       </section>
 
       {!activeDudiKey ? (
-        <div className="bg-white border border-slate-200 rounded-lg p-12 text-center space-y-1.5">
-          <p className="text-sm font-medium text-slate-700">
+        <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-12 text-center space-y-1.5 mocha-shadow">
+          <p className="text-sm font-medium text-[#2B1D14]">
             {uniqueDudis.length === 0
               ? 'Belum ada arsip surat tersimpan untuk ditampilkan.'
               : dudiResetReason === 'deleted'
                 ? 'Pilihan DUDI tujuan direset karena seluruh arsip suratnya telah dihapus.'
                 : 'Belum ada DUDI tujuan yang dipilih.'}
           </p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[#8C7B6B]">
             {uniqueDudis.length === 0
               ? 'Buat dan simpan Surat Permohonan atau Surat Pengantar di menu Input Terpadu & Preview untuk menampilkannya di sini.'
               : 'Silakan pilih DUDI yang memiliki arsip surat pada kolom "Pilih DUDI Tujuan (Cari Cepat)" di atas atau klik tombol "Cetak / PDF" pada tabel arsip.'}
@@ -1133,34 +1135,34 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                 const info = getArchiveDisplayInfo(target);
                 return (
                   <div className="space-y-2.5">
-                    <div className="bg-slate-50 border border-slate-200 rounded-md p-2.5 text-xs space-y-1">
+                    <div className="bg-[#F6EFE6] border border-[#DFD0BE] rounded-lg p-2.5 text-xs space-y-1">
                       <div>
-                        <span className="text-slate-500">Nomor Surat:</span>{' '}
-                        <span className="font-mono-tabular font-semibold text-slate-900">
+                        <span className="text-[#8C7B6B]">Nomor Surat:</span>{' '}
+                        <span className="font-mono-tabular font-semibold text-[#2B1D14]">
                           {info.nomor}
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-500">Jenis Surat:</span>{' '}
-                        <span className="font-semibold text-slate-900">{info.jenisLabel}</span>
+                        <span className="text-[#8C7B6B]">Jenis Surat:</span>{' '}
+                        <span className="font-semibold text-[#2B1D14]">{info.jenisLabel}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500">Nama DUDI:</span>{' '}
-                        <span className="font-semibold text-slate-900">{target.dudi}</span>
+                        <span className="text-[#8C7B6B]">Nama DUDI:</span>{' '}
+                        <span className="font-semibold text-[#2B1D14]">{target.dudi}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500">Gelombang/Periode:</span>{' '}
-                        <span className="font-medium text-slate-800">{info.periodeLabel}</span>
+                        <span className="text-[#8C7B6B]">Gelombang/Periode:</span>{' '}
+                        <span className="font-medium text-[#2B1D14]">{info.periodeLabel}</span>
                       </div>
                     </div>
                     <p>
                       Apakah Anda yakin ingin menghapus arsip surat{' '}
-                      <strong className="text-slate-900">{info.nomor}</strong> untuk{' '}
-                      <strong className="text-slate-900">{target.dudi}</strong>? Data penyimpanan
+                      <strong className="text-[#2B1D14]">{info.nomor}</strong> untuk{' '}
+                      <strong className="text-[#2B1D14]">{target.dudi}</strong>? Data penyimpanan
                       surat ini akan dihapus permanen dari database sehingga Anda dapat menggantinya
                       dengan surat baru.
                     </p>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-[#8C7B6B]">
                       Master Siswa, Master DUDI, dan jadwal Ploting PKL tetap aman dan tidak akan
                       terhapus.
                     </p>
@@ -1171,22 +1173,22 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
               <div className="space-y-2.5">
                 <p>
                   Apakah Anda yakin ingin menghapus{' '}
-                  <strong className="text-slate-900">{deleteTargets.length} arsip surat</strong>{' '}
+                  <strong className="text-[#2B1D14]">{deleteTargets.length} arsip surat</strong>{' '}
                   berikut secara permanen dari database agar dapat diganti dengan surat baru?
                 </p>
-                <ul className="max-h-40 overflow-y-auto bg-slate-50 border border-slate-200 rounded-md p-2.5 space-y-1.5 text-xs">
+                <ul className="max-h-40 overflow-y-auto bg-[#F6EFE6] border border-[#DFD0BE] rounded-lg p-2.5 space-y-1.5 text-xs">
                   {deleteTargets.map((t) => {
                     const info = getArchiveDisplayInfo(t);
                     return (
-                      <li key={t.id} className="text-slate-700">
-                        <span className="font-semibold text-slate-900">{info.jenisLabel}</span> ·{' '}
+                      <li key={t.id} className="text-[#2B1D14]/85">
+                        <span className="font-semibold text-[#2B1D14]">{info.jenisLabel}</span> ·{' '}
                         <span className="font-mono-tabular font-semibold">{info.nomor}</span> —{' '}
                         {t.dudi} ({t.gel_pkl})
                       </li>
                     );
                   })}
                 </ul>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-[#8C7B6B]">
                   Master Siswa, Master DUDI, dan jadwal Ploting PKL tetap aman dan tidak akan
                   terhapus.
                 </p>

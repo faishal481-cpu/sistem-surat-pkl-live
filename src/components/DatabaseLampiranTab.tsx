@@ -460,13 +460,13 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Form Section */}
-      <section className="bg-white border border-slate-200 rounded-lg p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 mb-5 border-b border-slate-200">
+      <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-5 mocha-shadow">
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 mb-5 border-b border-[#DFD0BE]">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
+            <h2 className="text-base font-semibold text-[#2B1D14]">
               Riwayat &amp; Edit Manual Database Lampiran (Penempatan Siswa PKL)
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-[#8C7B6B] mt-0.5">
               Pilih nama siswa dari Master Siswa untuk mengisi otomatis data diri siswa, atau klik baris tabel untuk mengedit penempatan.
             </p>
           </div>
@@ -474,7 +474,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
             <button
               type="button"
               onClick={handleAdd}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               ADD
@@ -483,7 +483,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
               type="button"
               onClick={handleSave}
               disabled={!selectedId}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-[#E9DCCB] disabled:text-[#8C7B6B] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
             >
               <Save className="w-3.5 h-3.5" />
               SAVE
@@ -492,7 +492,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
               type="button"
               onClick={handleDeleteSingle}
               disabled={!selectedId}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:bg-slate-200 disabled:text-slate-400 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:bg-[#E9DCCB] disabled:text-[#8C7B6B] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
             >
               <Trash2 className="w-3.5 h-3.5" />
               DELETE
@@ -500,7 +500,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
             <button
               type="button"
               onClick={handleClear}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Eraser className="w-3.5 h-3.5" />
               CLEAR
@@ -510,21 +510,21 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
           <div className="md:col-span-1">
-            <label className="block text-xs font-medium text-slate-700 mb-1">No</label>
+            <label className="block text-xs font-medium text-[#2B1D14] mb-1">No</label>
             <input
               type="number"
               min={1}
               value={selectedId ? form.no : getNextNumber(lampiranList)}
               readOnly={!selectedId}
               onChange={(e) => setForm((p) => ({ ...p, no: parseInt(e.target.value, 10) || 1 }))}
-              className={`w-full px-3 py-2 text-sm border border-slate-300 rounded-md font-mono-tabular ${
-                selectedId ? 'bg-white' : 'bg-slate-100 text-slate-700'
+              className={`w-full px-3 py-2 text-sm border border-[#DFD0BE] rounded-lg font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A] ${
+                selectedId ? 'bg-[#FBF7F2] text-[#2B1D14]' : 'bg-[#E9DCCB]/55 text-[#5C493A]'
               }`}
             />
           </div>
 
           <div className="md:col-span-2">
-            <label className="block text-xs font-medium text-slate-700 mb-1">Gel PKL</label>
+            <label className="block text-xs font-medium text-[#2B1D14] mb-1">Gel PKL</label>
             <GelombangInput
               value={form.gel_pkl}
               onChange={(val) => {
@@ -542,7 +542,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
           </div>
 
           <div className="md:col-span-9 relative">
-            <label className="block text-xs font-medium text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-[#2B1D14] mb-1">
               Nama Siswa (Autocomplete Master Siswa)
             </label>
             <input
@@ -552,10 +552,10 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
               onBlur={() => setTimeout(() => setShowSiswaDropdown(false), 180)}
               onChange={(e) => handleNamaSiswaInput(e.target.value)}
               placeholder="Ketik atau pilih nama siswa dari Master Siswa..."
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+              className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
             />
             {showSiswaDropdown && filteredSiswaOptions.length > 0 && (
-              <div className="absolute z-20 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-300 rounded-md shadow-lg divide-y divide-slate-100">
+              <div className="absolute z-20 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl shadow-lg divide-y divide-[#DFD0BE]/60">
                 {filteredSiswaOptions.map((s) => (
                   <button
                     key={s.id}
@@ -564,15 +564,15 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
                       e.preventDefault();
                       handlePickSiswa(s);
                     }}
-                    className="w-full text-left px-3 py-2 hover:bg-blue-50 transition-colors flex items-center justify-between gap-4 cursor-pointer"
+                    className="w-full text-left px-3 py-2 hover:bg-[#EFE4D6] transition-colors flex items-center justify-between gap-4 cursor-pointer"
                   >
                     <div>
-                      <div className="text-sm font-medium text-slate-900">{s.nama_siswa}</div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-sm font-medium text-[#2B1D14]">{s.nama_siswa}</div>
+                      <div className="text-xs text-[#8C7B6B]">
                         {s.nipd} · {s.jurusan} · {s.rombel}
                       </div>
                     </div>
-                    <span className="text-xs font-mono-tabular text-slate-500 shrink-0">
+                    <span className="text-xs font-mono-tabular text-[#8C7B6B] shrink-0">
                       {s.jk}
                     </span>
                   </button>
@@ -582,14 +582,14 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
           </div>
 
           <div className="md:col-span-4">
-            <label className="block text-xs font-medium text-slate-700 mb-1">DUDI</label>
+            <label className="block text-xs font-medium text-[#2B1D14] mb-1">DUDI</label>
             <input
               list="lampiran-dudi-list"
               type="text"
               value={form.dudi}
               onChange={(e) => handleDudiChange(e.target.value)}
               placeholder="Pilih atau ketik nama DUDI..."
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+              className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
             />
             <datalist id="lampiran-dudi-list">
               {dudiOptions.map((opt) => (
@@ -599,12 +599,12 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
           </div>
 
           <div className="md:col-span-2">
-            <label className="block text-xs font-medium text-slate-700 mb-1">KOTA DUDI</label>
+            <label className="block text-xs font-medium text-[#2B1D14] mb-1">KOTA DUDI</label>
             <input
               type="text"
               value={form.kota_dudi}
               onChange={(e) => setForm((p) => ({ ...p, kota_dudi: e.target.value.toUpperCase() }))}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md uppercase"
+              className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
             />
           </div>
 
@@ -625,11 +625,11 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
           </div>
 
           <div className="md:col-span-2">
-            <label className="block text-xs font-medium text-slate-700 mb-1">Periode PKL</label>
+            <label className="block text-xs font-medium text-[#2B1D14] mb-1">Periode PKL</label>
             <select
               value={form.periode_pkl}
               onChange={(e) => setForm((p) => ({ ...p, periode_pkl: e.target.value }))}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+              className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
             >
               {!PERIODE_PKL_OPTIONS.includes(
                 form.periode_pkl as (typeof PERIODE_PKL_OPTIONS)[number]
@@ -647,8 +647,8 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
 
           {matchingSuratTemplates.length > 0 && (
             <div className="md:col-span-12 flex flex-wrap items-center gap-2 pt-1 pb-1">
-              <span className="inline-flex items-center gap-1 text-xs text-slate-600">
-                <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+              <span className="inline-flex items-center gap-1 text-xs text-[#5C493A]">
+                <Sparkles className="w-3.5 h-3.5 text-[#A8643A]" />
                 Salin jadwal dari Database Surat ({form.dudi}):
               </span>
               {matchingSuratTemplates.map((tpl) => (
@@ -656,7 +656,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
                   key={tpl.id}
                   type="button"
                   onClick={() => handleApplySuratTemplate(tpl)}
-                  className="px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-2.5 py-1 text-xs font-medium text-[#8E512D] bg-[#EFE4D6] hover:bg-[#E9DCCB] border border-[#A8643A]/35 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                 >
                   {tpl.gel_pkl} · {tpl.tanggal_awal_pkl} s/d {tpl.tanggal_akhir_pkl} ({tpl.program_keahlian})
                 </button>
@@ -665,43 +665,43 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
           )}
 
           <div className="md:col-span-3">
-            <label className="block text-xs font-medium text-slate-700 mb-1">NIPD</label>
+            <label className="block text-xs font-medium text-[#2B1D14] mb-1">NIPD</label>
             <input
               type="text"
               value={form.nipd}
               onChange={(e) => setForm((p) => ({ ...p, nipd: e.target.value }))}
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-md font-mono-tabular"
+              className="w-full px-3 py-2 text-sm bg-[#F6EFE6]/70 text-[#2B1D14] border border-[#DFD0BE] rounded-lg font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
             />
           </div>
 
           <div className="md:col-span-3">
-            <label className="block text-xs font-medium text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-[#2B1D14] mb-1">
               Tempat Lahir (TTL)
             </label>
             <input
               type="text"
               value={form.ttl}
               onChange={(e) => setForm((p) => ({ ...p, ttl: e.target.value }))}
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-md"
+              className="w-full px-3 py-2 text-sm bg-[#F6EFE6]/70 text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
             />
           </div>
 
           <div className="md:col-span-6">
-            <label className="block text-xs font-medium text-slate-700 mb-1">Alamat</label>
+            <label className="block text-xs font-medium text-[#2B1D14] mb-1">Alamat</label>
             <input
               type="text"
               value={form.alamat}
               onChange={(e) => setForm((p) => ({ ...p, alamat: e.target.value }))}
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-md"
+              className="w-full px-3 py-2 text-sm bg-[#F6EFE6]/70 text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
             />
           </div>
 
           <div className="md:col-span-2">
-            <label className="block text-xs font-medium text-slate-700 mb-1">L / P</label>
+            <label className="block text-xs font-medium text-[#2B1D14] mb-1">L / P</label>
             <select
               value={form.jk}
               onChange={(e) => setForm((p) => ({ ...p, jk: e.target.value as Gender }))}
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-md"
+              className="w-full px-3 py-2 text-sm bg-[#F6EFE6]/70 text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
             >
               <option value="L">L (Laki-laki)</option>
               <option value="P">P (Perempuan)</option>
@@ -709,7 +709,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
           </div>
 
           <div className="md:col-span-6">
-            <label className="block text-xs font-medium text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-[#2B1D14] mb-1">
               Jurusan / Program Keahlian
             </label>
             <ProgramKeahlianCombobox
@@ -725,7 +725,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
           </div>
 
           <div className="md:col-span-4">
-            <label className="block text-xs font-medium text-slate-700 mb-1">Rombel / Kelas</label>
+            <label className="block text-xs font-medium text-[#2B1D14] mb-1">Rombel / Kelas</label>
             <input
               type="text"
               value={form.rombel}
@@ -740,12 +740,12 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
                   jurusan: mappedJur || p.jurusan,
                 }));
               }}
-              className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-md"
+              className="w-full px-3 py-2 text-sm bg-[#F6EFE6]/70 text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
             />
           </div>
 
           {currentConflicts.length > 0 && (
-            <div className="md:col-span-12 bg-amber-50 border border-amber-300 rounded-md px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-950">
+            <div className="md:col-span-12 bg-amber-50 border border-amber-300 rounded-lg px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-amber-950">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <div>
                 <span className="font-semibold">
@@ -766,11 +766,11 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
       </section>
 
       {/* Search, Bulk Actions & Table Section */}
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-        <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-end justify-between gap-3">
+      <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl overflow-hidden mocha-shadow">
+        <div className="p-4 border-b border-[#DFD0BE] bg-[#E9DCCB]/45 flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-wrap items-end gap-2.5 flex-1">
             <div className="w-full sm:w-44">
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">
                 Kriteria Pencarian
               </label>
               <select
@@ -786,7 +786,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
                       | 'jurusan'
                   )
                 }
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               >
                 <option value="semua">Semua Kriteria</option>
                 <option value="nama_siswa">Nama Siswa</option>
@@ -798,7 +798,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
             </div>
 
             <div className="flex-1 min-w-[200px]">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Pencarian</label>
+              <label className="block text-xs font-medium text-[#2B1D14] mb-1">Pencarian</label>
               <input
                 type="text"
                 value={searchQuery}
@@ -807,7 +807,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
                   setAppliedQuery(e.target.value);
                 }}
                 placeholder="Cari nama siswa, DUDI, kota, gelombang..."
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               />
             </div>
 
@@ -825,7 +825,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
             <button
               type="button"
               onClick={() => setAppliedQuery(searchQuery)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-slate-800 hover:bg-slate-900 rounded-md cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#2B1D14] hover:bg-[#432E21] rounded-lg cursor-pointer"
             >
               <Search className="w-3.5 h-3.5" />
               CARI
@@ -837,7 +837,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
               <button
                 type="button"
                 onClick={handleBulkDelete}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer whitespace-nowrap"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Hapus Terpilih ({checkedIds.length})
@@ -847,13 +847,13 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmClearAll(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg cursor-pointer whitespace-nowrap"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Hapus Semua
               </button>
             )}
-            <span className="text-xs text-slate-500 font-mono-tabular py-2">
+            <span className="text-xs text-[#8C7B6B] font-mono-tabular py-2">
               {filteredLampiran.length} / {lampiranList.length}
             </span>
           </div>
@@ -862,7 +862,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-semibold">
+              <tr className="border-b border-[#DFD0BE] bg-[#E9DCCB] text-[#2B1D14] font-semibold">
                 <th className="py-2.5 px-3 w-10 text-center">
                   <input
                     type="checkbox"
@@ -872,7 +872,7 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
                       filteredLampiran.every((l) => checkedIds.includes(l.id))
                     }
                     onChange={toggleAllVisible}
-                    className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                    className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
                   />
                 </th>
                 <th className="py-2.5 px-3 w-12 text-right">NO</th>
@@ -887,22 +887,26 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
                 <th className="py-2.5 px-3 whitespace-nowrap">Periode</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
+            <tbody className="divide-y divide-[#DFD0BE]/80">
               {filteredLampiran.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-10 text-center text-slate-500">
+                  <td colSpan={11} className="py-10 text-center text-[#8C7B6B]">
                     Riwayat Database Lampiran kosong.
                   </td>
                 </tr>
               ) : (
-                filteredLampiran.map((row) => {
+                filteredLampiran.map((row, idx) => {
                   const isSelected = row.id === selectedId;
                   return (
                     <tr
                       key={row.id}
                       onClick={() => handleSelectRow(row)}
                       className={`cursor-pointer transition-colors ${
-                        isSelected ? 'bg-blue-50 text-slate-900' : 'hover:bg-slate-50 text-slate-700'
+                        isSelected
+                          ? 'bg-[#EFE4D6] text-[#2B1D14]'
+                          : idx % 2 === 1
+                            ? 'bg-[#F6EFE6]/55 hover:bg-[#EFE4D6] text-[#2B1D14]'
+                            : 'bg-[#FBF7F2] hover:bg-[#EFE4D6] text-[#2B1D14]'
                       }`}
                     >
                       <td
@@ -913,13 +917,13 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
                           type="checkbox"
                           checked={checkedIds.includes(row.id)}
                           onChange={() => toggleCheck(row.id)}
-                          className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                          className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
                         />
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono-tabular font-medium">
                         {row.no}
                       </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap font-medium text-slate-900">
+                      <td className="py-2.5 px-3 whitespace-nowrap font-medium text-[#2B1D14]">
                         {row.nama_siswa}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap font-mono-tabular">
@@ -927,26 +931,26 @@ export const DatabaseLampiranTab: React.FC<DatabaseLampiranTabProps> = ({
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <div>{row.jurusan}</div>
-                        <div className="text-[11px] text-slate-500">{row.rombel}</div>
+                        <div className="text-[11px] text-[#8C7B6B]">{row.rombel}</div>
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap font-mono-tabular">
                         {row.jk}
                       </td>
                       <td className="py-2.5 px-3">
-                        <div className="font-medium text-slate-900">{row.dudi}</div>
-                        <div className="text-[11px] text-slate-500">{row.kota_dudi}</div>
+                        <div className="font-medium text-[#2B1D14]">{row.dudi}</div>
+                        <div className="text-[11px] text-[#8C7B6B]">{row.kota_dudi}</div>
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">{row.tanggal_awal_pkl}</td>
                       <td className="py-2.5 px-3 whitespace-nowrap">{row.tanggal_akhir_pkl}</td>
                       <td className="py-2.5 px-3 whitespace-nowrap font-medium">
                         <div>{row.gel_pkl}</div>
                         {row.jenis_surat && (
-                          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                          <div className="text-[10px] font-semibold uppercase tracking-wide text-[#8C7B6B]">
                             {row.jenis_surat === 'permohonan' ? 'Permohonan' : 'Pengantar'}
                           </div>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap text-slate-600">
+                      <td className="py-2.5 px-3 whitespace-nowrap text-[#5C493A]">
                         {row.periode_pkl}
                       </td>
                     </tr>

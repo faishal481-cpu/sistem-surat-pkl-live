@@ -140,23 +140,23 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
     const stickyRowBg = row.hasConflict
       ? 'bg-red-50'
       : isRowSelectedForPaste
-        ? 'bg-blue-50/90'
+        ? 'bg-[#EFE4D6]'
         : isEvenRow
-          ? 'bg-slate-50/60'
-          : 'bg-white';
+          ? 'bg-[#F6EFE6]'
+          : 'bg-[#FBF7F2]';
     const stickyHoverBg = row.hasConflict
       ? 'group-hover:bg-red-100/80'
       : isRowSelectedForPaste
-        ? 'group-hover:bg-blue-100/70'
-        : 'group-hover:bg-slate-100/80';
+        ? 'group-hover:bg-[#E9DCCB]'
+        : 'group-hover:bg-[#EFE4D6]';
 
     const rowSurfaceClass = row.hasConflict
       ? 'bg-red-50/35 hover:bg-red-50/60'
       : isRowSelectedForPaste
-        ? 'bg-blue-50/40 hover:bg-blue-50/60'
+        ? 'bg-[#EFE4D6]/70 hover:bg-[#EFE4D6]'
         : isEvenRow
-          ? 'bg-slate-50/40 hover:bg-slate-100/60'
-          : 'bg-white hover:bg-slate-50/90';
+          ? 'bg-[#F6EFE6]/55 hover:bg-[#EFE4D6]/80'
+          : 'bg-[#FBF7F2] hover:bg-[#EFE4D6]/80';
 
     const totalLanes =
       row.lanedItems.length > 0
@@ -172,14 +172,14 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
       >
         {/* Sticky Col 1: NO */}
         <td
-          className={`sticky left-0 z-20 ${stickyRowBg} ${stickyHoverBg} w-[44px] min-w-[44px] px-1.5 py-1 text-center text-[11px] font-mono-tabular text-slate-500 border-b border-r border-[#E2E8F0] align-middle`}
+          className={`sticky left-0 z-20 ${stickyRowBg} ${stickyHoverBg} w-[44px] min-w-[44px] px-1.5 py-1 text-center text-[11px] font-mono-tabular text-[#8C7B6B] border-b border-r border-[#DFD0BE] align-middle`}
         >
           {rowIndex + 1}
         </td>
 
         {/* Sticky Col 2: NAMA SISWA */}
         <td
-          className={`sticky left-[44px] z-20 ${stickyRowBg} ${stickyHoverBg} w-[195px] min-w-[195px] sm:w-[225px] sm:min-w-[225px] px-2 py-1 border-b border-r border-[#E2E8F0] shadow-[2px_0_4px_-2px_rgba(15,23,42,0.08)] align-middle`}
+          className={`sticky left-[44px] z-20 ${stickyRowBg} ${stickyHoverBg} w-[195px] min-w-[195px] sm:w-[225px] sm:min-w-[225px] px-2 py-1 border-b border-r border-[#DFD0BE] shadow-[2px_0_4px_-2px_rgba(43,29,20,0.08)] align-middle`}
         >
           <div className="flex items-center justify-between gap-1">
             <div className="flex items-center gap-1.5 min-w-0">
@@ -194,19 +194,19 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
                     ? `Batal pilih ${row.siswa.nama_siswa}`
                     : `Centang ${row.siswa.nama_siswa} untuk Paste Massal`
                 }
-                className="text-slate-400 hover:text-blue-700 cursor-pointer shrink-0"
+                className="text-[#8C7B6B] hover:text-[#A8643A] cursor-pointer shrink-0"
               >
                 {isRowSelectedForPaste ? (
-                  <CheckSquare className="w-3.5 h-3.5 text-blue-700" />
+                  <CheckSquare className="w-3.5 h-3.5 text-[#A8643A]" />
                 ) : (
-                  <Square className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-400" />
+                  <Square className="w-3.5 h-3.5 text-[#CBB8A3] group-hover:text-[#8C7B6B]" />
                 )}
               </button>
               <div
                 className="min-w-0 flex-1"
                 title={`${row.siswa.nama_siswa} · NIPD: ${row.siswa.nipd || '-'} · ${row.siswa.rombel || '-'}`}
               >
-                <div className="text-[12px] font-semibold text-slate-800 truncate leading-tight">
+                <div className="text-[12px] font-semibold text-[#2B1D14] truncate leading-tight">
                   {row.siswa.nama_siswa}
                 </div>
               </div>
@@ -221,7 +221,7 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
                     onPasteToStudent(row.siswa);
                   }}
                   title={`Paste ${copiedSummaryLabel} ke ${row.siswa.nama_siswa}`}
-                  className="opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 px-1.5 py-0.5 text-[10px] font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded cursor-pointer inline-flex items-center gap-0.5"
+                  className="opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 px-1.5 py-0.5 text-[10px] font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded cursor-pointer inline-flex items-center gap-0.5"
                 >
                   <ClipboardPaste className="w-2.5 h-2.5" />
                   <span className="hidden sm:inline">Paste</span>
@@ -242,7 +242,7 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
                     onOpenAddModal(row.siswa.id);
                   }}
                   title={`Tambah ploting untuk ${row.siswa.nama_siswa}`}
-                  className="opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 p-0.5 text-blue-700 hover:bg-blue-100/70 rounded cursor-pointer shrink-0"
+                  className="opacity-70 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 p-0.5 text-[#8E512D] hover:bg-[#EFE4D6] rounded cursor-pointer shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -260,7 +260,7 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
                 }}
                 title="Hapus Siswa Permanen dari Ploting & Master Database"
                 aria-label={`Hapus siswa ${row.siswa.nama_siswa}`}
-                className="opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 p-0.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded cursor-pointer shrink-0"
+                className="opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 p-0.5 text-[#8C7B6B] hover:text-red-700 hover:bg-red-50 rounded cursor-pointer shrink-0"
               >
                 <Trash2 className="w-3 h-3" />
               </button>
@@ -269,26 +269,26 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
         </td>
 
         {/* Scrollable Col 3: KELAS / JURUSAN */}
-        <td className="w-[110px] min-w-[110px] px-2 py-1 border-b border-r border-[#E2E8F0] align-middle">
-          <div className="text-[11.5px] font-medium text-slate-800 truncate leading-tight">
+        <td className="w-[110px] min-w-[110px] px-2 py-1 border-b border-r border-[#DFD0BE] align-middle">
+          <div className="text-[11.5px] font-medium text-[#2B1D14] truncate leading-tight">
             {row.siswa.rombel || '-'}
           </div>
           {row.siswa.jurusan && (
-            <div className="text-[10px] text-slate-500 truncate leading-tight">
+            <div className="text-[10px] text-[#8C7B6B] truncate leading-tight">
               {row.siswa.jurusan}
             </div>
           )}
         </td>
 
         {/* Scrollable Col 4: INDUSTRI / DUDI · GELOMBANG · TANGGAL (Pastel-Coded) */}
-        <td className="w-[250px] min-w-[250px] px-1.5 py-1 border-b border-r border-[#E2E8F0] align-middle">
+        <td className="w-[250px] min-w-[250px] px-1.5 py-1 border-b border-r border-[#DFD0BE] align-middle">
           {row.visiblePlacements.length === 0 ? (
             <div className="flex items-center justify-between gap-1.5 px-1">
-              <span className="text-[11px] text-slate-400">— Belum terplot —</span>
+              <span className="text-[11px] text-[#8C7B6B]">— Belum terplot —</span>
               <button
                 type="button"
                 onClick={() => onOpenAddModal(row.siswa.id)}
-                className="text-[10.5px] font-medium text-blue-700 hover:text-blue-900 hover:underline cursor-pointer shrink-0"
+                className="text-[10.5px] font-medium text-[#8E512D] hover:text-[#2B1D14] hover:underline cursor-pointer shrink-0"
               >
                 + Plot
               </button>
@@ -323,7 +323,7 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
                     className={`w-full text-left px-1.5 py-0.5 rounded-xs border text-[11px] flex items-center justify-between gap-1.5 cursor-pointer leading-tight ${
                       isActive
                         ? 'hover:brightness-95'
-                        : 'bg-slate-100 border-slate-300 text-slate-500 line-through opacity-80'
+                        : 'bg-[#E9DCCB]/60 border-[#DFD0BE] text-[#8C7B6B] line-through opacity-80'
                     }`}
                   >
                     <span className="font-semibold truncate min-w-0 flex-1">{rec.dudi}</span>
@@ -332,7 +332,7 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
                     </span>
                     <span
                       className={`text-[9.5px] font-semibold shrink-0 px-1 rounded-xs ${
-                        isActive ? 'bg-white/65' : 'bg-slate-200 text-slate-600'
+                        isActive ? 'bg-white/65' : 'bg-[#DFD0BE] text-[#5C493A]'
                       }`}
                     >
                       {statusShort}
@@ -345,7 +345,7 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
         </td>
 
         {/* Cols 5..16: 12-Month Excel Grid Timeline */}
-        <td colSpan={12} className="p-0 align-middle relative border-b border-[#E2E8F0]">
+        <td colSpan={12} className="p-0 align-middle relative border-b border-[#DFD0BE]">
           <div
             onDragOver={(e) => onTrackDragOver(e, row.rowKey)}
             onDragLeave={(e) => onTrackDragLeave(e, row.rowKey)}
@@ -391,16 +391,16 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
                         ? `Klik untuk Paste ${copiedSummaryLabel} ke ${row.siswa.nama_siswa}`
                         : `Klik untuk plot ${row.siswa.nama_siswa} mulai bulan ${MONTH_FULL_LABELS[mIdx]} ${selectedYear}`
                     }
-                    className={`relative h-full border-l border-[#E2E8F0] flex items-center justify-center group/cell cursor-pointer ${
+                    className={`relative h-full border-l border-[#DFD0BE] flex items-center justify-center group/cell cursor-pointer ${
                       isDropSpanCell
                         ? dragHoverForRow?.hasConflict
                           ? 'bg-red-100/85 ring-1 ring-inset ring-red-400 z-10'
-                          : 'bg-blue-100/80 ring-1 ring-inset ring-blue-500 z-10'
+                          : 'bg-[#EFE4D6] ring-1 ring-inset ring-[#A8643A] z-10'
                         : isMonthFiltered
-                          ? 'bg-blue-50/50'
+                          ? 'bg-[#EFE4D6]/65'
                           : hasCopiedPloting
-                            ? 'hover:bg-blue-50/70'
-                            : 'hover:bg-slate-100/75'
+                            ? 'hover:bg-[#EFE4D6]/85'
+                            : 'hover:bg-[#EFE4D6]/55'
                     }`}
                   >
                     {isDropAnchorCell && dragHoverForRow ? (
@@ -408,7 +408,7 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
                         className={`px-1.5 py-0.5 rounded-xs text-[9.5px] font-bold font-mono-tabular whitespace-nowrap z-20 ${
                           dragHoverForRow.hasConflict
                             ? 'bg-red-600 text-white'
-                            : 'bg-blue-700 text-white'
+                            : 'bg-[#A8643A] text-[#F6EFE6]'
                         }`}
                       >
                         {dragHoverForRow.hasConflict
@@ -420,12 +420,12 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
                             }`}
                       </span>
                     ) : hasCopiedPloting ? (
-                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-xs bg-blue-700 text-white text-[9.5px] font-semibold opacity-0 group-hover/cell:opacity-100 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-xs bg-[#A8643A] text-[#F6EFE6] text-[9.5px] font-semibold opacity-0 group-hover/cell:opacity-100 whitespace-nowrap">
                         <ClipboardPaste className="w-2.5 h-2.5" />
                         Paste
                       </span>
                     ) : (
-                      <Plus className="w-3 h-3 text-slate-400 opacity-0 group-hover/cell:opacity-80" />
+                      <Plus className="w-3 h-3 text-[#8C7B6B] opacity-0 group-hover/cell:opacity-80" />
                     )}
                   </button>
                 );
@@ -503,16 +503,16 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
                         isAnyDragging ? 'pointer-events-none' : 'pointer-events-auto'
                       } ${
                         isBeingDragged
-                          ? 'opacity-45 ring-2 ring-blue-500 cursor-grabbing'
+                          ? 'opacity-45 ring-2 ring-[#A8643A] cursor-grabbing'
                           : isCopiedSource
-                            ? 'ring-2 ring-blue-600 cursor-grab active:cursor-grabbing'
+                            ? 'ring-2 ring-[#A8643A] cursor-grab active:cursor-grabbing'
                             : isSelectedBlock
-                              ? 'ring-1 ring-slate-700 cursor-grab active:cursor-grabbing'
+                              ? 'ring-1 ring-[#2B1D14] cursor-grab active:cursor-grabbing'
                               : 'cursor-grab active:cursor-grabbing hover:brightness-95'
                       } h-[24px] mx-0.5 px-1.5 rounded-xs border text-left flex items-center justify-between gap-1 min-w-0 select-none ${
                         isActive
                           ? ''
-                          : 'bg-slate-100 border-slate-300 text-slate-500 line-through opacity-80'
+                          : 'bg-[#E9DCCB]/60 border-[#DFD0BE] text-[#8C7B6B] line-through opacity-80'
                       }`}
                     >
                       <GripVertical className="w-2.5 h-2.5 opacity-40 shrink-0" />
@@ -538,7 +538,7 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
                         }}
                         title="Salin jadwal ini (Ctrl+C)"
                         aria-label={`Salin jadwal ${record.dudi}`}
-                        className="shrink-0 p-0.5 rounded-xs bg-white/80 hover:bg-white text-slate-700 border border-slate-300/80 opacity-0 group-hover/block:opacity-100 focus:opacity-100 cursor-pointer"
+                        className="shrink-0 p-0.5 rounded-xs bg-[#FBF7F2]/90 hover:bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] opacity-0 group-hover/block:opacity-100 focus:opacity-100 cursor-pointer"
                       >
                         <Copy className="w-2.5 h-2.5" />
                       </button>
@@ -546,7 +546,7 @@ export const PlotingMatrixRow: React.FC<PlotingMatrixRowProps> = React.memo(
                         className={`shrink-0 px-1 py-0.2 rounded-xs text-[9.5px] font-semibold whitespace-nowrap leading-tight ${
                           isActive
                             ? 'bg-white/75 border border-black/10'
-                            : 'bg-slate-200 text-slate-600'
+                            : 'bg-[#DFD0BE] text-[#5C493A]'
                         }`}
                       >
                         {statusShort}

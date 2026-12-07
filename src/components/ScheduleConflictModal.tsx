@@ -25,26 +25,26 @@ export const ScheduleConflictModal: React.FC<ScheduleConflictModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 no-print"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B1D14]/45 p-4 no-print"
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-white border border-amber-300 rounded-lg shadow-xl w-full max-w-xl overflow-hidden flex flex-col max-h-[85vh]">
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-amber-200 bg-amber-50">
-          <div className="flex items-center gap-2 text-sm font-semibold text-amber-950">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+      <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl shadow-xl w-full max-w-xl overflow-hidden flex flex-col max-h-[85vh]">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#DFD0BE] bg-[#E9DCCB]">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[#2B1D14]">
+            <AlertTriangle className="w-4 h-4 text-[#A8643A] shrink-0" />
             <span>Peringatan Bentrok Jadwal PKL Siswa</span>
           </div>
           <button
             type="button"
             onClick={onCancel}
-            className="p-1 text-amber-700 hover:text-amber-950 rounded cursor-pointer"
+            className="p-1 text-[#8C7B6B] hover:text-[#2B1D14] hover:bg-[#EFE4D6] rounded-lg cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-4 text-xs text-slate-700">
+        <div className="p-5 overflow-y-auto space-y-4 text-xs text-[#2B1D14]/90">
           <p className="leading-relaxed">
             Ditemukan <strong>{conflicts.length}</strong> jadwal PKL yang tumpang tindih dengan
             penempatan di <strong>{targetDudi || 'DUDI Tujuan'}</strong> (
@@ -55,30 +55,30 @@ export const ScheduleConflictModal: React.FC<ScheduleConflictModalProps> = ({
             beririsan:
           </p>
 
-          <div className="border border-slate-200 rounded-md divide-y divide-slate-200 max-h-60 overflow-y-auto">
+          <div className="border border-[#DFD0BE] rounded-xl divide-y divide-[#DFD0BE] max-h-60 overflow-y-auto bg-[#F6EFE6]">
             {conflicts.map((c, idx) => (
               <div
                 key={`${c.existingRecord.id}_${idx}`}
-                className="p-3 bg-slate-50/70 flex items-start justify-between gap-3"
+                className="p-3 bg-[#FBF7F2] hover:bg-[#EFE4D6] flex items-start justify-between gap-3 transition-colors"
               >
                 <div className="min-w-0">
-                  <div className="font-semibold text-slate-900">
+                  <div className="font-semibold text-[#2B1D14]">
                     {c.siswaName}{' '}
                     {c.nipd && (
-                      <span className="font-mono-tabular font-normal text-slate-500">
+                      <span className="font-mono-tabular font-normal text-[#8C7B6B]">
                         ({c.nipd})
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] text-slate-600 mt-0.5">
+                  <div className="text-[11px] text-[#8C7B6B] mt-0.5">
                     Sudah terdaftar di:{' '}
-                    <span className="font-semibold text-amber-900">
+                    <span className="font-semibold text-[#8E512D]">
                       {c.existingRecord.dudi}
                     </span>{' '}
                     ({c.existingRecord.kota_dudi || '-'}) · {c.existingRecord.gel_pkl}
                   </div>
                 </div>
-                <div className="shrink-0 text-right font-mono-tabular text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1 flex items-center gap-1">
+                <div className="shrink-0 text-right font-mono-tabular text-[11px] text-[#8E512D] bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg px-2 py-1 flex items-center gap-1">
                   <CalendarClock className="w-3 h-3 shrink-0" />
                   <span>
                     {c.existingRecord.tanggal_awal_pkl} s/d {c.existingRecord.tanggal_akhir_pkl}
@@ -88,25 +88,25 @@ export const ScheduleConflictModal: React.FC<ScheduleConflictModalProps> = ({
             ))}
           </div>
 
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-[#8C7B6B]">
             Pilih <strong>&ldquo;Periksa &amp; Ubah&rdquo;</strong> untuk membatalkan penyimpanan
             dan mengganti siswa/tanggal, atau klik <strong>&ldquo;Tetap Simpan&rdquo;</strong> jika
             bentrok jadwal ini memang disengaja.
           </p>
         </div>
 
-        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+        <div className="px-5 py-3.5 bg-[#E9DCCB]/60 border-t border-[#DFD0BE] flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-md cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold text-[#2B1D14] bg-[#FBF7F2] border border-[#DFD0BE] hover:bg-[#EFE4D6] rounded-lg cursor-pointer"
           >
             Periksa &amp; Ubah
           </button>
           <button
             type="button"
             onClick={onProceed}
-            className="px-4 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-md cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg cursor-pointer"
           >
             Tetap Simpan
           </button>

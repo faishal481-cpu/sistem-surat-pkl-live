@@ -2585,13 +2585,13 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     <div className="space-y-4">
       {/* Ploting Prefill Banner */}
       {!editingSurat && plotingPrefill && (
-        <div className="no-print bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-blue-950">
+        <div className="no-print bg-[#EFE4D6] border border-[#A8643A]/35 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 mocha-shadow">
+          <div className="text-xs text-[#2B1D14]">
             <span className="font-semibold">
               Draf Terisi Otomatis dari Ploting &amp; Timetable PKL
             </span>
-            <span className="mx-1.5 text-blue-400">·</span>
-            <span>
+            <span className="mx-1.5 text-[#A8643A]">·</span>
+            <span className="text-[#5C493A]">
               {plotingPrefill.dudi} ({plotingPrefill.tanggalAwal} s/d {plotingPrefill.tanggalAkhir} ·{' '}
               {selectedSiswaIds.length} peserta)
             </span>
@@ -2600,7 +2600,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
             <button
               type="button"
               onClick={onClearPlotingPrefill}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-800 bg-white hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#8E512D] bg-[#FBF7F2] hover:bg-[#E9DCCB] border border-[#A8643A]/30 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
             >
               <X className="w-3.5 h-3.5" />
               Tutup Info
@@ -2611,8 +2611,8 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
       {/* Edit Mode Banner */}
       {editingSurat && (
-        <div className="no-print bg-amber-50 border border-amber-300 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-xs text-amber-900">
+        <div className="no-print bg-amber-50/90 border border-amber-300/80 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 mocha-shadow">
+          <div className="flex items-center gap-2.5 text-xs text-amber-950">
             <Edit3 className="w-4 h-4 text-amber-700 shrink-0" />
             <div>
               <span className="font-semibold">
@@ -2638,14 +2638,14 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                   })()}
                 </span>
               </span>
-              <span className="mx-1.5 text-amber-400">·</span>
+              <span className="mx-1.5 text-amber-500">·</span>
               <span>
                 #{editingSurat.no} — {editingSurat.dudi}
                 {inferSuratStage(editingSurat) === 'penarikan'
                   ? ' (Surat Penarikan)'
                   : ` (${editingSurat.gel_pkl})`}
               </span>
-              <span className="hidden sm:inline text-amber-700 ml-2">
+              <span className="hidden sm:inline text-amber-800 ml-2">
                 — Ubah data lalu klik &ldquo;Simpan Perubahan&rdquo;.
               </span>
             </div>
@@ -2653,7 +2653,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
           <button
             type="button"
             onClick={onCancelEdit}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-900 bg-white hover:bg-amber-100 border border-amber-300 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-950 bg-[#FBF7F2] hover:bg-amber-100 border border-amber-300 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
           >
             <X className="w-3.5 h-3.5" />
             Batal Edit
@@ -2662,16 +2662,16 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       )}
 
       {/* Top Action Strip */}
-      <section className="no-print bg-white border border-slate-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <section className="no-print bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 mocha-shadow">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md border border-slate-200">
+          <div className="flex items-center gap-1 p-1 bg-[#E9DCCB]/65 rounded-lg border border-[#DFD0BE]">
             <button
               type="button"
               onClick={() => setPreviewMode('draft')}
-              className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                 previewMode === 'draft'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#FBF7F2] text-[#2B1D14] shadow-xs'
+                  : 'text-[#8C7B6B] hover:text-[#2B1D14]'
               }`}
             >
               {jenisSurat === 'penarikan'
@@ -2682,10 +2682,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
               <button
                 type="button"
                 onClick={() => setPreviewMode('merged')}
-                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                   previewMode === 'merged'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#FBF7F2] text-[#2B1D14] shadow-xs'
+                    : 'text-[#8C7B6B] hover:text-[#2B1D14]'
                 }`}
               >
                 Semua Gelombang Tersimpan ({dudiInput || 'DUDI'})
@@ -2693,17 +2693,17 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md border border-slate-200">
+          <div className="flex items-center gap-1 p-1 bg-[#E9DCCB]/65 rounded-lg border border-[#DFD0BE]">
             <button
               type="button"
               onClick={() => {
                 setLayoutView('split');
                 setZoom(62);
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                 layoutView === 'split'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#FBF7F2] text-[#2B1D14] shadow-xs'
+                  : 'text-[#8C7B6B] hover:text-[#2B1D14]'
               }`}
             >
               <Columns2 className="w-3.5 h-3.5" />
@@ -2715,10 +2715,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                 setLayoutView('full_preview');
                 setZoom(85);
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                 layoutView === 'full_preview'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-[#FBF7F2] text-[#2B1D14] shadow-xs'
+                  : 'text-[#8C7B6B] hover:text-[#2B1D14]'
               }`}
             >
               <Maximize2 className="w-3.5 h-3.5" />
@@ -2731,7 +2731,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
           <button
             type="button"
             onClick={() => handleSaveToDatabase(false)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
             {editingSurat ? 'Simpan Perubahan' : 'Simpan ke Database'}
@@ -2742,7 +2742,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
               type="button"
               onClick={() => handleSaveToDatabase(true)}
               title="Simpan hasil edit sebagai arsip revisi baru tanpa menimpa dokumen sebelumnya"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#8E512D] bg-[#EFE4D6] hover:bg-[#E9DCCB] border border-[#A8643A]/35 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
               <Layers className="w-3.5 h-3.5" />
               Simpan Revisi Baru
@@ -2752,7 +2752,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
             Cetak (Print)
@@ -2762,7 +2762,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
             type="button"
             onClick={handleDownloadPdf}
             disabled={isExportingPdf}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 disabled:opacity-60 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             {isExportingPdf ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2784,13 +2784,13 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         {layoutView === 'split' && (
           <div className="no-print xl:col-span-5 space-y-4">
             {/* Section A: Informasi Surat & Tempat/Tanggal */}
-            <section className="bg-white border border-slate-200 rounded-lg p-4 space-y-4">
-              <div className="pb-2.5 border-b border-slate-200 flex items-center justify-between">
+            <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-4 space-y-4 mocha-shadow">
+              <div className="pb-2.5 border-b border-[#DFD0BE] flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-900">
+                  <h2 className="text-sm font-semibold text-[#2B1D14]">
                     1. Detail Surat &amp; Tanggal Otomatis
                   </h2>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-[#8C7B6B]">
                     {jenisSurat === 'penarikan'
                       ? 'Format 1 halaman resmi tanpa lampiran siswa — siap cetak & PDF'
                       : 'Otomatis tersinkronisasi ke Surat Pengantar dan Halaman Lampiran'}
@@ -2799,7 +2799,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                 <select
                   value={jenisSurat}
                   onChange={(e) => handleChangeJenisSurat(e.target.value as JenisSurat)}
-                  className="px-2.5 py-1.5 text-xs font-medium bg-slate-50 border border-slate-300 rounded-md"
+                  className="px-2.5 py-1.5 text-xs font-medium bg-[#E9DCCB]/55 text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                 >
                   <option value="pengantar">Surat Pengantar PKL</option>
                   <option value="permohonan">Surat Permohonan Izin</option>
@@ -2809,7 +2809,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-4">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[#5C493A] mb-1">
                     Tempat Surat
                   </label>
                   <input
@@ -2817,7 +2817,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                     value={tempatSurat}
                     onChange={(e) => setTempatSurat(e.target.value)}
                     placeholder="Madiun"
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                   />
                 </div>
 
@@ -2831,7 +2831,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                 </div>
 
                 <div className="sm:col-span-12">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[#5C493A] mb-1">
                     Nomor Surat
                   </label>
                   <input
@@ -2843,19 +2843,19 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                         ? '400.14.5.3/001/101.6.16.9/2026'
                         : '400.14.5/.../101.6.16.9/2026'
                     }
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md font-mono-tabular focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                    className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                   />
                 </div>
 
                 {jenisSurat === 'pengantar' && (
-                  <div className="sm:col-span-12 bg-blue-50/50 border border-blue-200 rounded-md p-3 space-y-2.5">
+                  <div className="sm:col-span-12 bg-[#EFE4D6]/65 border border-[#A8643A]/30 rounded-xl p-3 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <label className="block text-xs font-semibold text-slate-800">
+                        <label className="block text-xs font-semibold text-[#2B1D14]">
                           Narasi / Dasar Surat Pengantar (Dapat Diedit Manual)
                         </label>
                         {effectiveDefaultNarasi.trim() && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md">
                             <BookmarkCheck className="w-3 h-3" />
                             Bawaan Kustom Aktif
                           </span>
@@ -2867,14 +2867,14 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                       <button
                         type="button"
                         onClick={() => handleApplyNarasiPreset('surat_balasan')}
-                        className="px-2.5 py-1 text-[11px] font-semibold text-blue-800 bg-white hover:bg-blue-100 border border-blue-300 rounded cursor-pointer transition-colors"
+                        className="px-2.5 py-1 text-[11px] font-semibold text-[#8E512D] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#A8643A]/35 rounded-lg cursor-pointer transition-colors"
                       >
                         Dasar Surat Balasan
                       </button>
                       <button
                         type="button"
                         onClick={() => handleApplyNarasiPreset('balasan_email')}
-                        className="px-2.5 py-1 text-[11px] font-semibold text-emerald-800 bg-white hover:bg-emerald-100 border border-emerald-300 rounded cursor-pointer transition-colors"
+                        className="px-2.5 py-1 text-[11px] font-semibold text-emerald-800 bg-[#FBF7F2] hover:bg-emerald-50 border border-emerald-300 rounded-lg cursor-pointer transition-colors"
                       >
                         Dasar Balasan Email
                       </button>
@@ -2882,7 +2882,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                         type="button"
                         onClick={handleResetToSystemPengantar}
                         title="Hapus narasi bawaan kustom dan kembalikan ke teks standar bawaan aplikasi"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded cursor-pointer transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#5C493A] bg-[#FBF7F2] hover:bg-[#E9DCCB]/60 border border-[#DFD0BE] rounded-lg cursor-pointer transition-colors"
                       >
                         <RotateCcw className="w-3 h-3" />
                         Kembalikan ke Standar Sistem
@@ -2897,35 +2897,35 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                         setNarasiPengantar(e.target.value);
                       }}
                       placeholder="Tuliskan narasi / dasar surat balasan atau konfirmasi email DUDI..."
-                      className="w-full px-3 py-2 text-xs leading-relaxed bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                      className="w-full px-3 py-2 text-xs leading-relaxed bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                     />
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                       <button
                         type="button"
                         onClick={handleSaveAsDefaultPengantar}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md shadow-xs cursor-pointer transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-xs cursor-pointer transition-colors"
                       >
                         <BookmarkCheck className="w-3.5 h-3.5" />
                         Simpan sebagai Narasi Bawaan (Default)
                       </button>
-                      <p className="text-[10.5px] text-slate-600 flex-1 min-w-[200px]">
-                        Gunakan placeholder <code className="px-1 py-0.5 bg-white border border-slate-200 rounded text-[10px]">[Nama DUDI]</code> agar nama DUDI otomatis menyesuaikan saat berganti tujuan.
+                      <p className="text-[10.5px] text-[#5C493A] flex-1 min-w-[200px]">
+                        Gunakan placeholder <code className="px-1 py-0.5 bg-[#FBF7F2] border border-[#DFD0BE] rounded text-[10px]">[Nama DUDI]</code> agar nama DUDI otomatis menyesuaikan saat berganti tujuan.
                       </p>
                     </div>
                   </div>
                 )}
 
                 {jenisSurat === 'penarikan' && (
-                  <div className="sm:col-span-12 bg-teal-50/60 border border-teal-200 rounded-md p-3 space-y-2">
+                  <div className="sm:col-span-12 bg-teal-50/75 border border-teal-200 rounded-xl p-3 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="block text-xs font-semibold text-slate-800">
+                      <label className="block text-xs font-semibold text-[#2B1D14]">
                         Narasi Surat Penarikan (Dapat Diedit Manual)
                       </label>
                       <button
                         type="button"
                         onClick={handleResetPenarikanNarasi}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-teal-900 bg-white hover:bg-teal-100 border border-teal-300 rounded cursor-pointer transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-teal-900 bg-[#FBF7F2] hover:bg-teal-100 border border-teal-300 rounded-lg cursor-pointer transition-colors"
                       >
                         <RefreshCw className="w-3 h-3" />
                         Reset Teks Standar
@@ -2936,9 +2936,9 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                       value={narasiPenarikan}
                       onChange={(e) => setNarasiPenarikan(e.target.value)}
                       placeholder="Isi narasi resmi Surat Penarikan Peserta PKL (pisahkan paragraf dengan baris kosong)..."
-                      className="w-full px-3 py-2 text-xs leading-relaxed bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+                      className="w-full px-3 py-2 text-xs leading-relaxed bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
                     />
-                    <p className="text-[10.5px] text-slate-600">
+                    <p className="text-[10.5px] text-[#5C493A]">
                       Nama DUDI, Alamat, dan Kota otomatis disinkronkan ke paragraf narasi. Anda
                       bebas mengedit kalimat secara langsung — pisahkan antar paragraf dengan
                       tombol Enter 2x.
@@ -2949,9 +2949,9 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
             </section>
 
             {/* Section B: DUDI, Tujuan & Pelaksanaan */}
-            <section className="bg-white border border-slate-200 rounded-lg p-4 space-y-3.5">
-              <div className="pb-2.5 border-b border-slate-200">
-                <h2 className="text-sm font-semibold text-slate-900">
+            <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-4 space-y-3.5 mocha-shadow">
+              <div className="pb-2.5 border-b border-[#DFD0BE]">
+                <h2 className="text-sm font-semibold text-[#2B1D14]">
                   {jenisSurat === 'penarikan'
                     ? '2. Tujuan Industri / DUDI & Alamat'
                     : '2. Tujuan DUDI, Program Keahlian & Gelombang'}
@@ -2961,7 +2961,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 {/* DUDI Autocomplete (1-Click Auto-Load Master + Ploting PKL) */}
                 <div className="sm:col-span-8 relative">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[#5C493A] mb-1">
                     Nama DUDI (Klik untuk Muat Profil &amp; Siswa Terploting)
                   </label>
                   <div className="relative">
@@ -2975,7 +2975,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                       onBlur={handleDudiInputBlur}
                       onChange={(e) => handleDudiInputChange(e.target.value)}
                       placeholder="Pilih atau cari nama DUDI..."
-                      className="w-full pl-3 pr-14 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                      className="w-full pl-3 pr-14 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                     />
                     <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
                       {dudiInput && (
@@ -2986,7 +2986,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                             handleClearDudiInput();
                           }}
                           title="Kosongkan nama DUDI"
-                          className="p-1 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
+                          className="p-1 text-[#8C7B6B] hover:text-[#2B1D14] rounded cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -2999,16 +2999,16 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                           setShowDudiDropdown((prev) => !prev);
                         }}
                         title="Tampilkan daftar semua DUDI"
-                        className="p-1 text-slate-500 hover:text-slate-800 rounded cursor-pointer"
+                        className="p-1 text-[#8C7B6B] hover:text-[#2B1D14] rounded cursor-pointer"
                       >
                         <ChevronDown className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
                   {showDudiDropdown && (
-                    <div className="absolute z-30 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-300 rounded-md shadow-lg divide-y divide-slate-100">
+                    <div className="absolute z-30 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl shadow-lg divide-y divide-[#DFD0BE]/70">
                       {filteredDudiOptions.length === 0 ? (
-                        <div className="px-3 py-3 text-xs text-slate-500 text-center">
+                        <div className="px-3 py-3 text-xs text-[#8C7B6B] text-center">
                           Tidak ada DUDI yang cocok di Master Database.
                         </div>
                       ) : (
@@ -3027,17 +3027,17 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                                 handlePickDudi(d);
                               }}
                               className={`w-full text-left px-3 py-2 transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                                isCurrent ? 'bg-blue-50/90' : 'hover:bg-blue-50'
+                                isCurrent ? 'bg-[#EFE4D6]' : 'hover:bg-[#EFE4D6]/70'
                               }`}
                             >
                               <div className="min-w-0 flex-1">
-                                <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5 truncate">
+                                <div className="text-xs font-semibold text-[#2B1D14] flex items-center gap-1.5 truncate">
                                   {isCurrent && (
-                                    <Check className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                                    <Check className="w-3.5 h-3.5 text-[#A8643A] shrink-0" />
                                   )}
                                   <span className="truncate">{d.nama_dudi}</span>
                                 </div>
-                                <div className="text-[11px] text-slate-500 truncate">
+                                <div className="text-[11px] text-[#8C7B6B] truncate">
                                   {d.kota_dudi} · {d.cq_jabatan}
                                 </div>
                               </div>
@@ -3059,7 +3059,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[#5C493A] mb-1">
                     KOTA DUDI
                   </label>
                   <input
@@ -3067,13 +3067,13 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                     value={kotaDudi}
                     onChange={(e) => setKotaDudi(e.target.value.toUpperCase())}
                     placeholder="KARANGANYAR"
-                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-md uppercase"
+                    className="w-full px-3 py-2 text-sm bg-[#E9DCCB]/40 text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                   />
                 </div>
 
                 {/* CQ Jabatan Dropdown + Editable */}
                 <div className="sm:col-span-12">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[#5C493A] mb-1">
                     CQ / Jabatan Pimpinan
                   </label>
                   <CqCombobox
@@ -3088,7 +3088,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
                 {jenisSurat === 'penarikan' && (
                   <div className="sm:col-span-12">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label className="block text-xs font-medium text-[#5C493A] mb-1">
                       Alamat / Kecamatan / Lokasi Singkat DUDI (Opsional)
                     </label>
                     <input
@@ -3096,11 +3096,11 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                       value={alamatDudi}
                       onChange={(e) => setAlamatDudi(e.target.value)}
                       placeholder="Contoh: Kertosari atau Jl. Raya Ngawi No. 12"
-                      className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                      className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                     />
-                    <p className="text-[11px] text-slate-500 mt-1">
+                    <p className="text-[11px] text-[#8C7B6B] mt-1">
                       Tampil di baris tujuan &amp; narasi: e.g.{' '}
-                      <span className="font-medium text-slate-700">
+                      <span className="font-medium text-[#5C493A]">
                         {buildPenarikanDudiLocation(dudiInput, alamatDudi, kotaDudi) ||
                           '[Nama DUDI, Alamat/Kota]'}
                       </span>
@@ -3113,13 +3113,13 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                     {/* Program Keahlian Auto-Detected Multi-Jurusan + Editable */}
                     <div className="sm:col-span-12">
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <label className="block text-xs font-medium text-slate-700">
+                        <label className="block text-xs font-medium text-[#5C493A]">
                           Program Keahlian (Otomatis dari Siswa Terpilih / Edit Manual)
                         </label>
                         <button
                           type="button"
                           onClick={handleResetAutoJurusan}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8E512D] hover:text-[#2B1D14] cursor-pointer"
                         >
                           <RefreshCw className="w-3 h-3" />
                           Deteksi Otomatis ({detectedJurusansFromStudents.length})
@@ -3140,17 +3140,17 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                           return (
                             <label
                               key={jur}
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] rounded border cursor-pointer transition-colors select-none ${
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] rounded-md border cursor-pointer transition-colors select-none ${
                                 active
-                                  ? 'bg-blue-50 text-blue-900 border-blue-300 font-semibold'
-                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                  ? 'bg-[#EFE4D6] text-[#8E512D] border-[#A8643A]/45 font-semibold'
+                                  : 'bg-[#F6EFE6] text-[#5C493A] border-[#DFD0BE] hover:bg-[#EFE4D6]/70'
                               }`}
                             >
                               <input
                                 type="checkbox"
                                 checked={active}
                                 onChange={() => handleToggleJurusan(jur)}
-                                className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                                className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
                               />
                               <span>{jur}</span>
                             </label>
@@ -3160,7 +3160,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                     </div>
 
                     <div className="sm:col-span-5">
-                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                      <label className="block text-xs font-medium text-[#5C493A] mb-1">
                         Gelombang PKL (Otomatis)
                       </label>
                       <GelombangInput
@@ -3180,13 +3180,13 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                     </div>
 
                     <div className="sm:col-span-7">
-                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                      <label className="block text-xs font-medium text-[#5C493A] mb-1">
                         Periode PKL
                       </label>
                       <select
                         value={periodePkl}
                         onChange={(e) => setPeriodePkl(e.target.value)}
-                        className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md"
+                        className="w-full px-3 py-2 text-sm bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                       >
                         {!PERIODE_PKL_OPTIONS.includes(
                           periodePkl as (typeof PERIODE_PKL_OPTIONS)[number]
@@ -3224,14 +3224,14 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
             {/* Section C: 3. Pilih Multi-Gelombang (100% Sinkron Ploting & Timetable PKL) */}
             {jenisSurat !== 'penarikan' && (
-              <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-              <div className="p-4 border-b border-slate-200 space-y-3">
+              <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl overflow-hidden mocha-shadow">
+              <div className="p-4 border-b border-[#DFD0BE] space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h2 className="text-sm font-semibold text-slate-900">
+                    <h2 className="text-sm font-semibold text-[#2B1D14]">
                       3. Pilih Multi-Gelombang ({selectedWaveKeys.length} Gelombang Terpilih)
                     </h2>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-[#8C7B6B]">
                       Tersinkron langsung dari <strong>Ploting &amp; Timetable PKL</strong>{' '}
                       berdasarkan Nama DUDI terpilih
                     </p>
@@ -3242,7 +3242,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                       <button
                         type="button"
                         onClick={handleSelectAllWaves}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200 cursor-pointer whitespace-nowrap transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-[#8E512D] bg-[#EFE4D6] hover:bg-[#E9DCCB] rounded-lg border border-[#A8643A]/35 cursor-pointer whitespace-nowrap transition-colors"
                       >
                         <CheckSquare className="w-3.5 h-3.5" />
                         Pilih Semua Gelombang
@@ -3250,7 +3250,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                       <button
                         type="button"
                         onClick={handleResetWaveSelection}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded border border-slate-300 cursor-pointer whitespace-nowrap transition-colors"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-[#5C493A] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] rounded-lg border border-[#DFD0BE] cursor-pointer whitespace-nowrap transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         Reset Pilihan
@@ -3260,7 +3260,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                 </div>
 
                 {!canonicalizeDudiName(dudiInput) ? (
-                  <div className="bg-slate-50 border border-slate-200 rounded-md px-3 py-4 text-center text-xs text-slate-500">
+                  <div className="bg-[#F6EFE6] border border-[#DFD0BE] rounded-lg px-3 py-4 text-center text-xs text-[#8C7B6B]">
                     Pilih <strong>Nama DUDI</strong> pada Bagian 2 terlebih dahulu untuk memuat
                     daftar gelombang dari Ploting &amp; Timetable PKL.
                   </div>
@@ -3278,10 +3278,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                         return (
                           <label
                             key={w.key}
-                            className={`flex items-start gap-3 px-3 py-2.5 rounded-md border cursor-pointer transition-colors select-none ${
+                            className={`flex items-start gap-3 px-3 py-2.5 rounded-lg border cursor-pointer transition-colors select-none ${
                               isChecked
-                                ? 'bg-blue-50/80 border-blue-400 text-slate-900 shadow-2xs'
-                                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                ? 'bg-[#EFE4D6]/85 border-[#A8643A] text-[#2B1D14] shadow-2xs'
+                                : 'bg-[#FBF7F2] border-[#DFD0BE] text-[#5C493A] hover:bg-[#EFE4D6]/50'
                             }`}
                           >
                             <input
@@ -3291,24 +3291,24 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                               className="sr-only"
                             />
                             {isChecked ? (
-                              <CheckSquare className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+                              <CheckSquare className="w-4 h-4 text-[#A8643A] shrink-0 mt-0.5" />
                             ) : (
-                              <Square className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                              <Square className="w-4 h-4 text-[#8C7B6B] shrink-0 mt-0.5" />
                             )}
                             <div className="min-w-0 flex-1 space-y-0.5">
-                              <div className="text-xs font-semibold text-slate-900 leading-snug">
+                              <div className="text-xs font-semibold text-[#2B1D14] leading-snug">
                                 <span>{w.gelPkl}</span>
-                                <span className="mx-1.5 text-slate-400">•</span>
-                                <span className="font-medium text-slate-800">
+                                <span className="mx-1.5 text-[#8C7B6B]">•</span>
+                                <span className="font-medium text-[#5C493A]">
                                   {w.tanggalAwal} – {w.tanggalAkhir}
                                 </span>
-                                <span className="ml-1.5 font-normal text-slate-600">
+                                <span className="ml-1.5 font-normal text-[#8C7B6B]">
                                   ({w.siswaIds.length} Siswa
                                   {w.programKeahlian ? ` • ${w.programKeahlian}` : ''})
                                 </span>
                               </div>
                               {previewNames && (
-                                <div className="text-[11px] text-slate-500 truncate">
+                                <div className="text-[11px] text-[#8C7B6B] truncate">
                                   Peserta: {previewNames}
                                 </div>
                               )}
@@ -3318,7 +3318,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                       })}
                     </div>
 
-                    <div className="bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-[11px] text-slate-700 flex flex-wrap items-center justify-between gap-2">
+                    <div className="bg-[#F6EFE6] border border-[#DFD0BE] rounded-lg px-3 py-2 text-[11px] text-[#5C493A] flex flex-wrap items-center justify-between gap-2">
                       <span>
                         {selectedWaveKeys.length === 0 ? (
                           <span className="text-amber-800 font-medium">
@@ -3337,7 +3337,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                         <button
                           type="button"
                           onClick={onGoToPloting}
-                          className="text-[11px] font-medium text-blue-700 hover:text-blue-800 underline cursor-pointer"
+                          className="text-[11px] font-medium text-[#8E512D] hover:text-[#2B1D14] underline cursor-pointer"
                         >
                           Kelola di Ploting PKL
                         </button>
@@ -3346,7 +3346,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <div className="bg-amber-50/80 border border-amber-200 rounded-md p-3 space-y-2.5">
+                    <div className="bg-amber-50/85 border border-amber-200 rounded-lg p-3 space-y-2.5">
                       <div className="text-xs font-semibold text-amber-950 flex items-start gap-2">
                         <Building2 className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                         <span>
@@ -3359,7 +3359,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                           <button
                             type="button"
                             onClick={onGoToPloting}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded transition-colors cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                           >
                             <Layers className="w-3.5 h-3.5" />
                             Tambah Ploting di Ploting &amp; Timetable PKL
@@ -3368,7 +3368,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                         <button
                           type="button"
                           onClick={() => setShowManualSiswaFallback((prev) => !prev)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded transition-colors cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                         >
                           <Users className="w-3.5 h-3.5" />
                           {showManualSiswaFallback
@@ -3379,7 +3379,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                           <button
                             type="button"
                             onClick={handleResyncFromPermohonan}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-blue-800 bg-white hover:bg-blue-100 border border-blue-300 rounded transition-colors cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-[#8E512D] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#A8643A]/35 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                           >
                             <RefreshCw className="w-3 h-3" />
                             Tarik dari Surat Permohonan
@@ -3389,20 +3389,20 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                     </div>
 
                     {showManualSiswaFallback && (
-                      <div className="border border-slate-200 rounded-md overflow-hidden">
-                        <div className="p-3 bg-slate-50 border-b border-slate-200 space-y-2">
+                      <div className="border border-[#DFD0BE] rounded-lg overflow-hidden">
+                        <div className="p-3 bg-[#E9DCCB]/45 border-b border-[#DFD0BE] space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-slate-800">
+                            <span className="text-xs font-semibold text-[#2B1D14]">
                               Pilih Siswa Manual ({selectedSiswaIds.length} Terpilih)
                             </span>
                             <div className="flex items-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => setShowOnlySelectedSiswa((prev) => !prev)}
-                                className={`px-2 py-1 text-[11px] font-medium rounded border cursor-pointer ${
+                                className={`px-2 py-1 text-[11px] font-medium rounded-md border cursor-pointer transition-colors ${
                                   showOnlySelectedSiswa
-                                    ? 'bg-blue-700 text-white border-blue-700'
-                                    : 'bg-white text-slate-700 border-slate-300'
+                                    ? 'bg-[#A8643A] text-[#F6EFE6] border-[#A8643A]'
+                                    : 'bg-[#FBF7F2] text-[#5C493A] border-[#DFD0BE]'
                                 }`}
                               >
                                 Terpilih ({selectedSiswaIds.length})
@@ -3410,14 +3410,14 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                               <button
                                 type="button"
                                 onClick={selectAllFiltered}
-                                className="px-2 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 rounded border border-blue-200 cursor-pointer"
+                                className="px-2 py-1 text-[11px] font-medium text-[#8E512D] bg-[#EFE4D6] rounded-md border border-[#A8643A]/35 cursor-pointer"
                               >
                                 Pilih Semua
                               </button>
                               <button
                                 type="button"
                                 onClick={clearFilteredSelection}
-                                className="px-2 py-1 text-[11px] font-medium text-slate-600 bg-white rounded border border-slate-300 cursor-pointer"
+                                className="px-2 py-1 text-[11px] font-medium text-[#5C493A] bg-[#FBF7F2] rounded-md border border-[#DFD0BE] cursor-pointer"
                               >
                                 Kosongkan
                               </button>
@@ -3430,7 +3430,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                                 setFilterJurusan(e.target.value);
                                 setFilterRombel('SEMUA');
                               }}
-                              className="px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                              className="px-2 py-1.5 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                             >
                               <option value="SEMUA">Semua Jurusan</option>
                               {jurusanOptions.map((j) => (
@@ -3442,7 +3442,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                             <select
                               value={filterRombel}
                               onChange={(e) => setFilterRombel(e.target.value)}
-                              className="px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                              className="px-2 py-1.5 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                             >
                               <option value="SEMUA">Semua Rombel</option>
                               {rombelOptions.map((r) => (
@@ -3452,20 +3452,20 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                               ))}
                             </select>
                             <div className="relative">
-                              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                              <Search className="w-3.5 h-3.5 text-[#8C7B6B] absolute left-2.5 top-1/2 -translate-y-1/2" />
                               <input
                                 type="text"
                                 value={siswaSearch}
                                 onChange={(e) => setSiswaSearch(e.target.value)}
                                 placeholder="Cari Nama / NIPD..."
-                                className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                                className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                               />
                             </div>
                           </div>
                         </div>
-                        <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+                        <div className="max-h-64 overflow-y-auto divide-y divide-[#DFD0BE]/70">
                           {filteredSiswa.length === 0 ? (
-                            <div className="py-6 text-center text-xs text-slate-500">
+                            <div className="py-6 text-center text-xs text-[#8C7B6B]">
                               Tidak ada siswa yang sesuai filter.
                             </div>
                           ) : (
@@ -3476,7 +3476,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                                 <label
                                   key={s.id}
                                   className={`flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors ${
-                                    checked ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                                    checked ? 'bg-[#EFE4D6]/85' : 'hover:bg-[#EFE4D6]/45'
                                   }`}
                                 >
                                   <input
@@ -3486,22 +3486,22 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                                     className="sr-only"
                                   />
                                   {checked ? (
-                                    <CheckSquare className="w-4 h-4 text-blue-700 shrink-0" />
+                                    <CheckSquare className="w-4 h-4 text-[#A8643A] shrink-0" />
                                   ) : (
-                                    <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                                    <Square className="w-4 h-4 text-[#8C7B6B] shrink-0" />
                                   )}
                                   <div className="min-w-0 flex-1">
-                                    <div className="text-xs font-semibold text-slate-900 truncate">
+                                    <div className="text-xs font-semibold text-[#2B1D14] truncate">
                                       {s.nama_siswa}
                                     </div>
-                                    <div className="text-[11px] text-slate-500 font-mono-tabular truncate">
+                                    <div className="text-[11px] text-[#8C7B6B] font-mono-tabular truncate">
                                       {s.nipd} · {s.jurusan} · {s.rombel}
                                       {conflicts && conflicts.length > 0
                                         ? ` · Bentrok: ${conflicts[0].dudi}`
                                         : ''}
                                     </div>
                                   </div>
-                                  <span className="text-[11px] font-mono-tabular text-slate-500 shrink-0">
+                                  <span className="text-[11px] font-mono-tabular text-[#8C7B6B] shrink-0">
                                     {s.jk}
                                   </span>
                                 </label>
@@ -3515,7 +3515,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                 )}
 
                 {selectedConflicts.length > 0 && (
-                  <div className="bg-amber-50 border border-amber-300 rounded-md px-3 py-2 text-[11px] text-amber-950 flex items-start gap-2">
+                  <div className="bg-amber-50 border border-amber-300 rounded-lg px-3 py-2 text-[11px] text-amber-950 flex items-start gap-2">
                     <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
                     <div>
                       <strong>{selectedConflicts.length} jadwal bentrok terdeteksi</strong> pada
@@ -3538,8 +3538,8 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
           }
         >
           {/* Preview Controls */}
-          <div className="no-print bg-white border border-slate-200 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-semibold text-slate-800">
+          <div className="no-print bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 mocha-shadow">
+            <div className="text-xs font-semibold text-[#2B1D14]">
               {jenisSurat === 'penarikan'
                 ? 'Live Preview Dokumen (Surat Penarikan — 1 Halaman Resmi)'
                 : 'Live Preview Dokumen (Halaman 1 Surat + Halaman 2 Lampiran)'}
@@ -3548,7 +3548,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
               <select
                 value={paperSize}
                 onChange={(e) => setPaperSize(e.target.value as PaperSize)}
-                className="px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                className="px-2 py-1.5 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               >
                 <option value="F4">F4 (215×330 mm)</option>
                 <option value="A4">A4 (210×297 mm)</option>
@@ -3559,7 +3559,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                   onChange={(e) =>
                     setLampiranOrientation(e.target.value as LampiranOrientation)
                   }
-                  className="px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                  className="px-2 py-1.5 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                 >
                   <option value="landscape">Lampiran Landscape</option>
                   <option value="portrait">Lampiran Portrait</option>
@@ -3568,7 +3568,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
               <select
                 value={zoom}
                 onChange={(e) => setZoom(Number(e.target.value))}
-                className="px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md font-mono-tabular"
+                className="px-2 py-1.5 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
               >
                 <option value={55}>55%</option>
                 <option value={62}>62%</option>
@@ -3577,17 +3577,17 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                 <option value={100}>100%</option>
               </select>
               <label
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border cursor-pointer select-none transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border cursor-pointer select-none transition-colors ${
                   showStamp
-                    ? 'bg-blue-50 text-blue-800 border-blue-200'
-                    : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'
+                    ? 'bg-[#EFE4D6] text-[#8E512D] border-[#A8643A]/40'
+                    : 'bg-[#FBF7F2] text-[#5C493A] border-[#DFD0BE] hover:bg-[#EFE4D6]/60'
                 }`}
               >
                 <input
                   type="checkbox"
                   checked={showStamp}
                   onChange={(e) => setShowStamp(e.target.checked)}
-                  className="rounded border-slate-300 text-blue-700 cursor-pointer"
+                  className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
                 />
                 <Stamp className="w-3.5 h-3.5" />
                 <span>Tampilkan Stempel Resmi</span>
@@ -3595,7 +3595,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg cursor-pointer transition-colors"
               >
                 <Settings2 className="w-3.5 h-3.5" />
                 Kop &amp; TTD

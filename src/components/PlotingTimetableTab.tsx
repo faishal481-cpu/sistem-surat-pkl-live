@@ -2545,28 +2545,28 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
   const renderMultiCriteriaFilterBar = (compact = false) => (
     <section
-      className={`relative z-50 bg-white border border-slate-200 rounded-lg ${
+      className={`relative z-50 bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl mocha-shadow ${
         compact ? 'px-3.5 py-2.5 space-y-2 shrink-0' : 'p-4 space-y-3'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-[#5C493A]">
             Filter Multi-Kriteria Timetable
           </h3>
           {compact && (
-            <span className="text-[11px] font-mono-tabular text-slate-500">
+            <span className="text-[11px] font-mono-tabular text-[#8C7B6B]">
               · {filteredStudentRows.length} / {unifiedStudentRows.length} siswa tampil
             </span>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
+          <label className="inline-flex items-center gap-1.5 text-xs text-[#5C493A] cursor-pointer select-none">
             <input
               type="checkbox"
               checked={showInactiveHistory}
               onChange={(e) => setShowInactiveHistory(e.target.checked)}
-              className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+              className="rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
             />
             Tampilkan riwayat Pindah/Batal
           </label>
@@ -2574,9 +2574,9 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
             <button
               type="button"
               onClick={resetFilters}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg cursor-pointer whitespace-nowrap transition-colors"
             >
-              <FilterX className="w-3.5 h-3.5" />
+              <FilterX className="w-3.5 h-3.5 text-[#8C7B6B]" />
               Reset Semua Filter
             </button>
           )}
@@ -2658,26 +2658,26 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   return (
     <div className="space-y-3.5 min-w-0 w-full">
       {/* Top Action & Toolbar Header (Clean Soft-Neutral Row) */}
-      <section className="bg-white border border-slate-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl mocha-shadow px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+            <h2 className="text-sm sm:text-base font-bold text-[#2B1D14]">
               Matriks Ploting &amp; Timetable PKL ({selectedYear})
             </h2>
-            <span className="hidden md:inline-flex items-center gap-1 text-[11px] text-slate-500">
-              <CalendarRange className="w-3.5 h-3.5 text-slate-400" />
+            <span className="hidden md:inline-flex items-center gap-1 text-[11px] text-[#8C7B6B]">
+              <CalendarRange className="w-3.5 h-3.5 text-[#A8643A]" />
               Warna pastel membedakan tiap DUDI · Status tertulis di kanan blok (Aktif / Mohon / Renc)
             </span>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <div className="flex items-center gap-1.5 bg-[#F8FAFC] border border-slate-300 rounded-md px-2.5 py-1.5">
-            <span className="text-xs font-medium text-slate-600 whitespace-nowrap">Tahun:</span>
+          <div className="flex items-center gap-1.5 bg-[#E9DCCB]/45 border border-[#DFD0BE] rounded-lg px-2.5 py-1.5">
+            <span className="text-xs font-medium text-[#5C493A] whitespace-nowrap">Tahun:</span>
             <select
               value={selectedYear}
               onChange={(e) => setSelectedYear(Number(e.target.value))}
-              className="text-xs font-semibold font-mono-tabular text-slate-900 bg-transparent focus:outline-none cursor-pointer"
+              className="text-xs font-semibold font-mono-tabular text-[#2B1D14] bg-transparent focus:outline-none cursor-pointer"
             >
               {availableYears.map((yr) => (
                 <option key={yr} value={yr}>
@@ -2690,10 +2690,10 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           <button
             type="button"
             onClick={handleRunAudit}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               allActiveAuditIssues.length > 0
                 ? 'bg-red-50 text-red-800 border-red-300 hover:bg-red-100'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                : 'bg-[#FBF7F2] text-[#2B1D14] border-[#DFD0BE] hover:bg-[#EFE4D6]'
             }`}
           >
             {allActiveAuditIssues.length > 0 ? (
@@ -2712,18 +2712,18 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           <button
             type="button"
             onClick={() => downloadPlotingTemplateExcel()}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-slate-500" />
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[#8C7B6B]" />
             Template Excel
           </button>
 
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Upload className="w-3.5 h-3.5 text-slate-500" />
+            <Upload className="w-3.5 h-3.5 text-[#8C7B6B]" />
             Import Excel
           </button>
           <input
@@ -2747,16 +2747,16 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 'success'
               );
             }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <Download className="w-3.5 h-3.5 text-[#8C7B6B]" />
             Export Excel
           </button>
 
           <button
             type="button"
             onClick={() => openAddModal()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             Plot Siswa Baru
@@ -2766,7 +2766,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
       {/* Warning Banner: Duplicate Student Records Detected in Master Siswa / Ploting */}
       {duplicateStudentAnalysis.hasIssues && (
-        <section className="bg-amber-50 border border-amber-300 rounded-lg p-4 space-y-3">
+        <section className="bg-amber-50/90 border border-amber-300 rounded-xl p-4 space-y-3 mocha-shadow">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-2.5 min-w-0 flex-1">
               <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
@@ -2791,7 +2791,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
             <button
               type="button"
               onClick={onDeduplicateStudents}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-amber-700 hover:bg-amber-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
             >
               <GitMerge className="w-3.5 h-3.5" />
               Gabungkan &amp; Rapikan Data Dobel Sekarang
@@ -2803,10 +2803,10 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               {duplicateStudentAnalysis.groups.slice(0, 6).map((g, idx) => (
                 <span
                   key={`${g.namaSiswa}_${idx}`}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white border border-amber-200 text-[11px] text-slate-800"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FBF7F2] border border-amber-200 text-[11px] text-[#2B1D14]"
                 >
-                  <strong className="text-slate-900">{g.namaSiswa}</strong>
-                  <span className="text-slate-500 font-mono-tabular">
+                  <strong className="text-[#2B1D14]">{g.namaSiswa}</strong>
+                  <span className="text-[#8C7B6B] font-mono-tabular">
                     ({g.rombel || '-'}
                     {g.masterRowCount > 1 ? ` · ${g.masterRowCount} data siswa` : ''}
                     {g.plotingCount > 0 ? ` · ${g.plotingCount} jadwal` : ''})
@@ -2826,7 +2826,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       {/* Audit Conflict Banner (Visible when user runs audit or active conflicts exist) */}
       {(auditIssues !== null || allActiveAuditIssues.length > 0) &&
         (auditIssues ?? allActiveAuditIssues).length > 0 && (
-          <section className="bg-red-50 border border-red-300 rounded-lg p-4 space-y-3">
+          <section className="bg-red-50/90 border border-red-300 rounded-xl p-4 space-y-3 mocha-shadow">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
@@ -2854,12 +2854,12 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               {(auditIssues ?? allActiveAuditIssues).map((issue, idx) => (
                 <div
                   key={`${issue.recordA.id}_${issue.recordB.id}_${idx}`}
-                  className="bg-white border border-red-200 rounded-md px-3 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  className="bg-[#FBF7F2] border border-red-200 rounded-lg px-3 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
                 >
                   <div className="min-w-0">
-                    <div className="font-semibold text-slate-900">
+                    <div className="font-semibold text-[#2B1D14]">
                       {issue.siswaName}{' '}
-                      <span className="font-normal text-slate-500 font-mono-tabular">
+                      <span className="font-normal text-[#8C7B6B] font-mono-tabular">
                         ({issue.rombel || '-'} · {issue.nipd || '-'})
                       </span>
                     </div>
@@ -2873,14 +2873,14 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                     <button
                       type="button"
                       onClick={() => handleMarkConflictRecordAsPindah(issue.recordA.id)}
-                      className="px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                      className="px-2.5 py-1 text-[11px] font-medium text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg cursor-pointer whitespace-nowrap transition-colors"
                     >
                       Tandai {issue.recordA.dudi.slice(0, 18)} Pindah
                     </button>
                     <button
                       type="button"
                       onClick={() => openEditModal(issue.recordB)}
-                      className="px-2.5 py-1 text-[11px] font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap"
+                      className="px-2.5 py-1 text-[11px] font-medium text-[#8E512D] bg-[#EFE4D6] hover:bg-[#E9DCCB] border border-[#A8643A]/35 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
                     >
                       Edit Jadwal
                     </button>
@@ -2893,7 +2893,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
       {/* Collapsible Warning Banner: Unregistered DUDIs in Ploting Data (Collapsed by default) */}
       {unregisteredPlotingDudis.length > 0 && (
-        <section className="bg-[#FFFBEB] border border-[#FDE68A] rounded-lg overflow-hidden">
+        <section className="bg-[#FFFBEB] border border-amber-300 rounded-xl overflow-hidden mocha-shadow">
           <div className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
@@ -2905,7 +2905,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               type="button"
               onClick={() => setUnregisteredBannerExpanded((v) => !v)}
               aria-expanded={unregisteredBannerExpanded}
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-amber-900 bg-white hover:bg-amber-100/80 border border-amber-300 rounded cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-amber-900 bg-[#FBF7F2] hover:bg-amber-100/80 border border-amber-300 rounded-lg cursor-pointer whitespace-nowrap shrink-0 transition-colors"
             >
               {unregisteredBannerExpanded ? (
                 <>
@@ -2922,7 +2922,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           </div>
 
           {unregisteredBannerExpanded && (
-            <div className="px-3.5 pb-3 pt-1.5 border-t border-[#FDE68A] space-y-2">
+            <div className="px-3.5 pb-3 pt-1.5 border-t border-amber-200 space-y-2">
               <p className="text-[11px] text-amber-900">
                 Samakan nama industri di bawah ini dengan data resmi di Master DUDI atau tambahkan sebagai DUDI baru agar sinkron dengan data surat.
               </p>
@@ -2930,13 +2930,13 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 {unregisteredPlotingDudis.map((item) => (
                   <div
                     key={item.dudiKey}
-                    className="bg-white border border-amber-200 rounded-md px-3 py-2 flex flex-wrap items-center justify-between gap-3 text-xs"
+                    className="bg-[#FBF7F2] border border-amber-200 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-3 text-xs"
                   >
                     <div className="min-w-0">
-                      <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-2">
+                      <div className="font-semibold text-[#2B1D14] flex flex-wrap items-center gap-2">
                         <span>{item.rawName}</span>
                         {item.kotaDudi && (
-                          <span className="text-[11px] font-normal text-slate-500">
+                          <span className="text-[11px] font-normal text-[#8C7B6B]">
                             ({item.kotaDudi})
                           </span>
                         )}
@@ -2944,13 +2944,13 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                           · {item.recordCount} jadwal siswa
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-600 mt-0.5 truncate">
+                      <div className="text-[11px] text-[#5C493A] mt-0.5 truncate">
                         Siswa: {item.studentNames.slice(0, 3).join(', ')}
                         {item.studentNames.length > 3
                           ? ` (+${item.studentNames.length - 3} lainnya)`
                           : ''}
                         {item.suggestedMaster && (
-                          <span className="ml-2 text-blue-700 font-medium">
+                          <span className="ml-2 text-[#8E512D] font-medium">
                             · Kemiripan dengan: <strong>{item.suggestedMaster.nama_dudi}</strong>
                           </span>
                         )}
@@ -2970,7 +2970,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                             setRemapDropdownOpen(false);
                             setRemapHighlightedIdx(0);
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#8E512D] bg-[#EFE4D6] hover:bg-[#E9DCCB] border border-[#A8643A]/35 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
                         >
                           <GitMerge className="w-3 h-3" />
                           Samakan dengan Master DUDI
@@ -2985,7 +2985,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                             cq_jabatan: item.cqJabatan,
                           })
                         }
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
                       >
                         <PlusCircle className="w-3 h-3" />
                         Tambahkan ke Master DUDI
@@ -3001,25 +3001,25 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
       {/* Real-Time Summary Cards (Compact Soft-Neutral Strip) */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5">
-          <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+        <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl px-3.5 py-2.5 mocha-shadow">
+          <div className="flex items-center justify-between text-[11px] text-[#5C493A] font-medium">
             <span>Total Siswa</span>
-            <Users className="w-3.5 h-3.5 text-slate-400" />
+            <Users className="w-3.5 h-3.5 text-[#8C7B6B]" />
           </div>
           <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-xl font-bold text-slate-900 font-mono-tabular">
+            <span className="text-xl font-bold text-[#2B1D14] font-mono-tabular">
               {summaryStats.totalSiswa}
             </span>
             {hasActiveFilters && (
-              <span className="text-[11px] text-slate-500 font-mono-tabular">
+              <span className="text-[11px] text-[#8C7B6B] font-mono-tabular">
                 / {unifiedStudentRows.length} total
               </span>
             )}
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5">
-          <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+        <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl px-3.5 py-2.5 mocha-shadow">
+          <div className="flex items-center justify-between text-[11px] text-[#5C493A] font-medium">
             <span>Sudah Terplot</span>
             <FileCheck2 className="w-3.5 h-3.5 text-emerald-600" />
           </div>
@@ -3027,7 +3027,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
             <span className="text-xl font-bold text-emerald-700 font-mono-tabular">
               {summaryStats.sudahTerplot}
             </span>
-            <span className="text-[11px] text-slate-500 font-mono-tabular">
+            <span className="text-[11px] text-[#8C7B6B] font-mono-tabular">
               (
               {summaryStats.totalSiswa > 0
                 ? Math.round((summaryStats.sudahTerplot / summaryStats.totalSiswa) * 100)
@@ -3037,8 +3037,8 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5">
-          <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+        <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl px-3.5 py-2.5 mocha-shadow">
+          <div className="flex items-center justify-between text-[11px] text-[#5C493A] font-medium">
             <span>Belum Terplot</span>
             <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
           </div>
@@ -3046,20 +3046,20 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
             <span className="text-xl font-bold text-amber-700 font-mono-tabular">
               {summaryStats.belumTerplot}
             </span>
-            <span className="text-[11px] text-slate-500">siswa menunggu plot</span>
+            <span className="text-[11px] text-[#8C7B6B]">siswa menunggu plot</span>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5">
-          <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+        <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl px-3.5 py-2.5 mocha-shadow">
+          <div className="flex items-center justify-between text-[11px] text-[#5C493A] font-medium">
             <span>Total DUDI Terisi</span>
-            <Building2 className="w-3.5 h-3.5 text-blue-700" />
+            <Building2 className="w-3.5 h-3.5 text-[#A8643A]" />
           </div>
           <div className="mt-1 flex items-baseline gap-2">
-            <span className="text-xl font-bold text-blue-800 font-mono-tabular">
+            <span className="text-xl font-bold text-[#8E512D] font-mono-tabular">
               {summaryStats.uniqueDudiCount}
             </span>
-            <span className="text-[11px] text-slate-500 font-mono-tabular">
+            <span className="text-[11px] text-[#8C7B6B] font-mono-tabular">
               {summaryStats.dudiGroups.length} kelompok jadwal
             </span>
           </div>
@@ -3070,71 +3070,71 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       {renderMultiCriteriaFilterBar(false)}
 
       {/* Rekap per DUDI & Rentang Tanggal with 1-Click Buat / Cetak Surat */}
-      <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl overflow-hidden mocha-shadow">
         <button
           type="button"
           onClick={() => setShowDudiRekap((v) => !v)}
-          className="w-full px-4 py-3 flex items-center justify-between gap-2 bg-slate-50/70 hover:bg-slate-50 border-b border-slate-200 text-left cursor-pointer"
+          className="w-full px-4 py-3 flex items-center justify-between gap-2 bg-[#E9DCCB]/45 hover:bg-[#E9DCCB]/65 border-b border-[#DFD0BE] text-left cursor-pointer transition-colors"
         >
           <div>
-            <h3 className="text-xs font-bold text-slate-900">
+            <h3 className="text-xs font-bold text-[#2B1D14]">
               Rekap Penempatan per DUDI &amp; Rentang Tanggal ({summaryStats.dudiGroups.length} Kelompok)
             </h3>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-[11px] text-[#5C493A] mt-0.5">
               Klik 1 tombol untuk membuat Surat Permohonan atau Surat Pengantar PKL otomatis beserta daftar siswanya.
             </p>
           </div>
           {showDudiRekap ? (
-            <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
+            <ChevronUp className="w-4 h-4 text-[#8C7B6B] shrink-0" />
           ) : (
-            <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+            <ChevronDown className="w-4 h-4 text-[#8C7B6B] shrink-0" />
           )}
         </button>
 
         {showDudiRekap && (
           <div>
             {summaryStats.dudiGroups.length > 0 && (
-              <div className="px-4 py-2.5 bg-slate-50/40 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="px-4 py-2.5 bg-[#E9DCCB]/25 border-b border-[#DFD0BE] flex flex-wrap items-center justify-between gap-2">
                 <div className="relative flex-1 min-w-[220px] max-w-md">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-[#8C7B6B] absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={rekapDudiSearch}
                     onChange={(e) => setRekapDudiSearch(e.target.value)}
                     placeholder="Cari Nama DUDI / Industri, Kota, atau Gelombang..."
-                    className="w-full pl-8 pr-8 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                    className="w-full pl-8 pr-8 py-1.5 text-xs bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                   />
                   {rekapDudiSearch && (
                     <button
                       type="button"
                       onClick={() => setRekapDudiSearch('')}
                       aria-label="Hapus pencarian DUDI rekap"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#8C7B6B] hover:text-[#2B1D14] cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
-                <span className="text-[11px] text-slate-500 font-mono-tabular">
+                <span className="text-[11px] text-[#5C493A] font-mono-tabular">
                   Menampilkan {filteredRekapDudiGroups.length} dari {summaryStats.dudiGroups.length} kelompok
                 </span>
               </div>
             )}
 
-            <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+            <div className="divide-y divide-[#DFD0BE]/60 max-h-72 overflow-y-auto">
               {summaryStats.dudiGroups.length === 0 ? (
-                <div className="px-4 py-6 text-center text-xs text-slate-500">
+                <div className="px-4 py-6 text-center text-xs text-[#8C7B6B]">
                   Belum ada kelompok DUDI aktif yang sesuai filter saat ini.
                 </div>
               ) : filteredRekapDudiGroups.length === 0 ? (
-                <div className="px-4 py-6 text-center text-xs text-slate-500 space-y-2">
+                <div className="px-4 py-6 text-center text-xs text-[#8C7B6B] space-y-2">
                   <div>
                     Tidak ada kelompok DUDI yang cocok dengan pencarian &ldquo;{rekapDudiSearch}&rdquo;.
                   </div>
                   <button
                     type="button"
                     onClick={() => setRekapDudiSearch('')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#8E512D] bg-[#EFE4D6] hover:bg-[#E9DCCB] border border-[#A8643A]/35 rounded-lg cursor-pointer transition-colors"
                   >
                     <X className="w-3 h-3" />
                     Reset Pencarian DUDI
@@ -3151,7 +3151,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   return (
                     <div
                       key={group.key}
-                      className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70"
+                      className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 hover:bg-[#EFE4D6]/45 transition-colors"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -3166,19 +3166,19 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                             {group.dudi}
                           </span>
                           {group.kotaDudi && (
-                            <span className="text-[11px] text-slate-500">· {group.kotaDudi}</span>
+                            <span className="text-[11px] text-[#8C7B6B]">· {group.kotaDudi}</span>
                           )}
-                          <span className="text-[11px] font-mono-tabular text-blue-800 font-semibold">
+                          <span className="text-[11px] font-mono-tabular text-[#8E512D] font-semibold">
                             · {group.records.length} siswa
                           </span>
                           {hasSameStartPeers && sameStartInfo && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold bg-blue-50 text-blue-800 border border-blue-200 rounded">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold bg-[#EFE4D6] text-[#8E512D] border border-[#A8643A]/30 rounded">
                               Berangkat bersama ({sameStartInfo.gelLabels.join(' + ')} ·{' '}
                               {sameStartInfo.totalSiswa} siswa)
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-slate-600 mt-0.5 flex flex-wrap items-center gap-2 font-mono-tabular">
+                        <div className="text-[11px] text-[#5C493A] mt-0.5 flex flex-wrap items-center gap-2 font-mono-tabular">
                           <span>
                             {group.tanggalAwal} s/d {group.tanggalAkhir}
                           </span>
@@ -3191,7 +3191,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                                 ? 'text-emerald-700 font-semibold font-sans'
                                 : group.hasPermohonan
                                   ? 'text-amber-700 font-semibold font-sans'
-                                  : 'text-blue-700 font-semibold font-sans'
+                                  : 'text-[#8E512D] font-semibold font-sans'
                             }
                           >
                             {group.hasPengantar
@@ -3207,7 +3207,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                         <button
                           type="button"
                           onClick={() => handleTriggerLetterFromGroup(group, 'permohonan')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded transition-colors cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                         >
                           <FilePlus2 className="w-3 h-3" />
                           Buat Surat Permohonan
@@ -3220,7 +3220,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                               ? `Gabung ${sameStartInfo.groupCount} kelompok (${sameStartInfo.totalSiswa} siswa) yang berangkat ${group.tanggalAwal} ke dalam 1 Surat Pengantar & 1 Lampiran`
                               : 'Buat Surat Pengantar PKL'
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded transition-colors cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                         >
                           <FilePlus2 className="w-3 h-3" />
                           {hasSameStartPeers && sameStartInfo
@@ -3239,7 +3239,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
       {/* Paste Conflict Warning Banner */}
       {pasteConflictReport && pasteConflictReport.conflicts.length > 0 && (
-        <section className="bg-red-50 border border-red-300 rounded-lg p-4 space-y-2.5">
+        <section className="bg-red-50/90 border border-red-300 rounded-xl p-4 space-y-2.5 mocha-shadow">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
@@ -3270,7 +3270,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
             {pasteConflictReport.conflicts.map((c, idx) => (
               <div
                 key={`${c.siswaName}_${idx}`}
-                className="bg-white border border-red-200 rounded px-3 py-1.5 text-[11px] text-red-950 flex flex-wrap items-center justify-between gap-2"
+                className="bg-[#FBF7F2] border border-red-200 rounded-lg px-3 py-1.5 text-[11px] text-red-950 flex flex-wrap items-center justify-between gap-2"
               >
                 <span>
                   <strong>{c.siswaName}</strong> ({c.rombel})
@@ -3289,21 +3289,21 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
       <div
         className={
           isMatrixFullscreen
-            ? 'fixed inset-0 z-40 bg-slate-100 flex flex-col p-3 sm:p-4 gap-2.5 overflow-hidden'
+            ? 'fixed inset-0 z-40 bg-[#F6EFE6] flex flex-col p-3 sm:p-4 gap-2.5 overflow-hidden'
             : 'space-y-4'
         }
       >
         {isMatrixFullscreen && (
           <>
             {/* Fullscreen Top Header & Action Bar */}
-            <section className="bg-white border border-slate-200 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0 shadow-2xs">
+            <section className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0 mocha-shadow">
               <div className="flex flex-wrap items-center gap-3">
-                <h2 className="text-sm font-bold text-slate-900">
+                <h2 className="text-sm font-bold text-[#2B1D14]">
                   Matriks Ploting &amp; Timetable PKL ({selectedYear}) — Layar Penuh
                 </h2>
-                <div className="hidden md:flex items-center gap-2.5 text-[11px] text-slate-600">
+                <div className="hidden md:flex items-center gap-2.5 text-[11px] text-[#5C493A]">
                   <span className="inline-flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-xs bg-blue-600 inline-block" />
+                    <span className="w-2.5 h-2.5 rounded-xs bg-[#A8643A] inline-block" />
                     Rencana
                   </span>
                   <span className="inline-flex items-center gap-1">
@@ -3315,19 +3315,19 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                     Aktif / Pengantar
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-xs bg-slate-400 inline-block" />
+                    <span className="w-2.5 h-2.5 rounded-xs bg-[#8C7B6B] inline-block" />
                     Pindah / Batal
                   </span>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-300 rounded-md px-2 py-1">
-                  <span className="text-[11px] font-medium text-slate-600">Tahun:</span>
+                <div className="flex items-center gap-1.5 bg-[#E9DCCB]/45 border border-[#DFD0BE] rounded-lg px-2 py-1">
+                  <span className="text-[11px] font-medium text-[#5C493A]">Tahun:</span>
                   <select
                     value={selectedYear}
                     onChange={(e) => setSelectedYear(Number(e.target.value))}
-                    className="text-xs font-semibold font-mono-tabular text-slate-900 bg-transparent focus:outline-none cursor-pointer"
+                    className="text-xs font-semibold font-mono-tabular text-[#2B1D14] bg-transparent focus:outline-none cursor-pointer"
                   >
                     {availableYears.map((yr) => (
                       <option key={yr} value={yr}>
@@ -3340,7 +3340,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 <button
                   type="button"
                   onClick={() => openAddModal()}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Plot Siswa Baru
@@ -3349,7 +3349,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsMatrixFullscreen(false)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#2B1D14] bg-[#E9DCCB]/70 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <Minimize2 className="w-3.5 h-3.5" />
                   Keluar Layar Penuh (Esc)
@@ -3366,35 +3366,35 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         <section
           className={
             isMatrixFullscreen
-              ? 'bg-white border border-slate-200 rounded-lg overflow-hidden min-w-0 w-full flex-1 min-h-0 flex flex-col shadow-xs'
-              : 'bg-white border border-slate-200 rounded-lg overflow-hidden min-w-0 w-full'
+              ? 'bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl overflow-hidden min-w-0 w-full flex-1 min-h-0 flex flex-col mocha-shadow'
+              : 'bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl overflow-hidden min-w-0 w-full mocha-shadow'
           }
         >
           {/* Zoom & Fullscreen Matrix Controls Bar */}
-          <div className="px-3.5 py-2 bg-slate-50/90 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
-              <span className="font-semibold text-slate-800">
+          <div className="px-3.5 py-2 bg-[#E9DCCB]/45 border-b border-[#DFD0BE] flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#5C493A]">
+              <span className="font-semibold text-[#2B1D14]">
                 Tabel Timetable ({selectedYear})
               </span>
               <span aria-hidden="true">·</span>
               <span className="font-mono-tabular">
                 {filteredStudentRows.length} siswa tampil
               </span>
-              <span className="hidden sm:inline text-slate-400">
+              <span className="hidden sm:inline text-[#8C7B6B]">
                 · Seret kotak jadwal ke bulan lain untuk geser kelompok DUDI &amp; gelombang secara serentak
               </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
               {/* Zoom Controls */}
-              <div className="inline-flex items-center bg-white border border-slate-300 rounded-md overflow-hidden">
+              <div className="inline-flex items-center bg-[#FBF7F2] border border-[#DFD0BE] rounded-lg overflow-hidden">
                 <button
                   type="button"
                   onClick={() => stepMatrixZoom(-1)}
                   disabled={matrixZoom <= MATRIX_ZOOM_LEVELS[0]}
                   title="Perkecil tampilan tabel (Zoom Out)"
                   aria-label="Zoom Out tabel"
-                  className="px-2 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed border-r border-slate-200 cursor-pointer inline-flex items-center gap-1 text-xs"
+                  className="px-2 py-1 text-[#2B1D14] hover:bg-[#EFE4D6] disabled:opacity-40 disabled:cursor-not-allowed border-r border-[#DFD0BE] cursor-pointer inline-flex items-center gap-1 text-xs transition-colors"
                 >
                   <ZoomOut className="w-3.5 h-3.5" />
                 </button>
@@ -3402,7 +3402,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   value={matrixZoom}
                   onChange={(e) => setMatrixZoom(Number(e.target.value))}
                   aria-label="Pilih skala zoom tabel"
-                  className="px-2 py-1 text-[11px] font-semibold font-mono-tabular text-slate-800 bg-white focus:outline-none cursor-pointer"
+                  className="px-2 py-1 text-[11px] font-semibold font-mono-tabular text-[#2B1D14] bg-[#FBF7F2] focus:outline-none cursor-pointer"
                 >
                   {MATRIX_ZOOM_LEVELS.map((lvl) => (
                     <option key={lvl} value={lvl}>
@@ -3416,7 +3416,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   disabled={matrixZoom >= MATRIX_ZOOM_LEVELS[MATRIX_ZOOM_LEVELS.length - 1]}
                   title="Perbesar tampilan tabel (Zoom In)"
                   aria-label="Zoom In tabel"
-                  className="px-2 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed border-l border-slate-200 cursor-pointer inline-flex items-center gap-1 text-xs"
+                  className="px-2 py-1 text-[#2B1D14] hover:bg-[#EFE4D6] disabled:opacity-40 disabled:cursor-not-allowed border-l border-[#DFD0BE] cursor-pointer inline-flex items-center gap-1 text-xs transition-colors"
                 >
                   <ZoomIn className="w-3.5 h-3.5" />
                 </button>
@@ -3427,7 +3427,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   type="button"
                   onClick={() => setMatrixZoom(100)}
                   title="Reset Zoom ke 100%"
-                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg cursor-pointer transition-colors"
                 >
                   <RotateCcw className="w-3 h-3" />
                   100%
@@ -3437,10 +3437,10 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               <button
                 type="button"
                 onClick={() => setIsMatrixFullscreen((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap ${
                   isMatrixFullscreen
-                    ? 'bg-slate-800 text-white border-slate-800 hover:bg-slate-900'
-                    : 'bg-white text-blue-800 border-blue-300 hover:bg-blue-50'
+                    ? 'bg-[#2B1D14] text-[#F6EFE6] border-[#2B1D14] hover:bg-[#5C493A]'
+                    : 'bg-[#EFE4D6] text-[#8E512D] border-[#A8643A]/35 hover:bg-[#E9DCCB]'
                 }`}
               >
                 {isMatrixFullscreen ? (
@@ -3471,11 +3471,11 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               style={{ zoom: matrixZoom / 100 } as React.CSSProperties}
             >
             <thead>
-              <tr className="bg-[#F8FAFC] text-[11px] font-semibold uppercase tracking-wider text-slate-600">
-                <th className="sticky left-0 top-0 z-40 bg-[#F8FAFC] w-[44px] min-w-[44px] px-1.5 py-2 text-center border-b border-r border-[#CBD5E1]">
+              <tr className="bg-[#E9DCCB] text-[11px] font-semibold uppercase tracking-wider text-[#2B1D14]">
+                <th className="sticky left-0 top-0 z-40 bg-[#E9DCCB] w-[44px] min-w-[44px] px-1.5 py-2 text-center border-b border-r border-[#DFD0BE]">
                   NO
                 </th>
-                <th className="sticky left-[44px] top-0 z-40 bg-[#F8FAFC] w-[195px] min-w-[195px] sm:w-[225px] sm:min-w-[225px] px-2 py-2 border-b border-r border-[#CBD5E1] shadow-[2px_0_4px_-2px_rgba(15,23,42,0.08)]">
+                <th className="sticky left-[44px] top-0 z-40 bg-[#E9DCCB] w-[195px] min-w-[195px] sm:w-[225px] sm:min-w-[225px] px-2 py-2 border-b border-r border-[#DFD0BE] shadow-[2px_0_4px_-2px_rgba(43,29,20,0.08)]">
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -3485,26 +3485,26 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                           ? 'Batal pilih semua siswa tampil'
                           : 'Pilih semua siswa tampil untuk Paste Massal'
                       }
-                      className="text-slate-600 hover:text-blue-700 cursor-pointer shrink-0"
+                      className="text-[#5C493A] hover:text-[#A8643A] cursor-pointer shrink-0"
                     >
                       {allVisiblePasteSelected ? (
-                        <CheckSquare className="w-3.5 h-3.5 text-blue-700" />
+                        <CheckSquare className="w-3.5 h-3.5 text-[#A8643A]" />
                       ) : (
-                        <Square className="w-3.5 h-3.5 text-slate-400" />
+                        <Square className="w-3.5 h-3.5 text-[#8C7B6B]" />
                       )}
                     </button>
                     <span className="truncate">NAMA SISWA</span>
                     {selectedVisiblePasteCount > 0 && (
-                      <span className="text-[10px] font-mono-tabular text-blue-700 shrink-0">
+                      <span className="text-[10px] font-mono-tabular text-[#8E512D] shrink-0">
                         ({selectedVisiblePasteCount})
                       </span>
                     )}
                   </div>
                 </th>
-                <th className="sticky top-0 z-30 bg-[#F8FAFC] w-[110px] min-w-[110px] px-2 py-2 border-b border-r border-[#CBD5E1]">
+                <th className="sticky top-0 z-30 bg-[#E9DCCB] w-[110px] min-w-[110px] px-2 py-2 border-b border-r border-[#DFD0BE]">
                   KELAS / JUR
                 </th>
-                <th className="sticky top-0 z-30 bg-[#F8FAFC] w-[250px] min-w-[250px] px-2 py-2 border-b border-r border-[#CBD5E1]">
+                <th className="sticky top-0 z-30 bg-[#E9DCCB] w-[250px] min-w-[250px] px-2 py-2 border-b border-r border-[#DFD0BE]">
                   INDUSTRI / DUDI · GEL · TGL
                 </th>
                 {MONTH_SHORT_LABELS.map((m, mIdx) => {
@@ -3512,8 +3512,8 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   return (
                     <th
                       key={m}
-                      className={`sticky top-0 z-30 min-w-[84px] px-1.5 py-2 text-center border-b border-l border-[#CBD5E1] ${
-                        isHighlighted ? 'bg-blue-100 text-blue-900' : 'bg-[#F8FAFC]'
+                      className={`sticky top-0 z-30 min-w-[84px] px-1.5 py-2 text-center border-b border-l border-[#DFD0BE] ${
+                        isHighlighted ? 'bg-[#EFE4D6] text-[#8E512D]' : 'bg-[#E9DCCB]'
                       }`}
                     >
                       {m}
@@ -3528,7 +3528,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 <tr>
                   <td
                     colSpan={16}
-                    className="px-6 py-10 text-left sm:text-center text-sm text-slate-500 border-b border-slate-200"
+                    className="px-6 py-10 text-left sm:text-center text-sm text-[#8C7B6B] border-b border-[#DFD0BE]"
                   >
                     Tidak ada siswa atau jadwal ploting yang sesuai dengan kriteria filter.
                   </td>
@@ -3603,7 +3603,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
         {/* Progressive Pagination Footer for Instant Mount & Smooth Scrolling */}
         {precomputedMatrixRows.length > 0 && (
-          <div className="px-3.5 py-2 bg-[#F8FAFC] border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 shrink-0">
+          <div className="px-3.5 py-2 bg-[#E9DCCB]/45 border-t border-[#DFD0BE] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5C493A] shrink-0">
             <span className="font-mono-tabular">
               Menampilkan <strong>{paginatedMatrixRows.length}</strong> dari{' '}
               <strong>{precomputedMatrixRows.length}</strong> siswa
@@ -3620,14 +3620,14 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                       Math.min(precomputedMatrixRows.length, prev + MATRIX_ROW_PAGE_SIZE)
                     )
                   }
-                  className="px-2.5 py-1 text-[11px] font-semibold text-blue-800 bg-white hover:bg-blue-50 border border-blue-200 rounded cursor-pointer"
+                  className="px-2.5 py-1 text-[11px] font-semibold text-[#8E512D] bg-[#EFE4D6] hover:bg-[#E9DCCB] border border-[#A8643A]/35 rounded-lg cursor-pointer transition-colors"
                 >
                   Muat {Math.min(MATRIX_ROW_PAGE_SIZE, precomputedMatrixRows.length - paginatedMatrixRows.length)} Baris Berikutnya
                 </button>
                 <button
                   type="button"
                   onClick={() => setVisibleRowLimit(precomputedMatrixRows.length)}
-                  className="px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded cursor-pointer"
+                  className="px-2.5 py-1 text-[11px] font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg cursor-pointer transition-colors"
                 >
                   Tampilkan Semua ({precomputedMatrixRows.length})
                 </button>
@@ -3642,20 +3642,20 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         <section
           className={`${
             isMatrixFullscreen ? 'shrink-0' : 'sticky bottom-3 z-30'
-          } bg-blue-50/95 backdrop-blur-xs border-2 border-blue-500 rounded-lg px-4 py-3 shadow-lg flex flex-wrap items-center justify-between gap-3`}
+          } bg-[#EFE4D6]/95 backdrop-blur-xs border-2 border-[#A8643A] rounded-xl px-4 py-3 mocha-shadow flex flex-wrap items-center justify-between gap-3`}
         >
           <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
-            <div className="w-8 h-8 rounded-md bg-blue-700 text-white flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-[#A8643A] text-[#F6EFE6] flex items-center justify-center shrink-0">
               <Copy className="w-4 h-4" />
             </div>
-            <p className="text-xs text-slate-800 leading-relaxed">
+            <p className="text-xs text-[#2B1D14] leading-relaxed">
               Jadwal tersalin: <strong>{copiedPloting.dudi}</strong> (
               <strong className="font-mono-tabular">
                 {copiedPloting.tanggal_awal_pkl} – {copiedPloting.tanggal_akhir_pkl}
               </strong>
               , <strong>{copiedPloting.gel_pkl || 'Gel 1'}</strong>) — Klik tombol{' '}
               <strong>Paste</strong> pada sel bulan siswa tujuan atau tekan{' '}
-              <kbd className="px-1.5 py-0.5 text-[10.5px] font-mono-tabular font-semibold bg-white border border-blue-300 rounded shadow-2xs">
+              <kbd className="px-1.5 py-0.5 text-[10.5px] font-mono-tabular font-semibold bg-[#FBF7F2] border border-[#A8643A]/40 rounded shadow-2xs">
                 Ctrl + V
               </kbd>
             </p>
@@ -3673,7 +3673,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                       .map((r) => r.siswa);
                     handlePasteToTargets(targets);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg shadow-xs transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <ClipboardPaste className="w-3.5 h-3.5" />
                   Paste ke Siswa Terpilih ({selectedPasteRowKeys.length})
@@ -3681,7 +3681,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedPasteRowKeys([])}
-                  className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+                  className="px-2.5 py-1.5 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg cursor-pointer whitespace-nowrap transition-colors"
                 >
                   Bersihkan Pilihan
                 </button>
@@ -3695,7 +3695,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 setBulkPasteKelas(filterKelas !== 'SEMUA' ? filterKelas : 'SEMUA');
                 setBulkPasteModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-900 bg-white hover:bg-blue-100 border border-blue-300 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#8E512D] bg-[#FBF7F2] hover:bg-[#E9DCCB] border border-[#A8643A]/35 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               <Users className="w-3.5 h-3.5" />
               Paste ke Banyak Siswa
@@ -3704,7 +3704,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
             <button
               type="button"
               onClick={handleClearCopiedPloting}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-white hover:bg-red-50 border border-red-200 rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-[#FBF7F2] hover:bg-red-50 border border-red-200 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               <X className="w-3.5 h-3.5" />
               Batal / Bersihkan Salinan (Esc)
@@ -3716,17 +3716,17 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
       {/* ADD / EDIT / TRANSFER PLOTING MODAL */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
-          <div className="bg-white border border-slate-200 rounded-lg shadow-xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2B1D14]/45 backdrop-blur-[1px]">
+          <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-2xl shadow-xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden">
             {/* Modal Header */}
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50">
+            <div className="px-5 py-3.5 border-b border-[#DFD0BE] flex items-center justify-between gap-3 bg-[#E9DCCB]/55">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-sm font-bold text-[#2B1D14]">
                   {editingRecord
                     ? `Edit / Kelola Ploting — ${editingRecord.nama_siswa}`
                     : 'Plot Jadwal PKL Siswa (Tanggal Fleksibel)'}
                 </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-[11px] text-[#5C493A] mt-0.5">
                   {editingRecord
                     ? `${editingRecord.rombel || '-'} · NIPD ${editingRecord.nipd || '-'}`
                     : 'Pilih 1 atau banyak siswa sekaligus, tentukan DUDI dan rentang tanggal mulai–selesai.'}
@@ -3735,7 +3735,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 text-slate-500 hover:text-slate-900 rounded cursor-pointer"
+                className="p-1.5 text-[#5C493A] hover:text-[#2B1D14] rounded-lg cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3745,16 +3745,16 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
             <div className="p-5 overflow-y-auto space-y-4">
               {/* Student Picker (only in Add Mode) */}
               {!editingRecord && (
-                <div className="border border-slate-200 rounded-lg overflow-hidden">
-                  <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-800">
+                <div className="border border-[#DFD0BE] rounded-xl overflow-hidden bg-[#FBF7F2]">
+                  <div className="px-3.5 py-2.5 bg-[#E9DCCB]/45 border-b border-[#DFD0BE] flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#2B1D14]">
                       Pilih Siswa ({modalSiswaIds.length} Terpilih)
                     </span>
                     <div className="flex items-center gap-2">
                       <select
                         value={modalSiswaKelas}
                         onChange={(e) => setModalSiswaKelas(e.target.value)}
-                        className="px-2 py-1 text-xs bg-white border border-slate-300 rounded"
+                        className="px-2 py-1 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                       >
                         <option value="SEMUA">Semua Kelas</option>
                         {kelasOptions.map((k) => (
@@ -3764,30 +3764,30 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                         ))}
                       </select>
                       <div className="relative">
-                        <Search className="w-3 h-3 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2" />
+                        <Search className="w-3 h-3 text-[#8C7B6B] absolute left-2 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
                           value={modalSiswaSearch}
                           onChange={(e) => setModalSiswaSearch(e.target.value)}
                           placeholder="Cari siswa..."
-                          className="pl-7 pr-2 py-1 text-xs bg-white border border-slate-300 rounded w-40"
+                          className="pl-7 pr-2 py-1 text-xs bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg w-40 focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                         />
                       </div>
                     </div>
                   </div>
-                  <div className="max-h-44 overflow-y-auto divide-y divide-slate-100">
+                  <div className="max-h-44 overflow-y-auto divide-y divide-[#DFD0BE]/50">
                     {filteredModalSiswa.map((s) => {
                       const checked = modalSiswaIds.includes(s.id);
                       const rowConflicts = modalStudentConflictMap.get(s.id);
                       return (
                         <label
                           key={s.id}
-                          className={`flex items-center gap-2.5 px-3.5 py-2 text-xs cursor-pointer ${
+                          className={`flex items-center gap-2.5 px-3.5 py-2 text-xs cursor-pointer transition-colors ${
                             checked
                               ? rowConflicts
                                 ? 'bg-red-50'
-                                : 'bg-blue-50/70'
-                              : 'hover:bg-slate-50'
+                                : 'bg-[#EFE4D6]/80'
+                              : 'hover:bg-[#E9DCCB]/35'
                           }`}
                         >
                           <input
@@ -3803,12 +3803,12 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                             className="sr-only"
                           />
                           {checked ? (
-                            <CheckSquare className="w-4 h-4 text-blue-700 shrink-0" />
+                            <CheckSquare className="w-4 h-4 text-[#A8643A] shrink-0" />
                           ) : (
-                            <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                            <Square className="w-4 h-4 text-[#8C7B6B] shrink-0" />
                           )}
                           <div className="min-w-0 flex-1">
-                            <div className="font-semibold text-slate-900 truncate flex items-center gap-2">
+                            <div className="font-semibold text-[#2B1D14] truncate flex items-center gap-2">
                               <span className="truncate">{s.nama_siswa}</span>
                               {rowConflicts && rowConflicts.length > 0 && (
                                 <span className="text-[10px] font-semibold text-red-700 shrink-0">
@@ -3817,7 +3817,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] text-slate-500 font-mono-tabular truncate">
+                            <div className="text-[11px] text-[#8C7B6B] font-mono-tabular truncate">
                               {s.rombel} · {s.nipd}
                             </div>
                           </div>
@@ -3831,7 +3831,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               {/* DUDI & Dates Form */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-8 relative">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[#5C493A] mb-1">
                     Industri / DUDI Tujuan
                   </label>
                   <input
@@ -3852,10 +3852,10 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                       }
                     }}
                     placeholder="Ketik atau pilih nama DUDI..."
-                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                    className="w-full px-3 py-2 text-xs bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                   />
                   {showModalDudiDropdown && filteredModalDudi.length > 0 && (
-                    <div className="absolute z-30 left-0 right-0 mt-1 max-h-44 overflow-y-auto bg-white border border-slate-300 rounded-md shadow-lg divide-y divide-slate-100">
+                    <div className="absolute z-30 left-0 right-0 mt-1 max-h-44 overflow-y-auto bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl shadow-lg divide-y divide-[#DFD0BE]/50">
                       {filteredModalDudi.map((d) => (
                         <button
                           key={d.id}
@@ -3867,12 +3867,12 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                             if (d.cq_jabatan) setModalCqJabatan(d.cq_jabatan);
                             setShowModalDudiDropdown(false);
                           }}
-                          className="w-full text-left px-3 py-2 hover:bg-blue-50 cursor-pointer"
+                          className="w-full text-left px-3 py-2 hover:bg-[#EFE4D6] cursor-pointer transition-colors"
                         >
-                          <div className="text-xs font-semibold text-slate-900">
+                          <div className="text-xs font-semibold text-[#2B1D14]">
                             {d.nama_dudi}
                           </div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-[11px] text-[#8C7B6B]">
                             {d.kota_dudi} · {d.cq_jabatan}
                           </div>
                         </button>
@@ -3882,7 +3882,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[#5C493A] mb-1">
                     Kota DUDI
                   </label>
                   <input
@@ -3890,24 +3890,24 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                     value={modalKotaDudi}
                     onChange={(e) => setModalKotaDudi(e.target.value.toUpperCase())}
                     placeholder="MADIUN / SURABAYA"
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-md uppercase"
+                    className="w-full px-3 py-2 text-xs bg-[#E9DCCB]/35 text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg uppercase focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                   />
                 </div>
 
                 <div className="sm:col-span-6">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[#5C493A] mb-1">
                     CQ / Jabatan Pimpinan
                   </label>
                   <CqCombobox
                     value={modalCqJabatan}
                     onChange={setModalCqJabatan}
                     cqList={cqList}
-                    inputClassName="w-full pl-3 pr-8 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                    inputClassName="w-full pl-3 pr-8 py-2 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                   />
                 </div>
 
                 <div className="sm:col-span-6">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[#5C493A] mb-1">
                     Program Keahlian (Pilih / Ketik Manual)
                   </label>
                   <ProgramKeahlianCombobox
@@ -3919,7 +3919,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                     programKeahlianList={programKeahlianList}
                     extraOptions={programKeahlianExtraOptions}
                     placeholder="Pilih atau ketik Program Keahlian..."
-                    inputClassName="w-full pl-3 pr-14 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                    inputClassName="w-full pl-3 pr-14 py-2 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                   />
                 </div>
 
@@ -3942,19 +3942,19 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 {editingRecord &&
                   editingGroupPeers.length > 1 &&
                   isPlotingActiveStatus(editingRecord.status) && (
-                    <div className="sm:col-span-12 bg-blue-50/80 border border-blue-200 rounded-md px-3 py-2.5 space-y-1">
-                      <label className="flex items-start gap-2 text-xs font-semibold text-blue-950 cursor-pointer select-none">
+                    <div className="sm:col-span-12 bg-[#EFE4D6]/75 border border-[#A8643A]/35 rounded-xl px-3 py-2.5 space-y-1">
+                      <label className="flex items-start gap-2 text-xs font-semibold text-[#2B1D14] cursor-pointer select-none">
                         <input
                           type="checkbox"
                           checked={modalSyncGroupDates}
                           onChange={(e) => setModalSyncGroupDates(e.target.checked)}
-                          className="mt-0.5 rounded border-blue-400 text-blue-700 focus:ring-blue-600 cursor-pointer"
+                          className="mt-0.5 rounded border-[#DFD0BE] accent-[#A8643A] cursor-pointer"
                         />
                         <span>
                           Terapkan perubahan tanggal ke seluruh siswa dalam kelompok DUDI &amp; gelombang ini ({editingGroupPeers.length} siswa)
                         </span>
                       </label>
-                      <p className="text-[11px] text-blue-800 pl-6 leading-snug">
+                      <p className="text-[11px] text-[#5C493A] pl-6 leading-snug">
                         Kelompok: <strong>{editingRecord.dudi}</strong> ·{' '}
                         <strong>{editingRecord.gel_pkl || 'Gel 1'}</strong> · Rentang saat ini{' '}
                         <span className="font-mono-tabular">
@@ -3965,13 +3965,13 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   )}
 
                 <div className="sm:col-span-4">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[#5C493A] mb-1">
                     Status Penempatan
                   </label>
                   <select
                     value={modalStatus}
                     onChange={(e) => setModalStatus(e.target.value as PlotingStatus)}
-                    className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md font-medium"
+                    className="w-full px-2.5 py-2 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg font-medium focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                   >
                     {STATUS_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -3982,7 +3982,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[#5C493A] mb-1">
                     Gelombang (Otomatis Kronologis)
                   </label>
                   <GelombangInput
@@ -3998,18 +3998,18 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                       setModalGelPkl(autoModalGelPkl);
                     }}
                     options={GELOMBANG_OPTIONS}
-                    inputClassName="w-full pl-2.5 pr-16 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                    inputClassName="w-full pl-2.5 pr-16 py-2 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                   />
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[#5C493A] mb-1">
                     Periode PKL
                   </label>
                   <select
                     value={modalPeriodePkl}
                     onChange={(e) => setModalPeriodePkl(e.target.value)}
-                    className="w-full px-2.5 py-2 text-xs bg-white border border-slate-300 rounded-md"
+                    className="w-full px-2.5 py-2 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                   >
                     {!PERIODE_PKL_OPTIONS.includes(
                       modalPeriodePkl as (typeof PERIODE_PKL_OPTIONS)[number]
@@ -4026,7 +4026,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 </div>
 
                 <div className="sm:col-span-12">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-medium text-[#5C493A] mb-1">
                     Catatan / Alasan Pindah (Opsional)
                   </label>
                   <input
@@ -4034,14 +4034,14 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                     value={modalCatatan}
                     onChange={(e) => setModalCatatan(e.target.value)}
                     placeholder="Contoh: Pindah ke DUDI lain / penyesuaian jadwal industri..."
-                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-md"
+                    className="w-full px-3 py-2 text-xs bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                   />
                 </div>
               </div>
 
               {/* Strict Date-Range Overlap Error Alert */}
               {modalConflicts.length > 0 && (
-                <div className="bg-red-50 border border-red-300 rounded-lg p-3.5 space-y-2">
+                <div className="bg-red-50 border border-red-300 rounded-xl p-3.5 space-y-2">
                   <div className="flex items-start gap-2 text-xs font-bold text-red-900">
                     <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                     <span>
@@ -4055,7 +4055,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                     {modalConflicts.map((c, idx) => (
                       <div
                         key={`${c.existingRecord.id}_${idx}`}
-                        className="bg-white border border-red-200 rounded px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                        className="bg-[#FBF7F2] border border-red-200 rounded-lg px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]"
                       >
                         <div className="text-red-950">
                           <strong>{c.siswaName}</strong> sudah terplot di{' '}
@@ -4065,7 +4065,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                         <button
                           type="button"
                           onClick={() => handleMarkConflictRecordAsPindah(c.existingRecord.id)}
-                          className="px-2 py-1 text-[10.5px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer whitespace-nowrap"
+                          className="px-2 py-1 text-[10.5px] font-semibold text-[#2B1D14] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg cursor-pointer whitespace-nowrap transition-colors"
                         >
                           Tandai Jadwal Lama Pindah
                         </button>
@@ -4077,15 +4077,15 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
               {/* Quick 1-Click Print/Create Letter from Existing Record */}
               {editingRecord && isPlotingActiveStatus(editingRecord.status) && (
-                <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] text-slate-600">
+                <div className="bg-[#E9DCCB]/40 border border-[#DFD0BE] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] text-[#5C493A]">
                     Buat / cetak surat untuk seluruh siswa di <strong>{editingRecord.dudi}</strong> ({formatShortIndoRange(editingRecord.tanggal_awal_pkl, editingRecord.tanggal_akhir_pkl)}):
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleTriggerLetterFromSingleRecord(editingRecord, 'permohonan')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
                     >
                       <FilePlus2 className="w-3 h-3" />
                       Buat Permohonan
@@ -4093,7 +4093,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                     <button
                       type="button"
                       onClick={() => handleTriggerLetterFromSingleRecord(editingRecord, 'pengantar')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg cursor-pointer whitespace-nowrap transition-colors"
                     >
                       <FilePlus2 className="w-3 h-3" />
                       Buat Pengantar
@@ -4104,14 +4104,14 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
             </div>
 
             {/* Modal Footer */}
-            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-5 py-3.5 border-t border-[#DFD0BE] bg-[#E9DCCB]/55 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 {editingRecord && (
                   <>
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(editingRecord)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg cursor-pointer transition-colors"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       Hapus Jadwal
@@ -4122,7 +4122,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                         handleCopyPlotingRecord(editingRecord);
                         setModalOpen(false);
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#8E512D] bg-[#EFE4D6] hover:bg-[#E9DCCB] border border-[#A8643A]/35 rounded-lg cursor-pointer transition-colors"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       Salin Jadwal (Copy)
@@ -4134,7 +4134,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+                  className="px-3.5 py-2 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg cursor-pointer transition-colors"
                 >
                   Batal
                 </button>
@@ -4142,7 +4142,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   type="button"
                   onClick={handleSaveModal}
                   disabled={modalConflicts.length > 0}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-md cursor-pointer"
+                  className="px-4 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] disabled:bg-[#DFD0BE] disabled:text-[#8C7B6B] disabled:cursor-not-allowed rounded-lg cursor-pointer transition-colors"
                 >
                   {editingRecord ? 'Simpan Perubahan' : 'Simpan Ploting'}
                 </button>
@@ -4154,33 +4154,34 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
       {/* IMPORT EXCEL PREVIEW MODAL */}
       {importModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
-          <div className="bg-white border border-slate-200 rounded-lg shadow-xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2B1D14]/45 backdrop-blur-[1px]">
+          <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-2xl shadow-xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#DFD0BE] flex items-center justify-between bg-[#E9DCCB]/55">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-sm font-bold text-[#2B1D14]">
                   Konfirmasi Import Excel Ploting ({importRows.length} Baris)
                 </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-[11px] text-[#5C493A] mt-0.5">
                   Otomatis memvalidasi bentrokan tanggal sebelum menyimpan ke Cloud &amp; Lokal.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setImportModalOpen(false)}
-                className="p-1.5 text-slate-500 hover:text-slate-900 rounded cursor-pointer"
+                className="p-1.5 text-[#5C493A] hover:text-[#2B1D14] rounded-lg cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <div className="p-5 overflow-y-auto space-y-4 text-xs">
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3 text-[#2B1D14]">
                 <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="radio"
                     checked={importMode === 'merge'}
                     onChange={() => setImportMode('merge')}
+                    className="accent-[#A8643A]"
                   />
                   <span>Gabungkan dengan ploting yang sudah ada</span>
                 </label>
@@ -4189,19 +4190,20 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                     type="radio"
                     checked={importMode === 'replace'}
                     onChange={() => setImportMode('replace')}
+                    className="accent-[#A8643A]"
                   />
                   <span>Ganti seluruh data ploting saat ini</span>
                 </label>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="bg-emerald-50 border border-emerald-200 rounded-md p-3">
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
                   <div className="text-[11px] text-emerald-800">Siap Diimpor (Valid)</div>
                   <div className="text-lg font-bold text-emerald-900 font-mono-tabular">
                     {importValidation.validRows.length} jadwal
                   </div>
                 </div>
-                <div className="bg-red-50 border border-red-200 rounded-md p-3">
+                <div className="bg-red-50 border border-red-200 rounded-xl p-3">
                   <div className="text-[11px] text-red-800">Dilewati (Bentrok Jadwal)</div>
                   <div className="text-lg font-bold text-red-900 font-mono-tabular">
                     {importValidation.rejected.length} jadwal
@@ -4210,24 +4212,24 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               </div>
 
               {importValidation.matchedExistingSiswaCount > 0 && (
-                <div className="bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-[11px] text-slate-700">
+                <div className="bg-[#E9DCCB]/45 border border-[#DFD0BE] rounded-xl px-3 py-2 text-[11px] text-[#2B1D14]">
                   <strong>Anti-Duplikat Aktif:</strong>{' '}
                   {importValidation.matchedExistingSiswaCount} dari {importRows.length} baris Excel otomatis dicocokkan ke baris siswa yang sudah ada di Master Siswa (tanpa membuat baris siswa dobel).
                 </div>
               )}
 
               {importAutoCorrections.length > 0 && (
-                <div className="bg-blue-50 border border-blue-200 rounded-md p-3 space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-blue-900">
-                    <Sparkles className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                <div className="bg-[#EFE4D6]/75 border border-[#A8643A]/35 rounded-xl p-3 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#2B1D14]">
+                    <Sparkles className="w-3.5 h-3.5 text-[#A8643A] shrink-0" />
                     Auto-Correct Nama DUDI ke Master Database ({importAutoCorrections.length} nama disesuaikan)
                   </div>
                   <div className="max-h-28 overflow-y-auto space-y-1">
                     {importAutoCorrections.map((c, idx) => (
-                      <div key={idx} className="text-[11px] text-blue-950">
-                        <span className="line-through text-slate-500">{c.original}</span>{' '}
+                      <div key={idx} className="text-[11px] text-[#2B1D14]">
+                        <span className="line-through text-[#8C7B6B]">{c.original}</span>{' '}
                         <span aria-hidden="true">→</span>{' '}
-                        <strong className="text-blue-900">{c.corrected}</strong>
+                        <strong className="text-[#8E512D]">{c.corrected}</strong>
                       </div>
                     ))}
                   </div>
@@ -4235,7 +4237,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               )}
 
               {importUnregisteredDudis.length > 0 && (
-                <div className="bg-amber-50 border border-amber-300 rounded-md p-3 space-y-1">
+                <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-1">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-950">
                     <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
                     {importUnregisteredDudis.length} DUDI Belum Terdaftar di Master Database
@@ -4247,7 +4249,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               )}
 
               {importValidation.rejected.length > 0 && (
-                <div className="border border-red-200 rounded-md divide-y divide-red-100 max-h-44 overflow-y-auto">
+                <div className="border border-red-200 rounded-xl divide-y divide-red-100 max-h-44 overflow-y-auto">
                   {importValidation.rejected.map((item, idx) => (
                     <div key={idx} className="px-3 py-2 bg-red-50/60 text-[11px] text-red-900">
                       <strong>{item.row.nama_siswa}</strong> ({item.row.dudi}) — {item.reason}
@@ -4257,11 +4259,11 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               )}
             </div>
 
-            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+            <div className="px-5 py-3.5 border-t border-[#DFD0BE] bg-[#E9DCCB]/55 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setImportModalOpen(false)}
-                className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+                className="px-3.5 py-2 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg cursor-pointer transition-colors"
               >
                 Batal
               </button>
@@ -4269,7 +4271,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 type="button"
                 onClick={handleConfirmImport}
                 disabled={importValidation.validRows.length === 0}
-                className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 rounded-md cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] disabled:bg-[#DFD0BE] disabled:text-[#8C7B6B] rounded-lg cursor-pointer transition-colors"
               >
                 Simpan {importValidation.validRows.length} Jadwal Valid
               </button>
@@ -4280,10 +4282,10 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
       {/* REMAP UNREGISTERED DUDI TO MASTER DUDI MODAL */}
       {remapTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
-          <div className="bg-white border border-slate-200 rounded-lg shadow-xl max-w-lg w-full overflow-visible">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 rounded-t-lg">
-              <h3 className="text-sm font-bold text-slate-900">Samakan dengan Master DUDI</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2B1D14]/45 backdrop-blur-[1px]">
+          <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-2xl shadow-xl max-w-lg w-full overflow-visible">
+            <div className="px-5 py-3.5 border-b border-[#DFD0BE] flex items-center justify-between bg-[#E9DCCB]/55 rounded-t-2xl">
+              <h3 className="text-sm font-bold text-[#2B1D14]">Samakan dengan Master DUDI</h3>
               <button
                 type="button"
                 onClick={() => {
@@ -4291,22 +4293,22 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   setRemapSearchQuery('');
                   setRemapTarget(null);
                 }}
-                className="p-1 text-slate-500 hover:text-slate-900 cursor-pointer"
+                className="p-1 text-[#5C493A] hover:text-[#2B1D14] rounded-lg cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="p-5 space-y-3.5 text-xs">
-              <div className="bg-amber-50 border border-amber-200 rounded p-2.5 text-amber-950">
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-amber-950">
                 Nama DUDI saat ini di Ploting: <strong>{remapTarget.rawName}</strong> ({remapTarget.recordCount} jadwal siswa)
               </div>
 
               <div ref={remapComboboxRef} className="relative">
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-[#5C493A] mb-1">
                   Cari &amp; Pilih DUDI Resmi dari Master Database (A–Z):
                 </label>
                 <div className="relative flex items-center">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-[#8C7B6B] absolute left-2.5 pointer-events-none" />
                   <input
                     type="text"
                     role="combobox"
@@ -4358,13 +4360,13 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                       }
                     }}
                     placeholder="Ketik nama DUDI, kota, atau kode (misal: koni, sari, wima)..."
-                    className="w-full pl-8 pr-14 py-2 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-slate-900"
+                    className="w-full pl-8 pr-14 py-2 text-xs bg-[#FBF7F2] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A] text-[#2B1D14] placeholder:text-[#8C7B6B]"
                   />
                   {remapDropdownOpen && remapSearchQuery && (
                     <button
                       type="button"
                       onClick={() => setRemapSearchQuery('')}
-                      className="absolute right-7 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      className="absolute right-7 p-1 text-[#8C7B6B] hover:text-[#2B1D14] cursor-pointer"
                       aria-label="Hapus pencarian Master DUDI"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -4381,7 +4383,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                         setRemapSearchQuery('');
                       }
                     }}
-                    className="absolute right-1.5 p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
+                    className="absolute right-1.5 p-1 text-[#8C7B6B] hover:text-[#2B1D14] cursor-pointer"
                     aria-label="Tampilkan daftar Master DUDI"
                   >
                     <ChevronDown
@@ -4393,16 +4395,16 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 </div>
 
                 {remapDropdownOpen && (
-                  <div className="absolute left-0 right-0 z-50 mt-1 bg-white border border-slate-300 rounded-md shadow-xl overflow-hidden">
-                    <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[10.5px] text-slate-500">
+                  <div className="absolute left-0 right-0 z-50 mt-1 bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl shadow-xl overflow-hidden">
+                    <div className="px-3 py-1.5 bg-[#E9DCCB]/55 border-b border-[#DFD0BE] flex items-center justify-between text-[10.5px] text-[#5C493A]">
                       <span>
                         Menampilkan {filteredRemapDudiList.length} dari {sortedMasterDudiList.length} Master DUDI
                       </span>
                       <span>Urut A–Z</span>
                     </div>
-                    <div className="max-h-60 overflow-y-auto divide-y divide-slate-100">
+                    <div className="max-h-60 overflow-y-auto divide-y divide-[#DFD0BE]/50">
                       {filteredRemapDudiList.length === 0 ? (
-                        <div className="px-3 py-4 text-xs text-slate-500 text-center">
+                        <div className="px-3 py-4 text-xs text-[#8C7B6B] text-center">
                           Tidak ada DUDI di Master Database yang cocok dengan &ldquo;{remapSearchQuery}&rdquo;.
                         </div>
                       ) : (
@@ -4421,20 +4423,20 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                               }}
                               className={`w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                                 isSelected
-                                  ? 'bg-blue-50 text-blue-950'
+                                  ? 'bg-[#EFE4D6] text-[#2B1D14]'
                                   : isHighlighted
-                                    ? 'bg-slate-100 text-slate-900'
-                                    : 'hover:bg-slate-50 text-slate-800'
+                                    ? 'bg-[#E9DCCB]/60 text-[#2B1D14]'
+                                    : 'hover:bg-[#E9DCCB]/35 text-[#2B1D14]'
                               }`}
                             >
                               <div className="min-w-0">
                                 <div className="text-xs font-semibold truncate">{d.nama_dudi}</div>
-                                <div className="text-[11px] text-slate-500 truncate">
+                                <div className="text-[11px] text-[#8C7B6B] truncate">
                                   {d.kota_dudi || '-'} · {d.cq_jabatan || 'HRD Manager'}
                                   {d.id_dudi ? ` · ${d.id_dudi}` : ''}
                                 </div>
                               </div>
-                              {isSelected && <Check className="w-3.5 h-3.5 text-blue-700 shrink-0" />}
+                              {isSelected && <Check className="w-3.5 h-3.5 text-[#A8643A] shrink-0" />}
                             </button>
                           );
                         })
@@ -4445,17 +4447,17 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               </div>
 
               {selectedRemapDudi && (
-                <div className="bg-blue-50/70 border border-blue-200 rounded-md px-3 py-2 text-[11px] text-blue-950">
+                <div className="bg-[#EFE4D6]/75 border border-[#A8643A]/35 rounded-xl px-3 py-2 text-[11px] text-[#2B1D14]">
                   <div className="font-semibold truncate">
                     Target Master DUDI: {selectedRemapDudi.nama_dudi}
                   </div>
-                  <div className="text-blue-800 truncate mt-0.5">
+                  <div className="text-[#5C493A] truncate mt-0.5">
                     Kota: {selectedRemapDudi.kota_dudi || '-'} · CQ: {selectedRemapDudi.cq_jabatan || 'HRD Manager'}
                   </div>
                 </div>
               )}
             </div>
-            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 rounded-b-lg flex justify-end gap-2">
+            <div className="px-5 py-3.5 border-t border-[#DFD0BE] bg-[#E9DCCB]/55 rounded-b-2xl flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -4463,7 +4465,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   setRemapSearchQuery('');
                   setRemapTarget(null);
                 }}
-                className="px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+                className="px-3 py-2 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg cursor-pointer transition-colors"
               >
                 Batal
               </button>
@@ -4477,7 +4479,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   setRemapSearchQuery('');
                   setRemapTarget(null);
                 }}
-                className="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 rounded-md cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] disabled:bg-[#DFD0BE] disabled:text-[#8C7B6B] rounded-lg cursor-pointer transition-colors"
               >
                 Terapkan &amp; Sinkronkan
               </button>
@@ -4500,18 +4502,18 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               typeof window !== 'undefined' ? Math.max(12, window.innerHeight - 190) : blockContextMenu.y
             ),
           }}
-          className="fixed z-50 w-56 bg-white border border-slate-200 rounded-lg shadow-xl py-1.5 text-xs"
+          className="fixed z-50 w-56 bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl shadow-xl py-1.5 text-xs"
         >
-          <div className="px-3 py-1.5 border-b border-slate-100">
-            <div className="font-bold text-slate-900 truncate">{blockContextMenu.record.dudi}</div>
-            <div className="text-[10.5px] text-slate-500 truncate">
+          <div className="px-3 py-1.5 border-b border-[#DFD0BE]/60">
+            <div className="font-bold text-[#2B1D14] truncate">{blockContextMenu.record.dudi}</div>
+            <div className="text-[10.5px] text-[#8C7B6B] truncate">
               {blockContextMenu.record.nama_siswa} · {blockContextMenu.record.gel_pkl || 'Gel 1'}
             </div>
           </div>
           <button
             type="button"
             onClick={() => handleCopyPlotingRecord(blockContextMenu.record)}
-            className="w-full px-3 py-2 text-left text-blue-800 hover:bg-blue-50 font-semibold flex items-center gap-2 cursor-pointer"
+            className="w-full px-3 py-2 text-left text-[#8E512D] hover:bg-[#EFE4D6] font-semibold flex items-center gap-2 cursor-pointer transition-colors"
           >
             <Copy className="w-3.5 h-3.5" />
             Salin Jadwal (Ctrl + C)
@@ -4523,9 +4525,9 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               setBlockContextMenu(null);
               openEditModal(rec);
             }}
-            className="w-full px-3 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
+            className="w-full px-3 py-2 text-left text-[#2B1D14] hover:bg-[#E9DCCB]/50 flex items-center gap-2 cursor-pointer transition-colors"
           >
-            <Edit2 className="w-3.5 h-3.5" />
+            <Edit2 className="w-3.5 h-3.5 text-[#8C7B6B]" />
             Edit / Kelola Jadwal
           </button>
           {isPlotingActiveStatus(blockContextMenu.record.status) && (
@@ -4537,7 +4539,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   setBlockContextMenu(null);
                   handleTriggerLetterFromSingleRecord(rec, 'permohonan');
                 }}
-                className="w-full px-3 py-2 text-left text-amber-800 hover:bg-amber-50 flex items-center gap-2 cursor-pointer"
+                className="w-full px-3 py-2 text-left text-amber-800 hover:bg-amber-50 flex items-center gap-2 cursor-pointer transition-colors"
               >
                 <FilePlus2 className="w-3.5 h-3.5" />
                 Buat Surat Permohonan
@@ -4549,7 +4551,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   setBlockContextMenu(null);
                   handleTriggerLetterFromSingleRecord(rec, 'pengantar');
                 }}
-                className="w-full px-3 py-2 text-left text-emerald-800 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer"
+                className="w-full px-3 py-2 text-left text-emerald-800 hover:bg-emerald-50 flex items-center gap-2 cursor-pointer transition-colors"
               >
                 <FilePlus2 className="w-3.5 h-3.5" />
                 Buat Surat Pengantar
@@ -4561,14 +4563,14 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
       {/* BULK PASTE MULTI-SELECT MODAL */}
       {bulkPasteModalOpen && copiedPloting && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
-          <div className="bg-white border border-slate-200 rounded-lg shadow-xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2B1D14]/45 backdrop-blur-[1px]">
+          <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-2xl shadow-xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#DFD0BE] flex items-center justify-between bg-[#E9DCCB]/55">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-sm font-bold text-[#2B1D14]">
                   Paste Jadwal ke Banyak Siswa ({selectedPasteRowKeys.length} Terpilih)
                 </h3>
-                <p className="text-[11px] text-slate-600 mt-0.5">
+                <p className="text-[11px] text-[#5C493A] mt-0.5">
                   Sumber: <strong>{copiedPloting.dudi}</strong> ({copiedPloting.tanggal_awal_pkl} –{' '}
                   {copiedPloting.tanggal_akhir_pkl}, {copiedPloting.gel_pkl || 'Gel 1'})
                 </p>
@@ -4576,18 +4578,18 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               <button
                 type="button"
                 onClick={() => setBulkPasteModalOpen(false)}
-                className="p-1.5 text-slate-500 hover:text-slate-900 rounded cursor-pointer"
+                className="p-1.5 text-[#5C493A] hover:text-[#2B1D14] rounded-lg cursor-pointer transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-4 border-b border-slate-200 bg-white space-y-2.5">
+            <div className="p-4 border-b border-[#DFD0BE] bg-[#FBF7F2] space-y-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={bulkPasteKelas}
                   onChange={(e) => setBulkPasteKelas(e.target.value)}
-                  className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                  className="px-2.5 py-1.5 text-xs bg-[#FBF7F2] text-[#2B1D14] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                 >
                   <option value="SEMUA">Semua Kelas</option>
                   {kelasOptions.map((k) => (
@@ -4597,13 +4599,13 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   ))}
                 </select>
                 <div className="relative flex-1 min-w-[160px]">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-[#8C7B6B] absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={bulkPasteSearch}
                     onChange={(e) => setBulkPasteSearch(e.target.value)}
                     placeholder="Cari nama siswa / NIPD..."
-                    className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                    className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-[#FBF7F2] text-[#2B1D14] placeholder:text-[#8C7B6B] border border-[#DFD0BE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#A8643A]/20 focus:border-[#A8643A]"
                   />
                 </div>
                 <button
@@ -4618,7 +4620,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                       return Array.from(next);
                     });
                   }}
-                  className="px-2.5 py-1.5 text-xs font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md cursor-pointer whitespace-nowrap"
+                  className="px-2.5 py-1.5 text-xs font-medium text-[#8E512D] bg-[#EFE4D6] hover:bg-[#E9DCCB] border border-[#A8643A]/35 rounded-lg cursor-pointer whitespace-nowrap transition-colors"
                 >
                   Pilih Semua Aman
                 </button>
@@ -4626,7 +4628,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   <button
                     type="button"
                     onClick={() => setSelectedPasteRowKeys([])}
-                    className="px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-md cursor-pointer whitespace-nowrap"
+                    className="px-2.5 py-1.5 text-xs font-medium text-[#5C493A] bg-[#E9DCCB]/60 hover:bg-[#E9DCCB] border border-[#DFD0BE] rounded-lg cursor-pointer whitespace-nowrap transition-colors"
                   >
                     Reset Pilihan
                   </button>
@@ -4634,9 +4636,9 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+            <div className="flex-1 overflow-y-auto divide-y divide-[#DFD0BE]/50">
               {bulkPasteFilteredRows.length === 0 ? (
-                <div className="px-5 py-10 text-center text-xs text-slate-500">
+                <div className="px-5 py-10 text-center text-xs text-[#8C7B6B]">
                   Tidak ada siswa yang sesuai filter.
                 </div>
               ) : (
@@ -4646,12 +4648,12 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   return (
                     <label
                       key={row.rowKey}
-                      className={`flex items-center gap-3 px-4 py-2.5 text-xs cursor-pointer ${
+                      className={`flex items-center gap-3 px-4 py-2.5 text-xs cursor-pointer transition-colors ${
                         checked
                           ? conflicts
                             ? 'bg-red-50'
-                            : 'bg-blue-50/70'
-                          : 'hover:bg-slate-50'
+                            : 'bg-[#EFE4D6]/80'
+                          : 'hover:bg-[#E9DCCB]/35'
                       }`}
                     >
                       <input
@@ -4661,12 +4663,12 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                         className="sr-only"
                       />
                       {checked ? (
-                        <CheckSquare className="w-4 h-4 text-blue-700 shrink-0" />
+                        <CheckSquare className="w-4 h-4 text-[#A8643A] shrink-0" />
                       ) : (
-                        <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                        <Square className="w-4 h-4 text-[#8C7B6B] shrink-0" />
                       )}
                       <div className="min-w-0 flex-1">
-                        <div className="font-semibold text-slate-900 flex flex-wrap items-center gap-2">
+                        <div className="font-semibold text-[#2B1D14] flex flex-wrap items-center gap-2">
                           <span className="truncate">{row.siswa.nama_siswa}</span>
                           {conflicts && conflicts.length > 0 && (
                             <span className="text-[10.5px] font-semibold text-red-700">
@@ -4674,7 +4676,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-slate-500 font-mono-tabular">
+                        <div className="text-[11px] text-[#8C7B6B] font-mono-tabular">
                           {row.siswa.rombel || '-'} · {row.siswa.nipd || '-'}
                         </div>
                       </div>
@@ -4684,15 +4686,15 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               )}
             </div>
 
-            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-600">
+            <div className="px-5 py-3.5 border-t border-[#DFD0BE] bg-[#E9DCCB]/55 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-[#5C493A]">
                 Siswa yang bentrok tanggal otomatis ditolak/dilewati saat Paste dijalankan.
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setBulkPasteModalOpen(false)}
-                  className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+                  className="px-3.5 py-2 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg cursor-pointer transition-colors"
                 >
                   Tutup
                 </button>
@@ -4707,7 +4709,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                     handlePasteToTargets(targets);
                     setBulkPasteModalOpen(false);
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-md cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] disabled:bg-[#DFD0BE] disabled:text-[#8C7B6B] disabled:cursor-not-allowed rounded-lg cursor-pointer transition-colors"
                 >
                   <ClipboardPaste className="w-3.5 h-3.5" />
                   Paste ke Siswa Terpilih ({selectedPasteRowKeys.length})
@@ -4733,14 +4735,14 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
 
       {/* DELETE STUDENT PERMANENT (CASCADE DELETE TO MASTER SISWA & PLOTING) MODAL */}
       {deleteStudentTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2B1D14]/45 backdrop-blur-[1px]">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-student-modal-title"
-            className="bg-white border border-slate-200 rounded-lg shadow-xl max-w-md w-full overflow-hidden"
+            className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-2xl shadow-xl max-w-md w-full overflow-hidden"
           >
-            <div className="px-5 py-3.5 border-b border-red-100 bg-red-50 flex items-center justify-between">
+            <div className="px-5 py-3.5 border-b border-red-200 bg-red-50 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-full bg-red-100 text-red-700 flex items-center justify-center shrink-0">
                   <Trash2 className="w-4 h-4" />
@@ -4752,7 +4754,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               <button
                 type="button"
                 onClick={() => setDeleteStudentTarget(null)}
-                className="p-1 text-red-700 hover:text-red-950 rounded cursor-pointer"
+                className="p-1 text-red-700 hover:text-red-950 rounded-lg cursor-pointer transition-colors"
                 aria-label="Tutup konfirmasi hapus siswa"
               >
                 <X className="w-4 h-4" />
@@ -4760,16 +4762,16 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
             </div>
 
             <div className="p-5 space-y-3.5 text-xs">
-              <div className="bg-slate-50 border border-slate-200 rounded-md p-3 space-y-1">
-                <div className="font-bold text-slate-900 text-sm">
+              <div className="bg-[#E9DCCB]/45 border border-[#DFD0BE] rounded-xl p-3 space-y-1">
+                <div className="font-bold text-[#2B1D14] text-sm">
                   {deleteStudentTarget.siswa.nama_siswa}
                 </div>
-                <div className="text-slate-600 font-mono-tabular">
+                <div className="text-[#5C493A] font-mono-tabular">
                   NIPD: <strong>{deleteStudentTarget.siswa.nipd || '-'}</strong> · Kelas:{' '}
                   <strong>{deleteStudentTarget.siswa.rombel || '-'}</strong>
                 </div>
                 {deleteStudentTarget.siswa.jurusan && (
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[11px] text-[#8C7B6B]">
                     Jurusan: {deleteStudentTarget.siswa.jurusan}
                   </div>
                 )}
@@ -4779,23 +4781,23 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                 </div>
               </div>
 
-              <p className="text-slate-700 leading-relaxed">
+              <p className="text-[#5C493A] leading-relaxed">
                 Apakah Anda yakin ingin menghapus siswa{' '}
-                <strong>
+                <strong className="text-[#2B1D14]">
                   {deleteStudentTarget.siswa.nama_siswa} ({deleteStudentTarget.siswa.rombel || '-'})
                 </strong>
                 ? Tindakan ini akan menghapus data siswa dari{' '}
-                <strong>Ploting &amp; Timetable PKL</strong>, seluruh{' '}
-                <strong>jadwal penempatan DUDI</strong> siswa tersebut, serta menghapusnya secara
-                permanen dari <strong>Master Database Siswa</strong>.
+                <strong className="text-[#2B1D14]">Ploting &amp; Timetable PKL</strong>, seluruh{' '}
+                <strong className="text-[#2B1D14]">jadwal penempatan DUDI</strong> siswa tersebut, serta menghapusnya secara
+                permanen dari <strong className="text-[#2B1D14]">Master Database Siswa</strong>.
               </p>
             </div>
 
-            <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+            <div className="px-5 py-3.5 border-t border-[#DFD0BE] bg-[#E9DCCB]/55 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeleteStudentTarget(null)}
-                className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md cursor-pointer"
+                className="px-3.5 py-2 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg cursor-pointer transition-colors"
               >
                 Batal
               </button>
@@ -4809,7 +4811,7 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   setDeleteStudentTarget(null);
                   onDeleteStudentCascade(target.siswa);
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-md cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Hapus Siswa Permanen

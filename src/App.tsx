@@ -2179,26 +2179,26 @@ export default function App() {
   const currentNav = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
 
   return (
-    <div className="app-shell min-h-screen flex bg-slate-50 text-slate-900">
+    <div className="app-shell min-h-screen flex bg-[#F6EFE6] text-[#2B1D14]">
       {/* Desktop Collapsible Sidebar (Full <-> Mini Icon-Only Rail) */}
       <aside
-        className={`no-print hidden lg:flex lg:flex-col shrink-0 bg-white border-r border-slate-200 sticky top-0 h-screen overflow-hidden transition-all duration-300 ease-in-out ${
+        className={`no-print hidden lg:flex lg:flex-col shrink-0 bg-[#E9DCCB] border-r border-[#DFD0BE] sticky top-0 h-screen overflow-hidden transition-all duration-300 ease-in-out ${
           desktopSidebarOpen ? 'w-64' : 'w-[72px]'
         }`}
       >
         <div className="h-full flex flex-col">
           {/* Sidebar Header */}
           <div
-            className={`border-b border-slate-200 flex items-center ${
+            className={`border-b border-[#DFD0BE] flex items-center ${
               desktopSidebarOpen ? 'px-4 py-4 justify-between gap-2' : 'px-2 py-4 justify-center'
             }`}
           >
             {desktopSidebarOpen && (
               <div className="min-w-0">
-                <div className="text-sm font-bold text-slate-900 leading-snug">
+                <div className="text-sm font-bold text-[#2B1D14] leading-snug">
                   Administrasi Surat PKL
                 </div>
-                <div className="text-xs text-slate-500 mt-1">
+                <div className="text-xs text-[#8C7B6B] mt-1">
                   SMK Negeri 3 Kota Madiun
                 </div>
               </div>
@@ -2212,12 +2212,12 @@ export default function App() {
                   : 'Tampilkan Menu Lengkap (Ctrl+B)'
               }
               aria-label={desktopSidebarOpen ? 'Kecilkan Menu' : 'Tampilkan Menu Lengkap'}
-              className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer shrink-0"
+              className="p-2 text-[#8C7B6B] hover:text-[#2B1D14] hover:bg-[#EFE4D6] rounded-lg transition-colors cursor-pointer shrink-0"
             >
               {desktopSidebarOpen ? (
                 <PanelLeftClose className="w-4 h-4" />
               ) : (
-                <PanelLeftOpen className="w-4 h-4 text-blue-700" />
+                <PanelLeftOpen className="w-4 h-4 text-[#A8643A]" />
               )}
             </button>
           </div>
@@ -2239,25 +2239,29 @@ export default function App() {
                   onClick={() => setActiveTab(item.id)}
                   title={!desktopSidebarOpen ? `${item.label} — ${item.shortDesc}` : undefined}
                   aria-label={item.label}
-                  className={`flex items-center rounded-md transition-colors cursor-pointer ${
+                  className={`flex items-center rounded-lg transition-colors cursor-pointer ${
                     desktopSidebarOpen
                       ? 'w-full items-start gap-3 px-3 py-2.5 text-left'
                       : 'w-11 h-11 justify-center'
                   } ${
                     isActive
-                      ? 'bg-blue-50 text-blue-800 ring-1 ring-blue-200/80'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-[#A8643A] text-[#F6EFE6] shadow-sm'
+                      : 'text-[#2B1D14] hover:bg-[#EFE4D6]'
                   }`}
                 >
                   <Icon
                     className={`shrink-0 ${desktopSidebarOpen ? 'w-4 h-4 mt-0.5' : 'w-5 h-5'} ${
-                      isActive ? 'text-blue-700' : 'text-slate-500'
+                      isActive ? 'text-[#F6EFE6]' : 'text-[#8C7B6B]'
                     }`}
                   />
                   {desktopSidebarOpen && (
                     <div className="min-w-0">
                       <div className="text-xs font-semibold truncate">{item.label}</div>
-                      <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                      <div
+                        className={`text-[11px] truncate mt-0.5 ${
+                          isActive ? 'text-[#F6EFE6]/85' : 'text-[#8C7B6B]'
+                        }`}
+                      >
                         {item.shortDesc}
                       </div>
                     </div>
@@ -2269,33 +2273,33 @@ export default function App() {
 
           {/* Summary (Full Mode Only) & Quick Settings in Sidebar Footer */}
           <div
-            className={`border-t border-slate-200 bg-slate-50/60 ${
+            className={`border-t border-[#DFD0BE] bg-[#E9DCCB]/80 ${
               desktopSidebarOpen ? 'p-4 space-y-3' : 'p-2.5 flex justify-center'
             }`}
           >
             {desktopSidebarOpen && (
               <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="bg-white border border-slate-200 rounded p-2">
-                  <div className="text-[11px] text-slate-500">Siswa</div>
-                  <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-2 shadow-xs">
+                  <div className="text-[11px] text-[#8C7B6B]">Siswa</div>
+                  <div className="font-semibold font-mono-tabular text-[#2B1D14] mt-0.5">
                     {db.siswa.length}
                   </div>
                 </div>
-                <div className="bg-white border border-slate-200 rounded p-2">
-                  <div className="text-[11px] text-slate-500">DUDI</div>
-                  <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-2 shadow-xs">
+                  <div className="text-[11px] text-[#8C7B6B]">DUDI</div>
+                  <div className="font-semibold font-mono-tabular text-[#2B1D14] mt-0.5">
                     {db.dudi.length}
                   </div>
                 </div>
-                <div className="bg-white border border-slate-200 rounded p-2">
-                  <div className="text-[11px] text-slate-500">Surat</div>
-                  <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-2 shadow-xs">
+                  <div className="text-[11px] text-[#8C7B6B]">Surat</div>
+                  <div className="font-semibold font-mono-tabular text-[#2B1D14] mt-0.5">
                     {db.surat.length}
                   </div>
                 </div>
-                <div className="bg-white border border-slate-200 rounded p-2">
-                  <div className="text-[11px] text-slate-500">Lampiran</div>
-                  <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+                <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-2 shadow-xs">
+                  <div className="text-[11px] text-[#8C7B6B]">Lampiran</div>
+                  <div className="font-semibold font-mono-tabular text-[#2B1D14] mt-0.5">
                     {db.lampiran.length}
                   </div>
                 </div>
@@ -2309,11 +2313,11 @@ export default function App() {
               aria-label="Pengaturan Kop & TTD"
               className={
                 desktopSidebarOpen
-                  ? 'w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md transition-colors cursor-pointer'
-                  : 'w-11 h-11 inline-flex items-center justify-center text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md transition-colors cursor-pointer'
+                  ? 'w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg transition-colors cursor-pointer'
+                  : 'w-11 h-11 inline-flex items-center justify-center text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg transition-colors cursor-pointer'
               }
             >
-              <Settings2 className={desktopSidebarOpen ? 'w-3.5 h-3.5' : 'w-5 h-5'} />
+              <Settings2 className={desktopSidebarOpen ? 'w-3.5 h-3.5 text-[#A8643A]' : 'w-5 h-5 text-[#A8643A]'} />
               {desktopSidebarOpen && <span>Pengaturan Kop &amp; TTD</span>}
             </button>
           </div>
@@ -2328,30 +2332,30 @@ export default function App() {
         }`}
       >
         <div
-          className="fixed inset-0 bg-slate-900/40"
+          className="fixed inset-0 bg-[#2B1D14]/40"
           onClick={() => setMobileMenuOpen(false)}
         />
         <div
-          className={`relative z-10 w-72 bg-white h-full flex flex-col border-r border-slate-200 transform transition-transform duration-300 ease-in-out ${
+          className={`relative z-10 w-72 bg-[#E9DCCB] h-full flex flex-col border-r border-[#DFD0BE] transform transition-transform duration-300 ease-in-out ${
             mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
-          <div className="px-4 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+          <div className="px-4 py-4 border-b border-[#DFD0BE] flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-sm font-bold text-slate-900 truncate">Administrasi Surat PKL</div>
-              <div className="text-xs text-slate-500 truncate">SMK Negeri 3 Kota Madiun</div>
+              <div className="text-sm font-bold text-[#2B1D14] truncate">Administrasi Surat PKL</div>
+              <div className="text-xs text-[#8C7B6B] truncate">SMK Negeri 3 Kota Madiun</div>
             </div>
             <button
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               title="Sembunyikan Menu (Ctrl+B)"
               aria-label="Sembunyikan Menu"
-              className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors cursor-pointer shrink-0"
+              className="p-1.5 text-[#8C7B6B] hover:text-[#2B1D14] hover:bg-[#EFE4D6] rounded-lg transition-colors cursor-pointer shrink-0"
             >
               <PanelLeftClose className="w-4 h-4" />
             </button>
           </div>
-          <nav className="flex-1 p-3 space-y-1 overflow-y-auto" aria-label="Navigasi Mobile">
+          <nav className="flex-1 p-3 space-y-1.5 overflow-y-auto" aria-label="Navigasi Mobile">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -2363,20 +2367,24 @@ export default function App() {
                     setActiveTab(item.id);
                     setMobileMenuOpen(false);
                   }}
-                  className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-md text-left transition-colors cursor-pointer ${
+                  className={`w-full flex items-start gap-3 px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer ${
                     isActive
-                      ? 'bg-blue-50 text-blue-800'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-[#A8643A] text-[#F6EFE6] shadow-sm'
+                      : 'text-[#2B1D14] hover:bg-[#EFE4D6]'
                   }`}
                 >
                   <Icon
                     className={`w-4 h-4 mt-0.5 shrink-0 ${
-                      isActive ? 'text-blue-700' : 'text-slate-500'
+                      isActive ? 'text-[#F6EFE6]' : 'text-[#8C7B6B]'
                     }`}
                   />
                   <div className="min-w-0">
                     <div className="text-xs font-semibold truncate">{item.label}</div>
-                    <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                    <div
+                      className={`text-[11px] truncate mt-0.5 ${
+                        isActive ? 'text-[#F6EFE6]/85' : 'text-[#8C7B6B]'
+                      }`}
+                    >
                       {item.shortDesc}
                     </div>
                   </div>
@@ -2384,29 +2392,29 @@ export default function App() {
               );
             })}
           </nav>
-          <div className="p-4 border-t border-slate-200 space-y-3 bg-slate-50/60">
+          <div className="p-4 border-t border-[#DFD0BE] space-y-3 bg-[#E9DCCB]/80">
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="bg-white border border-slate-200 rounded p-2">
-                <div className="text-[11px] text-slate-500">Siswa</div>
-                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+              <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-2">
+                <div className="text-[11px] text-[#8C7B6B]">Siswa</div>
+                <div className="font-semibold font-mono-tabular text-[#2B1D14] mt-0.5">
                   {db.siswa.length}
                 </div>
               </div>
-              <div className="bg-white border border-slate-200 rounded p-2">
-                <div className="text-[11px] text-slate-500">DUDI</div>
-                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+              <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-2">
+                <div className="text-[11px] text-[#8C7B6B]">DUDI</div>
+                <div className="font-semibold font-mono-tabular text-[#2B1D14] mt-0.5">
                   {db.dudi.length}
                 </div>
               </div>
-              <div className="bg-white border border-slate-200 rounded p-2">
-                <div className="text-[11px] text-slate-500">Surat</div>
-                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+              <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-2">
+                <div className="text-[11px] text-[#8C7B6B]">Surat</div>
+                <div className="font-semibold font-mono-tabular text-[#2B1D14] mt-0.5">
                   {db.surat.length}
                 </div>
               </div>
-              <div className="bg-white border border-slate-200 rounded p-2">
-                <div className="text-[11px] text-slate-500">Lampiran</div>
-                <div className="font-semibold font-mono-tabular text-slate-900 mt-0.5">
+              <div className="bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl p-2">
+                <div className="text-[11px] text-[#8C7B6B]">Lampiran</div>
+                <div className="font-semibold font-mono-tabular text-[#2B1D14] mt-0.5">
                   {db.lampiran.length}
                 </div>
               </div>
@@ -2417,9 +2425,9 @@ export default function App() {
                 setMobileMenuOpen(false);
                 setSettingsOpen(true);
               }}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-md transition-colors cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg transition-colors cursor-pointer"
             >
-              <Settings2 className="w-3.5 h-3.5" />
+              <Settings2 className="w-3.5 h-3.5 text-[#A8643A]" />
               Pengaturan Kop &amp; TTD
             </button>
           </div>
@@ -2429,22 +2437,22 @@ export default function App() {
       {/* Main Content Area */}
       <div className="app-main-col flex-1 min-w-0 flex flex-col transition-all duration-300">
         {/* Top Workspace Header */}
-        <header className="no-print bg-white border-b border-slate-200 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 sticky top-0 z-20">
+        <header className="no-print bg-[#E9DCCB]/95 backdrop-blur-xs border-b border-[#DFD0BE] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 sticky top-0 z-20">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               title="Tampilkan Menu (Ctrl+B)"
               aria-label="Tampilkan Menu"
-              className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors cursor-pointer"
+              className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-2 text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg transition-colors cursor-pointer"
             >
               <Menu className="w-4 h-4" />
             </button>
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+              <h1 className="text-sm sm:text-base font-bold text-[#2B1D14] truncate">
                 {currentNav.label}
               </h1>
-              <div className="text-xs text-slate-500 flex items-center gap-2 truncate">
+              <div className="text-xs text-[#8C7B6B] flex items-center gap-2 truncate">
                 <span>SMKN 3 Kota Madiun</span>
                 <span aria-hidden="true">·</span>
                 <span>Tahun PKL {db.settings.tahunPkl}</span>
@@ -2452,7 +2460,7 @@ export default function App() {
                 <span className="inline-flex items-center gap-1.5 truncate">
                   {cloudUser && cloudSyncState === 'synced' && (
                     <span
-                      className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse"
+                      className="w-2 h-2 rounded-full bg-emerald-600 shrink-0 animate-pulse"
                       aria-hidden="true"
                     />
                   )}
@@ -2469,7 +2477,7 @@ export default function App() {
                     <span className="hidden xl:inline" aria-hidden="true">
                       ·
                     </span>
-                    <span className="hidden xl:inline text-slate-500 truncate">
+                    <span className="hidden xl:inline text-[#8C7B6B] truncate">
                       Edit terakhir: {db.lastEditInfo.updatedBy} (
                       {new Date(db.lastEditInfo.updatedAt).toLocaleTimeString('id-ID')})
                     </span>
@@ -2486,10 +2494,10 @@ export default function App() {
               disabled={isRefreshing}
               title="Muat ulang data terbaru dari Cloud Firestore & cek pembaruan tanpa mengubah halaman atau filter aktif"
               aria-label="Refresh data terbaru"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 shadow-xs"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60 shadow-xs"
             >
               <RefreshCw
-                className={`w-3.5 h-3.5 text-blue-700 shrink-0 ${
+                className={`w-3.5 h-3.5 text-[#A8643A] shrink-0 ${
                   isRefreshing ? 'animate-spin' : ''
                 }`}
               />
@@ -2504,26 +2512,26 @@ export default function App() {
                   aria-expanded={googleMenuOpen}
                   aria-haspopup="menu"
                   title={`Login Akun Google aktif: ${cloudUser.email || cloudUser.displayName || 'Terhubung'}`}
-                  className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                     cloudSyncState === 'syncing'
-                      ? 'bg-blue-50 text-blue-800 border-blue-200'
+                      ? 'bg-[#FBF7F2] text-[#8E512D] border-[#A8643A]/40'
                       : cloudSyncState === 'error'
                         ? 'bg-red-50 text-red-800 border-red-200'
-                        : 'bg-emerald-50 text-emerald-900 border-emerald-200 hover:bg-emerald-100'
+                        : 'bg-emerald-50/90 text-emerald-900 border-emerald-200 hover:bg-emerald-100/80'
                   }`}
                 >
                   {cloudSyncState === 'syncing' ? (
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-700 shrink-0" />
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#A8643A] shrink-0" />
                   ) : (
                     <GoogleGIcon className="w-3.5 h-3.5 shrink-0" />
                   )}
                   <span>Login Akun Google</span>
                   {cloudUser.email && (
-                    <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] font-normal text-emerald-800 bg-white/80 border border-emerald-200/80 rounded px-1.5 py-0.5 max-w-[165px] truncate">
+                    <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] font-normal text-emerald-800 bg-[#FBF7F2]/90 border border-emerald-200/80 rounded px-1.5 py-0.5 max-w-[165px] truncate">
                       <span
                         className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                           cloudSyncState === 'syncing'
-                            ? 'bg-blue-500 animate-pulse'
+                            ? 'bg-[#A8643A] animate-pulse'
                             : cloudSyncState === 'error'
                               ? 'bg-red-500'
                               : 'bg-emerald-500'
@@ -2543,17 +2551,17 @@ export default function App() {
                 {googleMenuOpen && (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-lg shadow-lg py-2 z-50"
+                    className="absolute right-0 mt-1.5 w-72 bg-[#FBF7F2] border border-[#DFD0BE] rounded-xl shadow-lg py-2 z-50"
                   >
-                    <div className="px-3.5 py-2 border-b border-slate-100">
+                    <div className="px-3.5 py-2 border-b border-[#DFD0BE]">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-[#8C7B6B]">
                           Akun Google Aktif
                         </span>
                         <span
                           className={`inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded border ${
                             cloudSyncState === 'syncing'
-                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                              ? 'bg-[#EFE4D6] text-[#8E512D] border-[#A8643A]/40'
                               : cloudSyncState === 'error'
                                 ? 'bg-red-50 text-red-700 border-red-200'
                                 : 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -2562,7 +2570,7 @@ export default function App() {
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${
                               cloudSyncState === 'syncing'
-                                ? 'bg-blue-500 animate-pulse'
+                                ? 'bg-[#A8643A] animate-pulse'
                                 : cloudSyncState === 'error'
                                   ? 'bg-red-500'
                                   : 'bg-emerald-500'
@@ -2575,12 +2583,12 @@ export default function App() {
                               : 'Real-Time Aktif'}
                         </span>
                       </div>
-                      <div className="mt-1 text-xs font-semibold text-slate-900 truncate">
+                      <div className="mt-1 text-xs font-semibold text-[#2B1D14] truncate">
                         {cloudUser.displayName || 'Pengguna Google'}
                       </div>
-                      <div className="text-[11px] text-slate-600 truncate">{cloudUser.email}</div>
+                      <div className="text-[11px] text-[#8C7B6B] truncate">{cloudUser.email}</div>
                       {lastSyncedAt && (
-                        <div className="text-[10px] text-slate-400 mt-0.5">
+                        <div className="text-[10px] text-[#8C7B6B] mt-0.5">
                           Sinkron terakhir: {new Date(lastSyncedAt).toLocaleTimeString('id-ID')}
                         </div>
                       )}
@@ -2594,7 +2602,7 @@ export default function App() {
                           setGoogleMenuOpen(false);
                           handleSignInGoogle();
                         }}
-                        className="w-full px-3.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
+                        className="w-full px-3.5 py-2 text-left text-xs text-[#2B1D14] hover:bg-[#EFE4D6] flex items-center gap-2.5 cursor-pointer"
                       >
                         <GoogleGIcon className="w-3.5 h-3.5 shrink-0" />
                         <span>Ganti Akun Google</span>
@@ -2608,17 +2616,17 @@ export default function App() {
                           setGoogleMenuOpen(false);
                           handleSyncNow();
                         }}
-                        className="w-full px-3.5 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer disabled:opacity-50"
+                        className="w-full px-3.5 py-2 text-left text-xs text-[#2B1D14] hover:bg-[#EFE4D6] flex items-center gap-2.5 cursor-pointer disabled:opacity-50"
                       >
                         <RefreshCw
-                          className={`w-3.5 h-3.5 text-blue-600 shrink-0 ${
+                          className={`w-3.5 h-3.5 text-[#A8643A] shrink-0 ${
                             cloudSyncState === 'syncing' ? 'animate-spin' : ''
                           }`}
                         />
                         <span>Sinkronkan Data Sekarang</span>
                       </button>
 
-                      <div className="my-1 border-t border-slate-100" />
+                      <div className="my-1 border-t border-[#DFD0BE]" />
 
                       <button
                         type="button"
@@ -2638,7 +2646,7 @@ export default function App() {
                 type="button"
                 onClick={handleSignInGoogle}
                 title="Login Akun Google untuk sinkronisasi online antar perangkat"
-                className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-800 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg transition-colors whitespace-nowrap cursor-pointer shadow-xs"
               >
                 <GoogleGIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>Login Akun Google</span>
@@ -2651,16 +2659,16 @@ export default function App() {
                 exportDatabaseToExcel(db);
                 notify('Backup Master Excel (.xlsx) berhasil diunduh.', 'success');
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#2B1D14] bg-[#FBF7F2] hover:bg-[#EFE4D6] border border-[#DFD0BE] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-3.5 h-3.5 text-[#A8643A]" />
               <span className="hidden sm:inline">Backup Excel</span>
             </button>
             {activeTab !== 'master' ? (
               <button
                 type="button"
                 onClick={() => setActiveTab('master')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg transition-colors whitespace-nowrap cursor-pointer shadow-xs"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
                 Master Database
@@ -2669,7 +2677,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveTab('terpadu')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#F6EFE6] bg-[#A8643A] hover:bg-[#8E512D] rounded-lg transition-colors whitespace-nowrap cursor-pointer shadow-xs"
               >
                 <FilePlus2 className="w-3.5 h-3.5" />
                 Buat Surat Terpadu
@@ -2749,14 +2757,14 @@ export default function App() {
 
           {activeTab === 'database_arsip' && (
             <div className="space-y-5">
-              <div className="flex items-center gap-2 border-b border-slate-200 overflow-x-auto">
+              <div className="flex items-center gap-2 border-b border-[#DFD0BE] overflow-x-auto">
                 <button
                   type="button"
                   onClick={() => setArsipSubTab('surat')}
                   className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                     arsipSubTab === 'surat'
-                      ? 'border-blue-700 text-blue-700'
-                      : 'border-transparent text-slate-600 hover:text-slate-900'
+                      ? 'border-[#A8643A] text-[#8E512D]'
+                      : 'border-transparent text-[#8C7B6B] hover:text-[#2B1D14]'
                   }`}
                 >
                   <FileText className="w-4 h-4" />
@@ -2767,8 +2775,8 @@ export default function App() {
                   onClick={() => setArsipSubTab('lampiran')}
                   className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                     arsipSubTab === 'lampiran'
-                      ? 'border-blue-700 text-blue-700'
-                      : 'border-transparent text-slate-600 hover:text-slate-900'
+                      ? 'border-[#A8643A] text-[#8E512D]'
+                      : 'border-transparent text-[#8C7B6B] hover:text-[#2B1D14]'
                   }`}
                 >
                   <Users className="w-4 h-4" />
@@ -2779,8 +2787,8 @@ export default function App() {
                   onClick={() => setArsipSubTab('log')}
                   className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
                     arsipSubTab === 'log'
-                      ? 'border-blue-700 text-blue-700'
-                      : 'border-transparent text-slate-600 hover:text-slate-900'
+                      ? 'border-[#A8643A] text-[#8E512D]'
+                      : 'border-transparent text-[#8C7B6B] hover:text-[#2B1D14]'
                   }`}
                 >
                   <History className="w-4 h-4" />
@@ -2896,12 +2904,12 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`no-print fixed bottom-5 right-5 z-50 max-w-md flex items-start gap-2.5 px-4 py-3 rounded-lg shadow-lg border text-xs font-medium ${
+          className={`no-print fixed bottom-5 right-5 z-50 max-w-md flex items-start gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-medium ${
             toast.type === 'success'
               ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
               : toast.type === 'error'
                 ? 'bg-red-50 text-red-900 border-red-200'
-                : 'bg-white text-slate-900 border-slate-200'
+                : 'bg-[#FBF7F2] text-[#2B1D14] border-[#DFD0BE]'
           }`}
         >
           {toast.type === 'success' && (
@@ -2911,13 +2919,13 @@ export default function App() {
             <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
           )}
           {toast.type === 'info' && (
-            <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+            <Info className="w-4 h-4 text-[#A8643A] shrink-0 mt-0.5" />
           )}
           <span className="flex-1 leading-relaxed">{toast.message}</span>
           <button
             type="button"
             onClick={() => setToast(null)}
-            className="text-slate-400 hover:text-slate-700 cursor-pointer"
+            className="text-[#8C7B6B] hover:text-[#2B1D14] cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
