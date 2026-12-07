@@ -309,55 +309,48 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
       const key = `${normalizeText(s.gel_pkl)}|${normalizeIndoDateKey(
         s.tanggal_awal_pkl
       )}|${normalizeIndoDateKey(s.tanggal_akhir_pkl)}`;
-      if (!groupMap.has(key)) {
-        const g: PreviewLampiranGroup = {
-          key,
-          gel_pkl: s.gel_pkl,
-          periode_pkl: s.periode_pkl,
-          tanggal_awal_pkl: s.tanggal_awal_pkl,
-          tanggal_akhir_pkl: s.tanggal_akhir_pkl,
-          participants: [],
-        };
-        groupMap.set(key, g);
-        groups.push(g);
-      }
-    });
+          if (!groupMap.has(key)) {
+            const g: PreviewLampiranGroup = {
+              key,
+              gel_pkl: s.gel_pkl,
+              periode_pkl:
+                s.periode_pkl ||
+                estimatePeriodeFromDates(s.tanggal_awal_pkl, s.tanggal_akhir_pkl) ||
+                'Periode 3 (tiga) bulan',
+              tanggal_awal_pkl: s.tanggal_awal_pkl,
+              tanggal_akhir_pkl: s.tanggal_akhir_pkl,
+              participants: [],
+            };
+            groupMap.set(key, g);
+            groups.push(g);
+          }
+        });
 
-    dudiLampiranRows.forEach((p) => {
-      const key = `${normalizeText(p.gel_pkl)}|${normalizeIndoDateKey(
-        p.tanggal_awal_pkl
-      )}|${normalizeIndoDateKey(p.tanggal_akhir_pkl)}`;
-      let g = groupMap.get(key);
-      if (!g) {
-        g = {
-          key,
-          gel_pkl: p.gel_pkl,
-          periode_pkl: p.periode_pkl,
-          tanggal_awal_pkl: p.tanggal_awal_pkl,
-          tanggal_akhir_pkl: p.tanggal_akhir_pkl,
-          participants: [],
-        };
-        groupMap.set(key, g);
-        groups.push(g);
-      }
-      g.participants.push(p);
-    });
+        dudiLampiranRows.forEach((p) => {
+          const key = `${normalizeText(p.gel_pkl)}|${normalizeIndoDateKey(
+            p.tanggal_awal_pkl
+          )}|${normalizeIndoDateKey(p.tanggal_akhir_pkl)}`;
+          let g = groupMap.get(key);
+          if (!g) {
+            g = {
+              key,
+              gel_pkl: p.gel_pkl,
+              periode_pkl:
+                p.periode_pkl ||
+                estimatePeriodeFromDates(p.tanggal_awal_pkl, p.tanggal_akhir_pkl) ||
+                'Periode 3 (tiga) bulan',
+              tanggal_awal_pkl: p.tanggal_awal_pkl,
+              tanggal_akhir_pkl: p.tanggal_akhir_pkl,
+              participants: [],
+            };
+            groupMap.set(key, g);
+            groups.push(g);
+          }
+          g.participants.push(p);
+        });
 
-    return groups.filter((g) => g.participants.length > 0);
-  }, [dudiSuratRows, dudiLampiranRows]);
-
-  const isUnifiedPengantar = useMemo(() => {
-    if (lampiranGroups.length <= 1) return false;
-    const hasCombinedRincian = dudiSuratRows.some(
-      (s) => Array.isArray(s.rincian_kelompok) && s.rincian_kelompok.length > 1
-    );
-    if (hasCombinedRincian) return true;
-    if (jenisSurat !== 'pengantar') return false;
-    const uniqueNomorCount = new Set(
-      dudiSuratRows.map((s) => (s.nomor_surat_pengantar || '').trim()).filter(Boolean)
-    ).size;
-    return uniqueNomorCount <= 1;
-  }, [jenisSurat, lampiranGroups.length, dudiSuratRows]);
+        return groups.filter((g) => g.participants.length > 0);
+      }, [dudiSuratRows, dudiLampiranRows]);
 
   const savedNarasiPengantar = useMemo(() => {
     if (jenisSurat !== 'pengantar') return undefined;
@@ -1037,7 +1030,6 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
           suratRows={previewSuratRows}
           lampiranGroups={lampiranGroups}
           narasiPengantar={savedNarasiPengantar}
-          unifiedLampiranTable={isUnifiedPengantar}
         />
       )}
 

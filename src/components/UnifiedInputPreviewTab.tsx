@@ -1570,7 +1570,6 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     previewSuratRows,
     previewLampiranGroups,
     previewTotalPeserta,
-    previewUnifiedLampiran,
     previewNarasiPengantar,
   } = useMemo(() => {
     if (previewMode === 'draft') {
@@ -1612,7 +1611,6 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
           previewSuratRows: sRows,
           previewLampiranGroups: nonEmptyGroups,
           previewTotalPeserta: allWavesPayloads.reduce((acc, w) => acc + w.students.length, 0),
-          previewUnifiedLampiran: nonEmptyGroups.length > 1,
           previewNarasiPengantar: narasiPengantar,
         };
       }
@@ -1669,7 +1667,6 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         previewSuratRows: sRows,
         previewLampiranGroups: lGroups,
         previewTotalPeserta: draftParticipants.length,
-        previewUnifiedLampiran: false,
         previewNarasiPengantar: narasiPengantar,
       };
     }
@@ -1746,7 +1743,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         const g: PreviewLampiranGroup = {
           key,
           gel_pkl: s.gel_pkl,
-          periode_pkl: s.periode_pkl,
+          periode_pkl:
+            s.periode_pkl ||
+            estimatePeriodeFromDates(s.tanggal_awal_pkl, s.tanggal_akhir_pkl) ||
+            'Periode 3 (tiga) bulan',
           tanggal_awal_pkl: s.tanggal_awal_pkl,
           tanggal_akhir_pkl: s.tanggal_akhir_pkl,
           participants: [],
@@ -1765,7 +1765,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         g = {
           key,
           gel_pkl: p.gel_pkl,
-          periode_pkl: p.periode_pkl,
+          periode_pkl:
+            p.periode_pkl ||
+            estimatePeriodeFromDates(p.tanggal_awal_pkl, p.tanggal_akhir_pkl) ||
+            'Periode 3 (tiga) bulan',
           tanggal_awal_pkl: p.tanggal_awal_pkl,
           tanggal_akhir_pkl: p.tanggal_akhir_pkl,
           participants: [],
@@ -1781,18 +1784,12 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       savedLampiran.length > 0
         ? savedLampiran.length
         : sRows.reduce((acc, r) => acc + (Number(r.jumlah) || 0), 0);
-    const hasCombinedRecord = savedSurat.some(
-      (s) => Array.isArray(s.rincian_kelompok) && s.rincian_kelompok.length > 1
-    );
     const savedNarasi = savedSurat.find((s) => Boolean(s.narasi_pembuka?.trim()))?.narasi_pembuka;
 
     return {
       previewSuratRows: sRows,
       previewLampiranGroups: nonEmptyGroups,
       previewTotalPeserta: total,
-      previewUnifiedLampiran:
-        nonEmptyGroups.length > 1 &&
-        (hasCombinedRecord || (jenisSurat === 'pengantar' && savedSurat.length <= 1)),
       previewNarasiPengantar: narasiEditedByUser
         ? narasiPengantar
         : savedNarasi || narasiPengantar,
@@ -3145,7 +3142,6 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
             suratRows={previewSuratRows}
             lampiranGroups={previewLampiranGroups}
             narasiPengantar={jenisSurat === 'pengantar' ? previewNarasiPengantar : undefined}
-            unifiedLampiranTable={previewUnifiedLampiran}
           />
         </div>
       </div>

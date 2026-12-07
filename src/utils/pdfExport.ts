@@ -67,6 +67,18 @@ const PDF_TABLE_AND_LAYOUT_CSS = `
     overflow-wrap: break-word !important;
     word-wrap: break-word !important;
   }
+  .lampiran-table {
+    border-collapse: collapse !important;
+    border: 1px solid #000000 !important;
+  }
+  .lampiran-table th,
+  .lampiran-table td {
+    border: 1px solid #000000 !important;
+    vertical-align: middle !important;
+    line-height: 1.25 !important;
+    padding-top: 4px !important;
+    padding-bottom: 6px !important;
+  }
   .kop-header {
     padding-bottom: 10px !important;
     overflow: visible !important;
@@ -622,6 +634,18 @@ export async function exportOfficialDocumentToPdf({
       padding-bottom: 9.5px !important;
       overflow-wrap: break-word !important;
       word-wrap: break-word !important;
+    }
+    .pdf-measure-stage .lampiran-table {
+      border-collapse: collapse !important;
+      border: 1px solid #000000 !important;
+    }
+    .pdf-measure-stage .lampiran-table th,
+    .pdf-measure-stage .lampiran-table td {
+      border: 1px solid #000000 !important;
+      vertical-align: middle !important;
+      line-height: 1.25 !important;
+      padding-top: 4px !important;
+      padding-bottom: 6px !important;
     }
     .pdf-measure-stage .page-surat-portrait,
     .pdf-measure-stage .page-lampiran-section {

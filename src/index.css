@@ -52,6 +52,17 @@
   word-wrap: break-word;
 }
 
+.lampiran-table {
+  border-collapse: collapse;
+  border: 1px solid #000000;
+}
+
+.lampiran-table th,
+.lampiran-table td {
+  border: 1px solid #000000 !important;
+  vertical-align: middle !important;
+}
+
 /* Screen preview paper shadow */
 @media screen {
   .print-sheet-a4 {
