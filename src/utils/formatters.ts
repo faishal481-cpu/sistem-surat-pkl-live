@@ -300,6 +300,43 @@ export function sortDudiAlphabetical(list: Dudi[]): Dudi[] {
     }));
 }
 
+export function buildDefaultPengantarNarasi(
+  namaSekolah: string,
+  tahunPkl: string
+): string {
+  const sekolah = (namaSekolah || '').trim() || 'SMK Negeri 3 Kota Madiun';
+  const tahun = (tahunPkl || '').trim() || '2027';
+  return `Berdasarkan surat persetujuan dan kesediaan instansi/perusahaan yang Bapak/Ibu pimpin untuk menerima siswa kami melaksanakan Praktik Kerja Lapangan (PKL), maka bersama ini kami menyampaikan pengantar bagi siswa ${sekolah} di bawah bimbingan instruktur dari Industri dan guru di sekolah untuk melaksanakan Praktik Kerja Lapangan (PKL) Tahun ${tahun} di`;
+}
+
+export type PengantarNarasiPresetKey = 'default' | 'surat_balasan' | 'balasan_email';
+
+export function buildPengantarNarasiPreset(
+  preset: PengantarNarasiPresetKey,
+  params: {
+    namaSekolah: string;
+    tahunPkl: string;
+    namaDudi?: string;
+    nomorBalasan?: string;
+    tanggalBalasan?: string;
+  }
+): string {
+  const sekolah = (params.namaSekolah || '').trim() || 'SMK Negeri 3 Kota Madiun';
+  const tahun = (params.tahunPkl || '').trim() || '2027';
+  const dudi = (params.namaDudi || '').trim() || '[Nama DUDI]';
+  const nomor = (params.nomorBalasan || '').trim() || '[Nomor Surat Balasan]';
+  const tanggal = (params.tanggalBalasan || '').trim() || '[Tanggal Surat]';
+  const tanggalEmail = (params.tanggalBalasan || '').trim() || '[Tanggal Email]';
+
+  if (preset === 'surat_balasan') {
+    return `Menindaklanjuti surat balasan dari ${dudi} Nomor: ${nomor} tanggal ${tanggal}, perihal persetujuan tempat Praktik Kerja Lapangan (PKL), maka bersama ini kami menyampaikan pengantar bagi peserta didik ${sekolah} di bawah bimbingan instruktur dari Industri dan guru di sekolah untuk melaksanakan Praktik Kerja Lapangan (PKL) Tahun ${tahun} di`;
+  }
+  if (preset === 'balasan_email') {
+    return `Menindaklanjuti balasan email dari pihak ${dudi} tanggal ${tanggalEmail}, perihal konfirmasi penerimaan peserta Praktik Kerja Lapangan (PKL), maka bersama ini kami menyampaikan pengantar bagi peserta didik ${sekolah} di bawah bimbingan instruktur dari Industri dan guru di sekolah untuk melaksanakan Praktik Kerja Lapangan (PKL) Tahun ${tahun} di`;
+  }
+  return buildDefaultPengantarNarasi(sekolah, tahun);
+}
+
 export function hasRealNomorSurat(nomor: string | undefined | null): boolean {
   const v = (nomor || '').trim();
   return Boolean(v && !v.includes('...'));
@@ -421,6 +458,32 @@ export function resolveArchiveViewForDudi(params: {
     .filter((l) => normalizeText(l.dudi) === dudiKey)
     .sort((a, b) => a.no - b.no);
 
+  const coveredWaveKeysByTargetStage = new Set<string>();
+  const targetStageSuratIds = new Set<string>();
+  allDudiSurat.forEach((s) => {
+    if (inferSuratStage(s) === jenisSurat) {
+      targetStageSuratIds.add(s.id);
+      coveredWaveKeysByTargetStage.add(getWaveKey(s));
+      if (Array.isArray(s.rincian_kelompok)) {
+        s.rincian_kelompok.forEach((rk) => {
+          coveredWaveKeysByTargetStage.add(
+            getWaveKey({
+              dudi: s.dudi,
+              gel_pkl: rk.gel_pkl,
+              tanggal_awal_pkl: rk.tanggal_awal_pkl,
+              tanggal_akhir_pkl: rk.tanggal_akhir_pkl,
+            })
+          );
+        });
+      }
+    }
+  });
+  allDudiLampiran.forEach((l) => {
+    if (l.surat_id && targetStageSuratIds.has(l.surat_id)) {
+      coveredWaveKeysByTargetStage.add(getWaveKey(l));
+    }
+  });
+
   const waveBuckets = new Map<string, SuratRecord[]>();
   allDudiSurat.forEach((s) => {
     const wk = getWaveKey(s);
@@ -430,16 +493,20 @@ export function resolveArchiveViewForDudi(params: {
   });
 
   const resolvedSurat: SuratRecord[] = [];
-  waveBuckets.forEach((rows) => {
+  waveBuckets.forEach((rows, wk) => {
     const exactStageRows = rows.filter((r) => inferSuratStage(r) === jenisSurat);
     if (exactStageRows.length > 0) {
-      // Keep the latest if multiple of the same stage exist, or all if distinct
+      // Keep the latest if multiple of the same stage exist
       resolvedSurat.push(exactStageRows[exactStageRows.length - 1]);
       return;
     }
     const combinedRows = rows.filter((r) => inferSuratStage(r) === 'keduanya');
     if (combinedRows.length > 0) {
       resolvedSurat.push(...combinedRows);
+      return;
+    }
+    // Skip fallback Permohonan rows if this wave is already covered by a combined target-stage Surat
+    if (coveredWaveKeysByTargetStage.has(wk)) {
       return;
     }
     // Fallback so an archive with only Permohonan can still be previewed if needed

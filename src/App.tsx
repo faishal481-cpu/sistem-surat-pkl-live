@@ -892,16 +892,23 @@ export default function App() {
         ? describeSuratDiff(prevRecord, stamped)
         : `Memperbarui data surat ${stamped.dudi}`;
 
+      const isCombinedMultiGroup =
+        Array.isArray(stamped.rincian_kelompok) && stamped.rincian_kelompok.length > 1;
+
       const nextLampiran = prev.lampiran.map((l) =>
         l.surat_id === stamped.id
           ? {
               ...l,
               dudi: stamped.dudi,
               kota_dudi: stamped.kota_dudi || l.kota_dudi,
-              gel_pkl: stamped.gel_pkl || l.gel_pkl,
-              tanggal_awal_pkl: stamped.tanggal_awal_pkl || l.tanggal_awal_pkl,
-              tanggal_akhir_pkl: stamped.tanggal_akhir_pkl || l.tanggal_akhir_pkl,
-              periode_pkl: stamped.periode_pkl || l.periode_pkl,
+              ...(isCombinedMultiGroup
+                ? {}
+                : {
+                    gel_pkl: stamped.gel_pkl || l.gel_pkl,
+                    tanggal_awal_pkl: stamped.tanggal_awal_pkl || l.tanggal_awal_pkl,
+                    tanggal_akhir_pkl: stamped.tanggal_akhir_pkl || l.tanggal_akhir_pkl,
+                    periode_pkl: stamped.periode_pkl || l.periode_pkl,
+                  }),
               updatedBy: editor,
               updatedAt: nowTs,
             }
@@ -915,11 +922,15 @@ export default function App() {
               dudi: stamped.dudi,
               kota_dudi: stamped.kota_dudi || p.kota_dudi,
               cq_jabatan: stamped.cq_jabatan || p.cq_jabatan,
-              program_keahlian: stamped.program_keahlian || p.program_keahlian,
-              gel_pkl: stamped.gel_pkl || p.gel_pkl,
-              tanggal_awal_pkl: stamped.tanggal_awal_pkl || p.tanggal_awal_pkl,
-              tanggal_akhir_pkl: stamped.tanggal_akhir_pkl || p.tanggal_akhir_pkl,
-              periode_pkl: stamped.periode_pkl || p.periode_pkl,
+              ...(isCombinedMultiGroup
+                ? {}
+                : {
+                    program_keahlian: stamped.program_keahlian || p.program_keahlian,
+                    gel_pkl: stamped.gel_pkl || p.gel_pkl,
+                    tanggal_awal_pkl: stamped.tanggal_awal_pkl || p.tanggal_awal_pkl,
+                    tanggal_akhir_pkl: stamped.tanggal_akhir_pkl || p.tanggal_akhir_pkl,
+                    periode_pkl: stamped.periode_pkl || p.periode_pkl,
+                  }),
               updated_at: nowTs,
               updatedBy: editor,
               updatedAt: nowTs,
@@ -2624,6 +2635,8 @@ export default function App() {
                   plotingList={db.ploting}
                   lampiranList={db.lampiran}
                   tempatSurat={db.settings.tempatSurat}
+                  namaSekolah={db.settings.namaSekolah}
+                  tahunPkl={db.settings.tahunPkl}
                   onAdd={handleAddSurat}
                   onUpdate={handleUpdateSurat}
                   onSaveAll={handleSaveAllSurat}

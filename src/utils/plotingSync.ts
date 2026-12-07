@@ -353,12 +353,22 @@ export function syncPlotingFromSuratBatch(params: {
   // for students NOT included in this Pengantar should be marked 'pindah' so they can be re-plotted freely
   if (targetStatus === 'pengantar') {
     const normDudi = normalizeText(suratRecord.dudi);
-    const normGel = normalizeText(suratRecord.gel_pkl);
+    const targetGels = new Set<string>();
+    if (Array.isArray(suratRecord.rincian_kelompok) && suratRecord.rincian_kelompok.length > 0) {
+      suratRecord.rincian_kelompok.forEach((rk) => {
+        const g = normalizeText(rk.gel_pkl);
+        if (g) targetGels.add(g);
+      });
+    } else {
+      const g = normalizeText(suratRecord.gel_pkl);
+      if (g) targetGels.add(g);
+    }
+
     next = next.map((p) => {
       if (
         p.status === 'permohonan' &&
         normalizeText(p.dudi) === normDudi &&
-        (!normGel || normalizeText(p.gel_pkl) === normGel) &&
+        (targetGels.size === 0 || targetGels.has(normalizeText(p.gel_pkl))) &&
         !lampiranRecords.some((l) => matchesStudentIdentity(l, p))
       ) {
         return {
@@ -378,6 +388,15 @@ export function syncPlotingFromSuratBatch(params: {
     const normGel = normalizeText(lamp.gel_pkl || suratRecord.gel_pkl);
     const startKey = normalizeIndoDateKey(lamp.tanggal_awal_pkl || suratRecord.tanggal_awal_pkl);
     const endKey = normalizeIndoDateKey(lamp.tanggal_akhir_pkl || suratRecord.tanggal_akhir_pkl);
+
+    const matchedSubGroup = Array.isArray(suratRecord.rincian_kelompok)
+      ? suratRecord.rincian_kelompok.find(
+          (rk) =>
+            normalizeText(rk.gel_pkl) === normGel &&
+            normalizeIndoDateKey(rk.tanggal_awal_pkl) === startKey &&
+            normalizeIndoDateKey(rk.tanggal_akhir_pkl) === endKey
+        )
+      : undefined;
 
     // Find best existing PlotingRecord to update
     let targetIdx = next.findIndex(
@@ -409,11 +428,13 @@ export function syncPlotingFromSuratBatch(params: {
       dudi: lamp.dudi || suratRecord.dudi,
       kota_dudi: lamp.kota_dudi || suratRecord.kota_dudi || matchedDudi?.kota_dudi || '',
       cq_jabatan: suratRecord.cq_jabatan || matchedDudi?.cq_jabatan || 'HRD Manager',
-      program_keahlian: suratRecord.program_keahlian || lamp.jurusan || '',
+      program_keahlian:
+        matchedSubGroup?.program_keahlian || suratRecord.program_keahlian || lamp.jurusan || '',
       tanggal_awal_pkl: lamp.tanggal_awal_pkl || suratRecord.tanggal_awal_pkl,
       tanggal_akhir_pkl: lamp.tanggal_akhir_pkl || suratRecord.tanggal_akhir_pkl,
       periode_pkl:
         lamp.periode_pkl ||
+        matchedSubGroup?.periode_pkl ||
         suratRecord.periode_pkl ||
         estimatePeriodeFromDates(
           lamp.tanggal_awal_pkl || suratRecord.tanggal_awal_pkl,

@@ -10,6 +10,8 @@ import {
 } from '../types';
 import { matchDudiWithMaster } from '../utils/dudiMatching';
 import {
+  buildDefaultPengantarNarasi,
+  buildPengantarNarasiPreset,
   compareIndoAlpha,
   computeChronologicalGelombang,
   countMatchingLampiran,
@@ -27,6 +29,7 @@ import {
   OfficialJurusan,
   parseIndoDate,
   parseProgramKeahlianSelections,
+  PengantarNarasiPresetKey,
   PERIODE_PKL_OPTIONS,
   renumberSequential,
 } from '../utils/formatters';
@@ -44,6 +47,8 @@ interface DatabaseSuratTabProps {
   plotingList?: PlotingRecord[];
   lampiranList: LampiranRecord[];
   tempatSurat: string;
+  namaSekolah?: string;
+  tahunPkl?: string;
   onAdd: (record: SuratRecord) => void;
   onUpdate: (record: SuratRecord) => void;
   onSaveAll: (nextList: SuratRecord[]) => void;
@@ -80,6 +85,8 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
   plotingList = [],
   lampiranList,
   tempatSurat,
+  namaSekolah = 'SMK Negeri 3 Kota Madiun',
+  tahunPkl = '2027',
   onAdd,
   onUpdate,
   onSaveAll,
@@ -252,8 +259,19 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
       tanggal_akhir_pkl: row.tanggal_akhir_pkl,
       program_keahlian: row.program_keahlian,
       periode_pkl: row.periode_pkl,
-      jenis_surat: row.jenis_surat,
+      ...(row.jenis_surat ? { jenis_surat: row.jenis_surat } : {}),
+      ...(row.narasi_pembuka !== undefined ? { narasi_pembuka: row.narasi_pembuka } : {}),
+      ...(row.rincian_kelompok ? { rincian_kelompok: row.rincian_kelompok } : {}),
     });
+  };
+
+  const handleApplyNarasiPreset = (preset: PengantarNarasiPresetKey) => {
+    const nextNarasi = buildPengantarNarasiPreset(preset, {
+      namaSekolah,
+      tahunPkl,
+      namaDudi: form.dudi,
+    });
+    setForm((p) => ({ ...p, narasi_pembuka: nextNarasi }));
   };
 
   const handleClear = () => {
@@ -269,9 +287,13 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
       return;
     }
     const nextNo = getNextNumber(suratList);
+    const cleanForm = { ...form };
+    if (cleanForm.jenis_surat === undefined) delete cleanForm.jenis_surat;
+    if (cleanForm.narasi_pembuka === undefined) delete cleanForm.narasi_pembuka;
+    if (cleanForm.rincian_kelompok === undefined) delete cleanForm.rincian_kelompok;
     const newRecord: SuratRecord = {
       id: generateUid('surat'),
-      ...form,
+      ...cleanForm,
       no: nextNo,
       jumlah_siswa_perkelompok: displayedCount,
     };
@@ -292,9 +314,13 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
       onNotify('Nama DUDI tidak boleh kosong.', 'error');
       return;
     }
+    const cleanForm = { ...form };
+    if (cleanForm.jenis_surat === undefined) delete cleanForm.jenis_surat;
+    if (cleanForm.narasi_pembuka === undefined) delete cleanForm.narasi_pembuka;
+    if (cleanForm.rincian_kelompok === undefined) delete cleanForm.rincian_kelompok;
     const updated: SuratRecord = {
       id: selectedId,
-      ...form,
+      ...cleanForm,
       no: Number(form.no) || 1,
       jumlah_siswa_perkelompok: displayedCount,
     };
@@ -691,6 +717,50 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
               ))}
             </select>
           </div>
+
+          {form.jenis_surat !== 'permohonan' && (
+            <div className="md:col-span-12 pt-2 border-t border-slate-100 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block text-xs font-medium text-slate-700">
+                  Narasi Pembuka Surat Pengantar (Dasar Surat / Email Balasan — Opsional)
+                </label>
+                <div className="flex flex-wrap items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => handleApplyNarasiPreset('default')}
+                    className="px-2 py-0.5 text-[10.5px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer"
+                  >
+                    Default (Umum)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyNarasiPreset('surat_balasan')}
+                    className="px-2 py-0.5 text-[10.5px] font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
+                  >
+                    Dasar Surat Balasan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApplyNarasiPreset('balasan_email')}
+                    className="px-2 py-0.5 text-[10.5px] font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded cursor-pointer"
+                  >
+                    Dasar Balasan Email
+                  </button>
+                </div>
+              </div>
+              <textarea
+                rows={3}
+                value={
+                  form.narasi_pembuka !== undefined
+                    ? form.narasi_pembuka
+                    : buildDefaultPengantarNarasi(namaSekolah, tahunPkl)
+                }
+                onChange={(e) => setForm((p) => ({ ...p, narasi_pembuka: e.target.value }))}
+                placeholder="Kosongkan atau isi narasi pembuka khusus untuk Surat Pengantar ini..."
+                className="w-full px-3 py-2 text-xs leading-relaxed bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              />
+            </div>
+          )}
         </div>
       </section>
 
@@ -861,6 +931,12 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                               ? 'Pengantar'
                               : 'Gabungan'}
                         </div>
+                        {Array.isArray(row.rincian_kelompok) &&
+                          row.rincian_kelompok.length > 1 && (
+                            <span className="inline-block mt-0.5 px-1.5 py-0.5 text-[9.5px] font-semibold bg-blue-50 text-blue-800 border border-blue-200 rounded">
+                              Gabungan {row.rincian_kelompok.length} Kelompok
+                            </span>
+                          )}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         {inferred === 'permohonan'
@@ -881,7 +957,21 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                         <span className="font-semibold text-slate-900">{displayCount}</span> Siswa
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
-                        {row.tanggal_awal_pkl} s/d {row.tanggal_akhir_pkl}
+                        {Array.isArray(row.rincian_kelompok) &&
+                        row.rincian_kelompok.length > 1 ? (
+                          <div className="space-y-0.5 text-[11px]">
+                            {row.rincian_kelompok.map((rk, rkIdx) => (
+                              <div key={rk.id || rkIdx} className="font-mono-tabular">
+                                <span className="font-semibold text-blue-800">{rk.gel_pkl}:</span>{' '}
+                                {rk.tanggal_awal_pkl} s/d {rk.tanggal_akhir_pkl} ({rk.jumlah})
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <>
+                            {row.tanggal_awal_pkl} s/d {row.tanggal_akhir_pkl}
+                          </>
+                        )}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">{row.program_keahlian}</td>
                       <td

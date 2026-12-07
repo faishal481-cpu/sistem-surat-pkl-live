@@ -34,10 +34,13 @@ import {
   ProgramKeahlianItem,
   SchoolSettings,
   Siswa,
+  SuratKelompokItem,
   SuratRecord,
 } from '../types';
 import { canonicalizeDudiName, matchDudiWithMaster } from '../utils/dudiMatching';
 import {
+  buildDefaultPengantarNarasi,
+  buildPengantarNarasiPreset,
   compareIndoAlpha,
   computeChronologicalGelombang,
   countMatchingLampiran,
@@ -57,6 +60,7 @@ import {
   OfficialJurusan,
   parseIndoDate,
   parseProgramKeahlianSelections,
+  PengantarNarasiPresetKey,
   PERIODE_PKL_OPTIONS,
   resolveArchiveViewForDudi,
 } from '../utils/formatters';
@@ -124,6 +128,7 @@ interface PersistedTerpaduDraft {
   tempatSurat: string;
   tanggalSuratIndo: string;
   nomorSurat: string;
+  narasiPengantar?: string;
   dudiInput: string;
   kotaDudi: string;
   cqJabatan: string;
@@ -145,6 +150,7 @@ interface PersistedTerpaduDraft {
 const GELOMBANG_OPTIONS = ['Gel 1', 'Gel 2', 'Gel 3', 'Gel 4', 'Gel 5', 'Gel 6', 'Khusus'];
 const TERPADU_DRAFT_STORAGE_KEY = 'pkl_terpadu_draft_v1';
 const ALL_WAVES_KEY = 'ALL_WAVES';
+const SAME_START_PREFIX = 'SAME_START:';
 
 function getTodayIso(): string {
   const now = new Date();
@@ -338,6 +344,11 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const [nomorSurat, setNomorSurat] = useState<string>(
     initialDraft?.nomorSurat || '400.14.5/2410/101.6.16.9/2026'
   );
+  const [narasiPengantar, setNarasiPengantar] = useState<string>(
+    () =>
+      initialDraft?.narasiPengantar ||
+      buildDefaultPengantarNarasi(settings.namaSekolah, settings.tahunPkl)
+  );
 
   const [dudiInput, setDudiInput] = useState<string>(
     () => initialDraft?.dudiInput ?? (dudiList[0]?.nama_dudi || 'PT. KENINDO GRAND SEJAHTERA')
@@ -373,6 +384,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const [selectedWaveKey, setSelectedWaveKey] = useState<string>(
     initialDraft?.selectedWaveKey || ''
   );
+  const [editingSubWaves, setEditingSubWaves] = useState<PlotingWaveOption[]>([]);
 
   // Multi-Student Selection State
   const [selectedSiswaIds, setSelectedSiswaIds] = useState<string[]>(() => {
@@ -489,7 +501,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
   // Sync form fields when user opens a saved SuratRecord for Unified Editing
   useEffect(() => {
-    if (!editingSurat) return;
+    if (!editingSurat) {
+      setEditingSubWaves([]);
+      return;
+    }
 
     const hasRealPengantar =
       Boolean(editingSurat.nomor_surat_pengantar) &&
@@ -529,6 +544,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         ? editingSurat.nomor_surat_permohonan
         : editingSurat.nomor_surat_pengantar;
     setNomorSurat(rawNomor || '400.14.5/.../101.6.16.9/2026');
+    setNarasiPengantar(
+      editingSurat.narasi_pembuka ||
+        buildDefaultPengantarNarasi(settings.namaSekolah, settings.tahunPkl)
+    );
 
     setDudiInput(editingSurat.dudi || '');
     setKotaDudi(editingSurat.kota_dudi || '');
@@ -557,16 +576,78 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     const linkedParticipants = getLampiranForSuratRow(editingSurat, lampiranList, inferredJenis);
 
     const matchedSiswaIds: string[] = [];
-    linkedParticipants.forEach((p) => {
+    const resolveStudentId = (p: { nipd?: string; nama_siswa?: string }) => {
       const found = siswaList.find(
         (s) =>
           (p.nipd && s.nipd && normalizeText(s.nipd) === normalizeText(p.nipd)) ||
-          normalizeText(s.nama_siswa) === normalizeText(p.nama_siswa)
+          normalizeText(s.nama_siswa) === normalizeText(p.nama_siswa || '')
       );
-      if (found && !matchedSiswaIds.includes(found.id)) {
-        matchedSiswaIds.push(found.id);
+      return found?.id || '';
+    };
+
+    linkedParticipants.forEach((p) => {
+      const sid = resolveStudentId(p);
+      if (sid && !matchedSiswaIds.includes(sid)) {
+        matchedSiswaIds.push(sid);
       }
     });
+
+    // Preserve multi-group sub-waves if this SuratRecord combines multiple durations/gelombang
+    const subWaveMap = new Map<string, PlotingWaveOption>();
+    if (Array.isArray(editingSurat.rincian_kelompok) && editingSurat.rincian_kelompok.length > 1) {
+      editingSurat.rincian_kelompok.forEach((rk, idx) => {
+        const key = `${normalizeText(rk.gel_pkl)}|${normalizeIndoDateKey(
+          rk.tanggal_awal_pkl
+        )}|${normalizeIndoDateKey(rk.tanggal_akhir_pkl)}`;
+        if (!subWaveMap.has(key)) {
+          subWaveMap.set(key, {
+            key: rk.id || `edit_sub_${idx}_${key}`,
+            gelPkl: rk.gel_pkl,
+            tanggalAwal: rk.tanggal_awal_pkl,
+            tanggalAkhir: rk.tanggal_akhir_pkl,
+            periodePkl:
+              rk.periode_pkl ||
+              estimatePeriodeFromDates(rk.tanggal_awal_pkl, rk.tanggal_akhir_pkl) ||
+              editingSurat.periode_pkl ||
+              'Periode 3 (tiga) bulan',
+            rangeLabel: formatWaveRangeLabel(rk.tanggal_awal_pkl, rk.tanggal_akhir_pkl),
+            siswaIds: [],
+            programKeahlian: rk.program_keahlian || editingSurat.program_keahlian || '',
+            kotaDudi: editingSurat.kota_dudi || '',
+          });
+        }
+      });
+    }
+    linkedParticipants.forEach((p) => {
+      const key = `${normalizeText(p.gel_pkl)}|${normalizeIndoDateKey(
+        p.tanggal_awal_pkl
+      )}|${normalizeIndoDateKey(p.tanggal_akhir_pkl)}`;
+      let sub = subWaveMap.get(key);
+      if (!sub) {
+        sub = {
+          key,
+          gelPkl: p.gel_pkl || editingSurat.gel_pkl || 'Gel 1',
+          tanggalAwal: p.tanggal_awal_pkl || editingSurat.tanggal_awal_pkl,
+          tanggalAkhir: p.tanggal_akhir_pkl || editingSurat.tanggal_akhir_pkl,
+          periodePkl:
+            p.periode_pkl ||
+            estimatePeriodeFromDates(p.tanggal_awal_pkl, p.tanggal_akhir_pkl) ||
+            editingSurat.periode_pkl ||
+            'Periode 3 (tiga) bulan',
+          rangeLabel: formatWaveRangeLabel(p.tanggal_awal_pkl, p.tanggal_akhir_pkl),
+          siswaIds: [],
+          programKeahlian: '',
+          kotaDudi: editingSurat.kota_dudi || '',
+        };
+        subWaveMap.set(key, sub);
+      }
+      const sid = resolveStudentId(p);
+      if (sid && !sub.siswaIds.includes(sid)) {
+        sub.siswaIds.push(sid);
+      }
+    });
+    const builtSubWaves = Array.from(subWaveMap.values());
+    setEditingSubWaves(builtSubWaves.length > 1 ? builtSubWaves : []);
 
     if (matchedSiswaIds.length === 0 && inferredJenis === 'pengantar') {
       const permFallback = findPermohonanSourceForPengantar({
@@ -586,7 +667,16 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     setShowStamp(false);
     setPreviewMode('draft');
     setLayoutView('split');
-  }, [editingSurat, lampiranList, suratList, siswaList, plotingList, settings.tempatSurat]);
+  }, [
+    editingSurat,
+    lampiranList,
+    suratList,
+    siswaList,
+    plotingList,
+    settings.tempatSurat,
+    settings.namaSekolah,
+    settings.tahunPkl,
+  ]);
 
   // Hydrate form from 1-click "Buat Surat Permohonan / Pengantar" trigger inside Ploting & Timetable PKL
   useEffect(() => {
@@ -627,14 +717,39 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         'Periode 3 (tiga) bulan'
     );
     setSelectedSiswaIds(plotingPrefill.siswaIds || []);
-    const matchedWaveKey = `${normalizeText(prefillGel || expectedPrefillAuto)}|${normalizeIndoDateKey(
-      plotingPrefill.tanggalAwal || ''
-    )}|${normalizeIndoDateKey(plotingPrefill.tanggalAkhir || '')}`;
-    setSelectedWaveKey(matchedWaveKey);
+
+    const wavesForPrefill = buildPlotingWavesForDudi({
+      dudiName: plotingPrefill.dudi || '',
+      plotingList,
+      siswaList,
+      dudiList,
+    });
+    const prefillStartKey = normalizeIndoDateKey(plotingPrefill.tanggalAwal || '');
+    const sameStartWaves = wavesForPrefill.filter(
+      (w) => normalizeIndoDateKey(w.tanggalAwal) === prefillStartKey
+    );
+
+    if (
+      (plotingPrefill.combineSameStartPengantar || plotingPrefill.jenisSurat === 'pengantar') &&
+      sameStartWaves.length > 1
+    ) {
+      setSelectedWaveKey(`${SAME_START_PREFIX}${prefillStartKey}`);
+    } else {
+      const matchedWaveKey = `${normalizeText(prefillGel || expectedPrefillAuto)}|${prefillStartKey}|${normalizeIndoDateKey(
+        plotingPrefill.tanggalAkhir || ''
+      )}`;
+      setSelectedWaveKey(matchedWaveKey);
+    }
+
+    setNarasiPengantar((prev) =>
+      prev.includes('[Nama DUDI]') && plotingPrefill.dudi
+        ? prev.replace(/\[Nama DUDI\]/g, plotingPrefill.dudi)
+        : prev
+    );
     setShowStamp(false);
     setPreviewMode('draft');
     setLayoutView('split');
-  }, [plotingPrefill, plotingList, suratList]);
+  }, [plotingPrefill, plotingList, suratList, siswaList, dudiList]);
 
   // Persist active draft across tab switches & jenisSurat toggling (when not editing saved Surat)
   useEffect(() => {
@@ -645,6 +760,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         tempatSurat,
         tanggalSuratIndo,
         nomorSurat,
+        narasiPengantar,
         dudiInput,
         kotaDudi,
         cqJabatan,
@@ -672,6 +788,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     tempatSurat,
     tanggalSuratIndo,
     nomorSurat,
+    narasiPengantar,
     dudiInput,
     kotaDudi,
     cqJabatan,
@@ -779,28 +896,90 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     if (previewMode === 'merged') setPreviewMode('draft');
   };
 
-  const applyAllPlotingWaves = (waves: PlotingWaveOption[]) => {
+  const sameStartWaveGroups = useMemo(() => {
+    const byStart = new Map<
+      string,
+      { startKey: string; tanggalAwal: string; waves: PlotingWaveOption[] }
+    >();
+    activeDudiPlotingWaves.forEach((w) => {
+      const startKey = normalizeIndoDateKey(w.tanggalAwal);
+      if (!startKey) return;
+      let entry = byStart.get(startKey);
+      if (!entry) {
+        entry = { startKey, tanggalAwal: w.tanggalAwal, waves: [] };
+        byStart.set(startKey, entry);
+      }
+      entry.waves.push(w);
+    });
+    return Array.from(byStart.values())
+      .filter((g) => g.waves.length > 1)
+      .map((g) => ({
+        ...g,
+        key: `${SAME_START_PREFIX}${g.startKey}`,
+        uniqueSiswaCount: new Set(g.waves.flatMap((w) => w.siswaIds)).size,
+      }));
+  }, [activeDudiPlotingWaves]);
+
+  const applyCombinedPlotingWaves = (
+    waves: PlotingWaveOption[],
+    waveKey: string,
+    targetDudiName: string = dudiInput
+  ) => {
     if (waves.length === 0) return;
-    setSelectedWaveKey(ALL_WAVES_KEY);
+    setSelectedWaveKey(waveKey);
     const combinedIds: string[] = [];
     waves.forEach((w) => {
       w.siswaIds.forEach((id) => {
         if (!combinedIds.includes(id)) combinedIds.push(id);
       });
     });
+
+    const sortedByEnd = [...waves].sort((a, b) => {
+      const ea = parseIndoDate(a.tanggalAkhir)?.getTime() ?? 0;
+      const eb = parseIndoDate(b.tanggalAkhir)?.getTime() ?? 0;
+      return ea - eb;
+    });
+    const combinedStudents = siswaList.filter((s) => combinedIds.includes(s.id));
+    const detected = detectOfficialJurusansFromStudents(combinedStudents);
+    if (detected.length > 0) {
+      skipNextAutoJurusanRef.current = true;
+      setProgramKeahlian(formatProgramKeahlianSelections(detected));
+    }
+
     setTanggalAwal(waves[0].tanggalAwal);
-    setTanggalAkhir(waves[waves.length - 1].tanggalAkhir);
+    setTanggalAkhir(sortedByEnd[sortedByEnd.length - 1]?.tanggalAkhir || waves[waves.length - 1].tanggalAkhir);
     setPeriodePkl(waves[0].periodePkl);
     setGelManualOverride(true);
-    setGelPkl(waves.map((w) => w.gelPkl).join(', '));
+    setGelPkl(Array.from(new Set(waves.map((w) => w.gelPkl))).join(', '));
     setSelectedSiswaIds(combinedIds);
     if (previewMode === 'merged') setPreviewMode('draft');
+    if (targetDudiName && narasiPengantar.includes('[Nama DUDI]')) {
+      setNarasiPengantar((prev) => prev.replace(/\[Nama DUDI\]/g, targetDudiName));
+    }
+  };
+
+  const applyAllPlotingWaves = (waves: PlotingWaveOption[]) => {
+    applyCombinedPlotingWaves(waves, ALL_WAVES_KEY, dudiInput);
+  };
+
+  const handleApplyNarasiPreset = (preset: PengantarNarasiPresetKey) => {
+    const nextNarasi = buildPengantarNarasiPreset(preset, {
+      namaSekolah: settings.namaSekolah,
+      tahunPkl: settings.tahunPkl,
+      namaDudi: dudiInput,
+    });
+    setNarasiPengantar(nextNarasi);
   };
 
   const loadDudiAndPlotingData = (dudiName: string, masterDudi?: Dudi) => {
     const resolvedName = masterDudi?.nama_dudi || dudiName;
     setDudiInput(resolvedName);
     lastLoadedDudiRef.current = canonicalizeDudiName(resolvedName);
+    setNarasiPengantar((prev) =>
+      prev.includes('[Nama DUDI]') && resolvedName.trim()
+        ? prev.replace(/\[Nama DUDI\]/g, resolvedName.trim())
+        : prev
+    );
 
     if (masterDudi) {
       setKotaDudi(masterDudi.kota_dudi || '');
@@ -824,6 +1003,30 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       if (!masterDudi?.kota_dudi && waves[0].kotaDudi) {
         setKotaDudi(waves[0].kotaDudi);
       }
+
+      if (jenisSurat === 'pengantar' && waves.length > 1) {
+        const byStart = new Map<string, PlotingWaveOption[]>();
+        waves.forEach((w) => {
+          const sk = normalizeIndoDateKey(w.tanggalAwal);
+          if (!sk) return;
+          const list = byStart.get(sk) || [];
+          list.push(w);
+          byStart.set(sk, list);
+        });
+        const firstSameStart = Array.from(byStart.entries()).find(([, list]) => list.length > 1);
+        if (firstSameStart) {
+          const [startKey, sameStartList] = firstSameStart;
+          const combinedKey = `${SAME_START_PREFIX}${startKey}`;
+          const totalUnique = new Set(sameStartList.flatMap((w) => w.siswaIds)).size;
+          applyCombinedPlotingWaves(sameStartList, combinedKey, resolvedName);
+          onNotify(
+            `Terdeteksi ${sameStartList.length} kelompok berangkat bersama (${sameStartList[0].tanggalAwal}) di ${resolvedName} (${totalUnique} siswa) — otomatis digabung menjadi 1 Surat Pengantar & 1 Lampiran.`,
+            'success'
+          );
+          return;
+        }
+      }
+
       applyPlotingWave(waves[0], resolvedName);
       onNotify(
         waves.length > 1
@@ -1034,20 +1237,34 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     return new Set(linked.map((l) => l.id));
   }, [editingSurat, lampiranList]);
 
-  // Multi-wave payload breakdown when "Semua Gelombang" is active for a DUDI with >1 active waves
+  // Multi-wave payload breakdown for combined waves ("Semua Gelombang", "SAME_START:", or editing combined SuratRecord)
   const allWavesPayloads = useMemo(() => {
-    if (
-      editingSurat ||
-      selectedWaveKey !== ALL_WAVES_KEY ||
-      activeDudiPlotingWaves.length <= 1
-    ) {
+    let targetWaves: PlotingWaveOption[] = [];
+    if (editingSurat) {
+      if (editingSubWaves.length > 1) {
+        targetWaves = editingSubWaves;
+      }
+    } else if (selectedWaveKey === ALL_WAVES_KEY && activeDudiPlotingWaves.length > 1) {
+      targetWaves = activeDudiPlotingWaves;
+    } else if (selectedWaveKey.startsWith(SAME_START_PREFIX)) {
+      const targetStartKey = selectedWaveKey.slice(SAME_START_PREFIX.length);
+      const matching = activeDudiPlotingWaves.filter(
+        (w) => normalizeIndoDateKey(w.tanggalAwal) === targetStartKey
+      );
+      if (matching.length > 1) {
+        targetWaves = matching;
+      }
+    }
+
+    if (targetWaves.length <= 1) {
       return [];
     }
+
     const waveAssignedIds = new Set<string>();
-    activeDudiPlotingWaves.forEach((w) => w.siswaIds.forEach((id) => waveAssignedIds.add(id)));
+    targetWaves.forEach((w) => w.siswaIds.forEach((id) => waveAssignedIds.add(id)));
     const extraManualStudents = selectedSiswaObjects.filter((s) => !waveAssignedIds.has(s.id));
 
-    return activeDudiPlotingWaves
+    return targetWaves
       .map((wave, idx) => {
         const waveSet = new Set(wave.siswaIds);
         const studentsInWave = selectedSiswaObjects.filter((s) => waveSet.has(s.id));
@@ -1069,6 +1286,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       .filter((item) => item.students.length > 0);
   }, [
     editingSurat,
+    editingSubWaves,
     selectedWaveKey,
     activeDudiPlotingWaves,
     selectedSiswaObjects,
@@ -1169,7 +1387,13 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   };
 
   // Build Live Preview Data (either Draft Aktif or Merged with Saved Waves for DUDI)
-  const { previewSuratRows, previewLampiranGroups, previewTotalPeserta } = useMemo(() => {
+  const {
+    previewSuratRows,
+    previewLampiranGroups,
+    previewTotalPeserta,
+    previewUnifiedLampiran,
+    previewNarasiPengantar,
+  } = useMemo(() => {
     if (previewMode === 'draft') {
       if (allWavesPayloads.length > 1) {
         const sRows: PreviewSuratRow[] = allWavesPayloads.map((wp, idx) => ({
@@ -1204,10 +1428,17 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
             periode_pkl: wp.wave.periodePkl,
           })),
         }));
+        const nonEmptyGroups = lGroups.filter((g) => g.participants.length > 0);
         return {
           previewSuratRows: sRows,
-          previewLampiranGroups: lGroups,
+          previewLampiranGroups: nonEmptyGroups,
           previewTotalPeserta: allWavesPayloads.reduce((acc, w) => acc + w.students.length, 0),
+          previewUnifiedLampiran:
+            nonEmptyGroups.length > 1 &&
+            (jenisSurat === 'pengantar' ||
+              selectedWaveKey.startsWith(SAME_START_PREFIX) ||
+              Boolean(editingSurat)),
+          previewNarasiPengantar: narasiPengantar,
         };
       }
 
@@ -1256,10 +1487,12 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         previewSuratRows: sRows,
         previewLampiranGroups: lGroups,
         previewTotalPeserta: draftParticipants.length,
+        previewUnifiedLampiran: false,
+        previewNarasiPengantar: narasiPengantar,
       };
     }
 
-    // Merged Mode: pull saved stage-isolated rows for same DUDI
+    // Merged Mode: pull saved stage-isolated rows for same DUDI (expanding combined rincian_kelompok)
     const targetDudiKey = normalizeText(dudiInput);
     const { suratRows: savedSurat, lampiranRows: savedLampiran } = resolveArchiveViewForDudi({
       dudiKey: targetDudiKey,
@@ -1268,22 +1501,62 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       lampiranList,
     });
 
-    const sRows: PreviewSuratRow[] = savedSurat.map((s) => {
+    const sRows: PreviewSuratRow[] = [];
+    const groups: PreviewLampiranGroup[] = [];
+    const groupMap = new Map<string, PreviewLampiranGroup>();
+
+    savedSurat.forEach((s) => {
+      if (Array.isArray(s.rincian_kelompok) && s.rincian_kelompok.length > 0) {
+        s.rincian_kelompok.forEach((rk, idx) => {
+          const matchingCount = savedLampiran.filter(
+            (l) =>
+              (!l.surat_id || l.surat_id === s.id) &&
+              normalizeText(l.gel_pkl) === normalizeText(rk.gel_pkl) &&
+              normalizeIndoDateKey(l.tanggal_awal_pkl) ===
+                normalizeIndoDateKey(rk.tanggal_awal_pkl) &&
+              normalizeIndoDateKey(l.tanggal_akhir_pkl) ===
+                normalizeIndoDateKey(rk.tanggal_akhir_pkl)
+          ).length;
+          sRows.push({
+            id: `${s.id}_rk_${rk.id || idx}`,
+            jumlah: matchingCount > 0 ? matchingCount : rk.jumlah,
+            tanggal_awal_pkl: rk.tanggal_awal_pkl,
+            tanggal_akhir_pkl: rk.tanggal_akhir_pkl,
+            program_keahlian: rk.program_keahlian || s.program_keahlian,
+            gel_pkl: rk.gel_pkl,
+          });
+          const gKey = `${normalizeText(rk.gel_pkl)}|${normalizeIndoDateKey(
+            rk.tanggal_awal_pkl
+          )}|${normalizeIndoDateKey(rk.tanggal_akhir_pkl)}`;
+          if (!groupMap.has(gKey)) {
+            const g: PreviewLampiranGroup = {
+              key: gKey,
+              gel_pkl: rk.gel_pkl,
+              periode_pkl:
+                rk.periode_pkl ||
+                estimatePeriodeFromDates(rk.tanggal_awal_pkl, rk.tanggal_akhir_pkl) ||
+                s.periode_pkl,
+              tanggal_awal_pkl: rk.tanggal_awal_pkl,
+              tanggal_akhir_pkl: rk.tanggal_akhir_pkl,
+              participants: [],
+            };
+            groupMap.set(gKey, g);
+            groups.push(g);
+          }
+        });
+        return;
+      }
+
       const count = countMatchingLampiran(s, savedLampiran, jenisSurat);
-      return {
+      sRows.push({
         id: s.id,
         jumlah: count > 0 ? count : s.jumlah_siswa_perkelompok,
         tanggal_awal_pkl: s.tanggal_awal_pkl,
         tanggal_akhir_pkl: s.tanggal_akhir_pkl,
         program_keahlian: s.program_keahlian,
         gel_pkl: s.gel_pkl,
-      };
-    });
+      });
 
-    const groups: PreviewLampiranGroup[] = [];
-    const groupMap = new Map<string, PreviewLampiranGroup>();
-
-    savedSurat.forEach((s) => {
       const key = `${normalizeText(s.gel_pkl)}|${normalizeIndoDateKey(
         s.tanggal_awal_pkl
       )}|${normalizeIndoDateKey(s.tanggal_akhir_pkl)}`;
@@ -1321,15 +1594,25 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       g.participants.push(p);
     });
 
+    const nonEmptyGroups = groups.filter((g) => g.participants.length > 0);
     const total =
       savedLampiran.length > 0
         ? savedLampiran.length
         : sRows.reduce((acc, r) => acc + (Number(r.jumlah) || 0), 0);
+    const hasCombinedRecord = savedSurat.some(
+      (s) => Array.isArray(s.rincian_kelompok) && s.rincian_kelompok.length > 1
+    );
+    const savedNarasi = savedSurat.find((s) => Boolean(s.narasi_pembuka?.trim()))?.narasi_pembuka;
 
     return {
       previewSuratRows: sRows,
-      previewLampiranGroups: groups.filter((g) => g.participants.length > 0),
+      previewLampiranGroups: nonEmptyGroups,
       previewTotalPeserta: total,
+      previewUnifiedLampiran:
+        jenisSurat === 'pengantar' &&
+        nonEmptyGroups.length > 1 &&
+        (hasCombinedRecord || savedSurat.length <= 1),
+      previewNarasiPengantar: savedNarasi || narasiPengantar,
     };
   }, [
     allWavesPayloads,
@@ -1345,11 +1628,197 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     jenisSurat,
     suratList,
     lampiranList,
+    selectedWaveKey,
+    editingSurat,
+    narasiPengantar,
   ]);
 
   const executeSaveToDatabase = () => {
     if (!dudiInput.trim() || selectedSiswaObjects.length === 0) return;
 
+    const isPromotingPermohonanToNewPengantar =
+      Boolean(editingSurat) &&
+      inferSuratStage(editingSurat!) === 'permohonan' &&
+      jenisSurat === 'pengantar';
+
+    const shouldCombineIntoSingleSurat =
+      allWavesPayloads.length > 1 &&
+      (jenisSurat === 'pengantar' ||
+        selectedWaveKey.startsWith(SAME_START_PREFIX) ||
+        Boolean(editingSurat));
+
+    // Case 1: Combined Multi-Group -> Save as 1 SINGLE SuratRecord + 1 Unified Lampiran batch
+    if (shouldCombineIntoSingleSurat) {
+      const targetSuratId =
+        editingSurat && !isPromotingPermohonanToNewPengantar
+          ? editingSurat.id
+          : generateUid('surat');
+
+      let runningLampNo = getNextNumber(lampiranList);
+      const unifiedLampiran: LampiranRecord[] = [];
+      const rincianKelompok: SuratKelompokItem[] = [];
+
+      allWavesPayloads.forEach((wp, idx) => {
+        rincianKelompok.push({
+          id: wp.wave.key || `kel_${idx + 1}`,
+          jumlah: wp.students.length,
+          tanggal_awal_pkl: wp.wave.tanggalAwal,
+          tanggal_akhir_pkl: wp.wave.tanggalAkhir,
+          program_keahlian: wp.programKeahlian,
+          gel_pkl: wp.wave.gelPkl,
+          periode_pkl: wp.wave.periodePkl,
+        });
+        wp.students.forEach((s) => {
+          unifiedLampiran.push({
+            id: generateUid('lamp'),
+            no: runningLampNo++,
+            gel_pkl: wp.wave.gelPkl,
+            nama_siswa: s.nama_siswa,
+            nipd: s.nipd,
+            ttl: s.ttl,
+            alamat: s.alamat,
+            jk: s.jk,
+            jurusan: s.jurusan,
+            rombel: s.rombel,
+            dudi: dudiInput,
+            kota_dudi: kotaDudi,
+            tanggal_awal_pkl: wp.wave.tanggalAwal,
+            tanggal_akhir_pkl: wp.wave.tanggalAkhir,
+            periode_pkl: wp.wave.periodePkl,
+            jenis_surat: jenisSurat,
+            surat_id: targetSuratId,
+          });
+        });
+      });
+
+      const sortedStarts = [...allWavesPayloads].sort((a, b) => {
+        const sa = parseIndoDate(a.wave.tanggalAwal)?.getTime() ?? 0;
+        const sb = parseIndoDate(b.wave.tanggalAwal)?.getTime() ?? 0;
+        return sa - sb;
+      });
+      const sortedEnds = [...allWavesPayloads].sort((a, b) => {
+        const ea = parseIndoDate(a.wave.tanggalAkhir)?.getTime() ?? 0;
+        const eb = parseIndoDate(b.wave.tanggalAkhir)?.getTime() ?? 0;
+        return ea - eb;
+      });
+      const earliestStart = sortedStarts[0]?.wave.tanggalAwal || tanggalAwal;
+      const latestEnd = sortedEnds[sortedEnds.length - 1]?.wave.tanggalAkhir || tanggalAkhir;
+      const combinedGels = Array.from(
+        new Set(allWavesPayloads.map((wp) => wp.wave.gelPkl).filter(Boolean))
+      ).join(', ');
+      const allSelectedJurusans = detectOfficialJurusansFromStudents(
+        allWavesPayloads.flatMap((wp) => wp.students)
+      );
+      const combinedProgramKeahlian =
+        allSelectedJurusans.length > 0
+          ? formatProgramKeahlianSelections(allSelectedJurusans)
+          : programKeahlian;
+
+      const firstPermLookup =
+        jenisSurat === 'pengantar'
+          ? allWavesPayloads
+              .map(
+                (wp) =>
+                  findPermohonanSourceForPengantar({
+                    dudi: dudiInput,
+                    gelPkl: wp.wave.gelPkl,
+                    tanggalAwal: wp.wave.tanggalAwal,
+                    tanggalAkhir: wp.wave.tanggalAkhir,
+                    suratList,
+                    lampiranList,
+                    siswaList,
+                  }).sourceSurat
+              )
+              .find((s) => Boolean(s)) || null
+          : null;
+
+      if (editingSurat && !isPromotingPermohonanToNewPengantar) {
+        const updatedSurat: SuratRecord = {
+          ...editingSurat,
+          jenis_surat: jenisSurat,
+          gel_pkl: combinedGels || gelPkl,
+          tanggal_surat_permohonan:
+            jenisSurat === 'permohonan'
+              ? tanggalSuratFull
+              : editingSurat.tanggal_surat_permohonan || `${tempatSurat}, 2 Juli 2026`,
+          nomor_surat_permohonan:
+            jenisSurat === 'permohonan'
+              ? nomorSurat
+              : editingSurat.nomor_surat_permohonan || '400.14.5/.../101.6.16.9/2026',
+          tanggal_surat_pengantar:
+            jenisSurat === 'pengantar'
+              ? tanggalSuratFull
+              : editingSurat.tanggal_surat_pengantar || `${tempatSurat}, 30 November 2026`,
+          nomor_surat_pengantar:
+            jenisSurat === 'pengantar'
+              ? nomorSurat
+              : editingSurat.nomor_surat_pengantar || '400.14.5/.../101.6.16.9/2026',
+          cq_jabatan: cqJabatan,
+          dudi: dudiInput,
+          kota_dudi: kotaDudi,
+          jumlah_siswa_perkelompok: unifiedLampiran.length,
+          tanggal_awal_pkl: earliestStart,
+          tanggal_akhir_pkl: latestEnd,
+          program_keahlian: combinedProgramKeahlian,
+          periode_pkl: allWavesPayloads[0]?.wave.periodePkl || periodePkl,
+          rincian_kelompok: rincianKelompok,
+          ...(jenisSurat === 'pengantar' ? { narasi_pembuka: narasiPengantar } : {}),
+        };
+        onUpdateBatch(editingSurat, updatedSurat, unifiedLampiran);
+        onNotify(
+          `Surat gabungan #${editingSurat.no} (${combinedGels} · ${unifiedLampiran.length} peserta) untuk ${dudiInput} berhasil diperbarui.`,
+          'success'
+        );
+        return;
+      }
+
+      const permRef =
+        firstPermLookup || (isPromotingPermohonanToNewPengantar ? editingSurat : null);
+      const nextSuratNo = getNextNumber(suratList);
+      const combinedSurat: SuratRecord = {
+        id: targetSuratId,
+        no: nextSuratNo,
+        jenis_surat: jenisSurat,
+        gel_pkl: combinedGels || gelPkl,
+        tanggal_surat_permohonan:
+          jenisSurat === 'permohonan'
+            ? tanggalSuratFull
+            : permRef?.tanggal_surat_permohonan || `${tempatSurat}, 2 Juli 2026`,
+        nomor_surat_permohonan:
+          jenisSurat === 'permohonan'
+            ? nomorSurat
+            : permRef?.nomor_surat_permohonan || '400.14.5/.../101.6.16.9/2026',
+        tanggal_surat_pengantar:
+          jenisSurat === 'pengantar' ? tanggalSuratFull : `${tempatSurat}, 30 November 2026`,
+        nomor_surat_pengantar:
+          jenisSurat === 'pengantar' ? nomorSurat : '400.14.5/.../101.6.16.9/2026',
+        cq_jabatan: cqJabatan,
+        dudi: dudiInput,
+        kota_dudi: kotaDudi,
+        jumlah_siswa_perkelompok: unifiedLampiran.length,
+        tanggal_awal_pkl: earliestStart,
+        tanggal_akhir_pkl: latestEnd,
+        program_keahlian: combinedProgramKeahlian,
+        periode_pkl: allWavesPayloads[0]?.wave.periodePkl || periodePkl,
+        rincian_kelompok: rincianKelompok,
+        ...(jenisSurat === 'pengantar' ? { narasi_pembuka: narasiPengantar } : {}),
+      };
+
+      onSaveBatch(combinedSurat, unifiedLampiran);
+      if (isPromotingPermohonanToNewPengantar) {
+        onCancelEdit();
+      }
+      onClearPlotingPrefill?.();
+      onNotify(
+        `1 Surat ${
+          jenisSurat === 'permohonan' ? 'Permohonan' : 'Pengantar'
+        } gabungan (${rincianKelompok.length} kelompok · ${unifiedLampiran.length} peserta) untuk ${dudiInput} berhasil disimpan.`,
+        'success'
+      );
+      return;
+    }
+
+    // Case 2: Multi-wave Permohonan "Semua Gelombang" -> Save separate Surat Permohonan per wave
     if (!editingSurat && allWavesPayloads.length > 1 && onSaveBatchList) {
       let runningSuratNo = getNextNumber(suratList);
       let runningLampNo = getNextNumber(lampiranList);
@@ -1357,36 +1826,15 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
       const batches = allWavesPayloads.map((wp) => {
         const targetId = generateUid('surat');
-        const permLookup =
-          jenisSurat === 'pengantar'
-            ? findPermohonanSourceForPengantar({
-                dudi: dudiInput,
-                gelPkl: wp.wave.gelPkl,
-                tanggalAwal: wp.wave.tanggalAwal,
-                tanggalAkhir: wp.wave.tanggalAkhir,
-                suratList,
-                lampiranList,
-                siswaList,
-              }).sourceSurat
-            : null;
-
         const suratRecord: SuratRecord = {
           id: targetId,
           no: runningSuratNo++,
           jenis_surat: jenisSurat,
           gel_pkl: wp.wave.gelPkl,
-          tanggal_surat_permohonan:
-            jenisSurat === 'permohonan'
-              ? tanggalSuratFull
-              : permLookup?.tanggal_surat_permohonan || `${tempatSurat}, 2 Juli 2026`,
-          nomor_surat_permohonan:
-            jenisSurat === 'permohonan'
-              ? nomorSurat
-              : permLookup?.nomor_surat_permohonan || '400.14.5/.../101.6.16.9/2026',
-          tanggal_surat_pengantar:
-            jenisSurat === 'pengantar' ? tanggalSuratFull : `${tempatSurat}, 30 November 2026`,
-          nomor_surat_pengantar:
-            jenisSurat === 'pengantar' ? nomorSurat : '400.14.5/.../101.6.16.9/2026',
+          tanggal_surat_permohonan: tanggalSuratFull,
+          nomor_surat_permohonan: nomorSurat,
+          tanggal_surat_pengantar: `${tempatSurat}, 30 November 2026`,
+          nomor_surat_pengantar: '400.14.5/.../101.6.16.9/2026',
           cq_jabatan: cqJabatan,
           dudi: dudiInput,
           kota_dudi: kotaDudi,
@@ -1423,19 +1871,13 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       onSaveBatchList(batches);
       onClearPlotingPrefill?.();
       onNotify(
-        `${batches.length} arsip Surat ${
-          jenisSurat === 'permohonan' ? 'Permohonan' : 'Pengantar'
-        } (${totalSavedStudents} peserta) untuk ${dudiInput} berhasil disimpan.`,
+        `${batches.length} arsip Surat Permohonan (${totalSavedStudents} peserta) untuk ${dudiInput} berhasil disimpan.`,
         'success'
       );
       return;
     }
 
-    const isPromotingPermohonanToNewPengantar =
-      Boolean(editingSurat) &&
-      inferSuratStage(editingSurat!) === 'permohonan' &&
-      jenisSurat === 'pengantar';
-
+    // Case 3: Single group / standard edit or new save
     const targetSuratId =
       editingSurat && !isPromotingPermohonanToNewPengantar
         ? editingSurat.id
@@ -1463,8 +1905,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     }));
 
     if (editingSurat && !isPromotingPermohonanToNewPengantar) {
+      const baseEdit = { ...editingSurat };
+      delete baseEdit.rincian_kelompok;
       const updatedSurat: SuratRecord = {
-        ...editingSurat,
+        ...baseEdit,
         jenis_surat: jenisSurat,
         gel_pkl: gelPkl,
         tanggal_surat_permohonan:
@@ -1491,6 +1935,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         tanggal_akhir_pkl: tanggalAkhir,
         program_keahlian: programKeahlian,
         periode_pkl: periodePkl,
+        ...(jenisSurat === 'pengantar' ? { narasi_pembuka: narasiPengantar } : {}),
       };
 
       onUpdateBatch(editingSurat, updatedSurat, newLampiran);
@@ -1530,6 +1975,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       tanggal_akhir_pkl: tanggalAkhir,
       program_keahlian: programKeahlian,
       periode_pkl: periodePkl,
+      ...(jenisSurat === 'pengantar' ? { narasi_pembuka: narasiPengantar } : {}),
     };
 
     onSaveBatch(newSurat, newLampiran);
@@ -1805,6 +2251,50 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                     className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md font-mono-tabular focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                   />
                 </div>
+
+                {jenisSurat === 'pengantar' && (
+                  <div className="sm:col-span-12 pt-2 border-t border-slate-100 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="block text-xs font-medium text-slate-700">
+                        Narasi Pembuka Surat Pengantar (Dasar Surat / Email Balasan)
+                      </label>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleApplyNarasiPreset('default')}
+                          className="px-2 py-0.5 text-[10.5px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded cursor-pointer"
+                        >
+                          Default (Umum)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleApplyNarasiPreset('surat_balasan')}
+                          className="px-2 py-0.5 text-[10.5px] font-medium text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded cursor-pointer"
+                        >
+                          Dasar Surat Balasan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleApplyNarasiPreset('balasan_email')}
+                          className="px-2 py-0.5 text-[10.5px] font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded cursor-pointer"
+                        >
+                          Dasar Balasan Email
+                        </button>
+                      </div>
+                    </div>
+                    <textarea
+                      rows={4}
+                      value={narasiPengantar}
+                      onChange={(e) => setNarasiPengantar(e.target.value)}
+                      placeholder="Tuliskan paragraf pembuka Surat Pengantar PKL..."
+                      className="w-full px-3 py-2 text-xs leading-relaxed bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                    />
+                    <p className="text-[10.5px] text-slate-500">
+                      Ubah bebas sesuai surat balasan / konfirmasi email DUDI. Teks langsung tampil di
+                      preview dan tersimpan saat menekan Simpan.
+                    </p>
+                  </div>
+                )}
               </div>
             </section>
 
@@ -1965,7 +2455,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                         <div className="flex items-center justify-between gap-2 text-[11px] text-blue-950">
                           <span className="font-semibold inline-flex items-center gap-1.5">
                             <Layers className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-                            Pilih Gelombang / Periode Ploting ({activeDudiPlotingWaves.length}{' '}
+                            Pilih Gelombang / Gabung Kelompok Ploting ({activeDudiPlotingWaves.length}{' '}
                             Gelombang Aktif)
                           </span>
                         </div>
@@ -1987,6 +2477,26 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                               </button>
                             );
                           })}
+                          {sameStartWaveGroups.map((sg) => {
+                            const isActive = selectedWaveKey === sg.key;
+                            return (
+                              <button
+                                key={sg.key}
+                                type="button"
+                                onClick={() =>
+                                  applyCombinedPlotingWaves(sg.waves, sg.key, dudiInput)
+                                }
+                                className={`px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors cursor-pointer ${
+                                  isActive
+                                    ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
+                                    : 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
+                                }`}
+                              >
+                                Gabung Berangkat Bersama · {sg.tanggalAwal} ({sg.uniqueSiswaCount}{' '}
+                                Siswa)
+                              </button>
+                            );
+                          })}
                           <button
                             type="button"
                             onClick={() => applyAllPlotingWaves(activeDudiPlotingWaves)}
@@ -1996,16 +2506,28 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                                 : 'bg-white text-blue-800 border-blue-300 hover:bg-blue-100'
                             }`}
                           >
-                            Semua Gelombang (
+                            Semua Gelombang / Gabung Berangkat Bersama (
                             {new Set(activeDudiPlotingWaves.flatMap((w) => w.siswaIds)).size}{' '}
                             Siswa)
                           </button>
                         </div>
-                        {selectedWaveKey === ALL_WAVES_KEY && (
+                        {(selectedWaveKey === ALL_WAVES_KEY ||
+                          selectedWaveKey.startsWith(SAME_START_PREFIX)) && (
                           <div className="text-[10.5px] text-blue-800 leading-snug">
-                            Mode <strong>Semua Gelombang</strong>: setiap gelombang mempertahankan
-                            rentang tanggal &amp; daftar siswanya masing-masing pada surat &amp;
-                            lampiran.
+                            {jenisSurat === 'pengantar' ||
+                            selectedWaveKey.startsWith(SAME_START_PREFIX) ? (
+                              <>
+                                Mode <strong>Gabung Berangkat Bersama</strong>: seluruh kelompok
+                                disatukan ke <strong>1 Surat Pengantar</strong> &amp;{' '}
+                                <strong>1 Lampiran berurut (1..N)</strong> sambil mempertahankan
+                                durasi &amp; gelombang masing-masing siswa.
+                              </>
+                            ) : (
+                              <>
+                                Mode <strong>Semua Gelombang</strong>: setiap gelombang mempertahankan
+                                rentang tanggal &amp; daftar siswanya masing-masing.
+                              </>
+                            )}
                           </div>
                         )}
                       </div>
@@ -2426,6 +2948,8 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
             totalPeserta={previewTotalPeserta}
             suratRows={previewSuratRows}
             lampiranGroups={previewLampiranGroups}
+            narasiPengantar={jenisSurat === 'pengantar' ? previewNarasiPengantar : undefined}
+            unifiedLampiranTable={previewUnifiedLampiran}
           />
         </div>
       </div>

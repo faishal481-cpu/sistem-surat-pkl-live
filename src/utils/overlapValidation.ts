@@ -160,6 +160,19 @@ export function getEffectivePlacementRecords(params: {
     if (inferSuratStage(s) === 'pengantar') {
       pengantarWaveKeys.add(getWaveKey(s));
       pengantarDudiGelKeys.add(`${normalizeText(s.dudi)}|${normalizeText(s.gel_pkl)}`);
+      if (Array.isArray(s.rincian_kelompok)) {
+        s.rincian_kelompok.forEach((rk) => {
+          pengantarWaveKeys.add(
+            getWaveKey({
+              dudi: s.dudi,
+              gel_pkl: rk.gel_pkl,
+              tanggal_awal_pkl: rk.tanggal_awal_pkl,
+              tanggal_akhir_pkl: rk.tanggal_akhir_pkl,
+            })
+          );
+          pengantarDudiGelKeys.add(`${normalizeText(s.dudi)}|${normalizeText(rk.gel_pkl)}`);
+        });
+      }
     }
   });
 

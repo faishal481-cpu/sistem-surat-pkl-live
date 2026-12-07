@@ -49,6 +49,7 @@ import {
 } from '../types';
 import { mergePlotingLists } from '../utils/dataMerge';
 import {
+  canonicalizeDudiName,
   findUnregisteredPlotingDudis,
   matchDudiWithMaster,
   UnregisteredPlotingDudiSummary,
@@ -64,6 +65,7 @@ import {
   computeChronologicalGelombang,
   detectOfficialJurusansFromStudents,
   estimatePeriodeFromDates,
+  formatProgramKeahlianSelections,
   generateUid,
   getNextNumber,
   isStandardGelombangLabel,
@@ -657,6 +659,27 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
         normalizeText(g.programKeahlian).includes(q)
     );
   }, [summaryStats.dudiGroups, rekapDudiSearch]);
+
+  const sameStartRekapSummaryMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { groupCount: number; totalSiswa: number; gelLabels: string[] }
+    >();
+    summaryStats.dudiGroups.forEach((g) => {
+      const dKey = canonicalizeDudiName(g.dudi) || normalizeText(g.dudi);
+      const startKey = normalizeIndoDateKey(g.tanggalAwal);
+      if (!dKey || !startKey) return;
+      const key = `${dKey}|${startKey}`;
+      const cur = map.get(key) || { groupCount: 0, totalSiswa: 0, gelLabels: [] };
+      cur.groupCount += 1;
+      cur.totalSiswa += g.records.length;
+      if (g.gelPkl && !cur.gelLabels.includes(g.gelPkl)) {
+        cur.gelLabels.push(g.gelPkl);
+      }
+      map.set(key, cur);
+    });
+    return map;
+  }, [summaryStats.dudiGroups]);
 
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
@@ -1312,6 +1335,103 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     }
   };
 
+  const buildSameStartPengantarFields = (params: {
+    dudi: string;
+    tanggalAwal: string;
+    fallbackTanggalAkhir: string;
+    fallbackGelPkl: string;
+    fallbackPeriodePkl: string;
+    fallbackProgramKeahlian: string;
+    fallbackSiswaIds: string[];
+  }) => {
+    const targetCanon = canonicalizeDudiName(params.dudi);
+    const targetNorm = normalizeText(params.dudi);
+    const targetStartKey = normalizeIndoDateKey(params.tanggalAwal);
+
+    const sameStartRecords = plotingList.filter((p) => {
+      if (!isPlotingActiveStatus(p.status)) return false;
+      const sameDudi =
+        (targetCanon && canonicalizeDudiName(p.dudi) === targetCanon) ||
+        normalizeText(p.dudi) === targetNorm;
+      if (!sameDudi) return false;
+      return normalizeIndoDateKey(p.tanggal_awal_pkl) === targetStartKey;
+    });
+
+    if (sameStartRecords.length === 0) {
+      return {
+        siswaIds: params.fallbackSiswaIds,
+        tanggalAkhir: params.fallbackTanggalAkhir,
+        gelPkl: params.fallbackGelPkl,
+        periodePkl: params.fallbackPeriodePkl,
+        programKeahlian: params.fallbackProgramKeahlian,
+      };
+    }
+
+    const waveBuckets = new Map<
+      string,
+      { gelPkl: string; tanggalAkhir: string; periodePkl: string }
+    >();
+    const matchedIds: string[] = [];
+    const matchedStudents: Siswa[] = [];
+
+    sameStartRecords.forEach((p) => {
+      const gel = (p.gel_pkl || 'Gel 1').trim() || 'Gel 1';
+      const wk = `${normalizeText(gel)}|${normalizeIndoDateKey(p.tanggal_akhir_pkl)}`;
+      if (!waveBuckets.has(wk)) {
+        waveBuckets.set(wk, {
+          gelPkl: gel,
+          tanggalAkhir: p.tanggal_akhir_pkl,
+          periodePkl:
+            p.periode_pkl ||
+            estimatePeriodeFromDates(p.tanggal_awal_pkl, p.tanggal_akhir_pkl) ||
+            params.fallbackPeriodePkl,
+        });
+      }
+      const s = siswaList.find(
+        (cand) => cand.id === p.siswa_id || matchesStudentIdentity(cand, p)
+      );
+      if (s && !matchedIds.includes(s.id)) {
+        matchedIds.push(s.id);
+        matchedStudents.push(s);
+      }
+    });
+
+    const sortedWaves = Array.from(waveBuckets.values()).sort((a, b) => {
+      const ea = parseIndoDate(a.tanggalAkhir)?.getTime() ?? 0;
+      const eb = parseIndoDate(b.tanggalAkhir)?.getTime() ?? 0;
+      if (ea !== eb) return ea - eb;
+      return compareIndoAlpha(a.gelPkl, b.gelPkl);
+    });
+
+    if (sortedWaves.length <= 1) {
+      return {
+        siswaIds: matchedIds.length > 0 ? matchedIds : params.fallbackSiswaIds,
+        tanggalAkhir: sortedWaves[0]?.tanggalAkhir || params.fallbackTanggalAkhir,
+        gelPkl: sortedWaves[0]?.gelPkl || params.fallbackGelPkl,
+        periodePkl: sortedWaves[0]?.periodePkl || params.fallbackPeriodePkl,
+        programKeahlian: params.fallbackProgramKeahlian,
+      };
+    }
+
+    const detected = detectOfficialJurusansFromStudents(matchedStudents);
+    const combinedProgram =
+      detected.length > 0
+        ? formatProgramKeahlianSelections(detected)
+        : params.fallbackProgramKeahlian;
+    const combinedGels = Array.from(
+      new Set(sortedWaves.map((w) => w.gelPkl).filter(Boolean))
+    ).join(', ');
+    const maxEnd = sortedWaves[sortedWaves.length - 1]?.tanggalAkhir || params.fallbackTanggalAkhir;
+
+    return {
+      siswaIds: matchedIds.length > 0 ? matchedIds : params.fallbackSiswaIds,
+      tanggalAkhir: maxEnd,
+      gelPkl: combinedGels || params.fallbackGelPkl,
+      periodePkl: sortedWaves[0]?.periodePkl || params.fallbackPeriodePkl,
+      programKeahlian: combinedProgram,
+    };
+  };
+
   const handleTriggerLetterFromGroup = (
     group: DudiDateGroupSummary,
     jenisSurat: JenisSurat
@@ -1324,6 +1444,32 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
               siswaList.find((s) => matchesStudentIdentity(s, r))?.id || ''
           )
           .filter(Boolean);
+
+    if (jenisSurat === 'pengantar') {
+      const combined = buildSameStartPengantarFields({
+        dudi: group.dudi,
+        tanggalAwal: group.tanggalAwal,
+        fallbackTanggalAkhir: group.tanggalAkhir,
+        fallbackGelPkl: group.gelPkl,
+        fallbackPeriodePkl: group.periodePkl,
+        fallbackProgramKeahlian: group.programKeahlian,
+        fallbackSiswaIds: matchedIds,
+      });
+      onCreateLetterFromPloting({
+        jenisSurat,
+        dudi: group.dudi,
+        kotaDudi: group.kotaDudi,
+        cqJabatan: group.cqJabatan,
+        programKeahlian: combined.programKeahlian,
+        tanggalAwal: group.tanggalAwal,
+        tanggalAkhir: combined.tanggalAkhir,
+        periodePkl: combined.periodePkl,
+        gelPkl: combined.gelPkl,
+        siswaIds: combined.siswaIds,
+        combineSameStartPengantar: true,
+      });
+      return;
+    }
 
     onCreateLetterFromPloting({
       jenisSurat,
@@ -1365,20 +1511,50 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
     const masterDudi = dudiList.find(
       (d) => normalizeText(d.nama_dudi) === normalizeText(record.dudi)
     );
+    const fallbackPeriode =
+      record.periode_pkl ||
+      estimatePeriodeFromDates(record.tanggal_awal_pkl, record.tanggal_akhir_pkl) ||
+      'Periode 3 (tiga) bulan';
+    const fallbackProgram = record.program_keahlian || record.jurusan || '';
+    const fallbackGel = record.gel_pkl || 'Gel 1';
+
+    if (jenisSurat === 'pengantar') {
+      const combined = buildSameStartPengantarFields({
+        dudi: record.dudi,
+        tanggalAwal: record.tanggal_awal_pkl,
+        fallbackTanggalAkhir: record.tanggal_akhir_pkl,
+        fallbackGelPkl: fallbackGel,
+        fallbackPeriodePkl: fallbackPeriode,
+        fallbackProgramKeahlian: fallbackProgram,
+        fallbackSiswaIds: matchedIds,
+      });
+      onCreateLetterFromPloting({
+        jenisSurat,
+        dudi: record.dudi,
+        kotaDudi: record.kota_dudi || masterDudi?.kota_dudi || '',
+        cqJabatan: record.cq_jabatan || masterDudi?.cq_jabatan || 'HRD Manager',
+        programKeahlian: combined.programKeahlian,
+        tanggalAwal: record.tanggal_awal_pkl,
+        tanggalAkhir: combined.tanggalAkhir,
+        periodePkl: combined.periodePkl,
+        gelPkl: combined.gelPkl,
+        siswaIds: combined.siswaIds,
+        combineSameStartPengantar: true,
+      });
+      setModalOpen(false);
+      return;
+    }
 
     onCreateLetterFromPloting({
       jenisSurat,
       dudi: record.dudi,
       kotaDudi: record.kota_dudi || masterDudi?.kota_dudi || '',
       cqJabatan: record.cq_jabatan || masterDudi?.cq_jabatan || 'HRD Manager',
-      programKeahlian: record.program_keahlian || record.jurusan || '',
+      programKeahlian: fallbackProgram,
       tanggalAwal: record.tanggal_awal_pkl,
       tanggalAkhir: record.tanggal_akhir_pkl,
-      periodePkl:
-        record.periode_pkl ||
-        estimatePeriodeFromDates(record.tanggal_awal_pkl, record.tanggal_akhir_pkl) ||
-        'Periode 3 (tiga) bulan',
-      gelPkl: record.gel_pkl || 'Gel 1',
+      periodePkl: fallbackPeriode,
+      gelPkl: fallbackGel,
       siswaIds: matchedIds,
     });
     setModalOpen(false);
@@ -2536,66 +2712,86 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
                   </button>
                 </div>
               ) : (
-                filteredRekapDudiGroups.map((group) => (
-                  <div
-                    key={group.key}
-                    className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-bold text-slate-900">{group.dudi}</span>
-                        {group.kotaDudi && (
-                          <span className="text-[11px] text-slate-500">· {group.kotaDudi}</span>
-                        )}
-                        <span className="text-[11px] font-mono-tabular text-blue-800 font-semibold">
-                          · {group.records.length} siswa
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-600 mt-0.5 flex flex-wrap items-center gap-2 font-mono-tabular">
-                        <span>
-                          {group.tanggalAwal} s/d {group.tanggalAkhir}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>{group.gelPkl}</span>
-                        <span aria-hidden="true">·</span>
-                        <span
-                          className={
-                            group.hasPengantar
-                              ? 'text-emerald-700 font-semibold font-sans'
+                filteredRekapDudiGroups.map((group) => {
+                  const sameStartKey = `${
+                    canonicalizeDudiName(group.dudi) || normalizeText(group.dudi)
+                  }|${normalizeIndoDateKey(group.tanggalAwal)}`;
+                  const sameStartInfo = sameStartRekapSummaryMap.get(sameStartKey);
+                  const hasSameStartPeers = (sameStartInfo?.groupCount || 0) > 1;
+                  return (
+                    <div
+                      key={group.key}
+                      className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-bold text-slate-900">{group.dudi}</span>
+                          {group.kotaDudi && (
+                            <span className="text-[11px] text-slate-500">· {group.kotaDudi}</span>
+                          )}
+                          <span className="text-[11px] font-mono-tabular text-blue-800 font-semibold">
+                            · {group.records.length} siswa
+                          </span>
+                          {hasSameStartPeers && sameStartInfo && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold bg-blue-50 text-blue-800 border border-blue-200 rounded">
+                              Berangkat bersama ({sameStartInfo.gelLabels.join(' + ')} ·{' '}
+                              {sameStartInfo.totalSiswa} siswa)
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-slate-600 mt-0.5 flex flex-wrap items-center gap-2 font-mono-tabular">
+                          <span>
+                            {group.tanggalAwal} s/d {group.tanggalAkhir}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>{group.gelPkl}</span>
+                          <span aria-hidden="true">·</span>
+                          <span
+                            className={
+                              group.hasPengantar
+                                ? 'text-emerald-700 font-semibold font-sans'
+                                : group.hasPermohonan
+                                  ? 'text-amber-700 font-semibold font-sans'
+                                  : 'text-blue-700 font-semibold font-sans'
+                            }
+                          >
+                            {group.hasPengantar
+                              ? 'Status: Aktif / Pengantar'
                               : group.hasPermohonan
-                                ? 'text-amber-700 font-semibold font-sans'
-                                : 'text-blue-700 font-semibold font-sans'
-                          }
+                                ? 'Status: Permohonan'
+                                : 'Status: Rencana'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleTriggerLetterFromGroup(group, 'permohonan')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded transition-colors cursor-pointer whitespace-nowrap"
                         >
-                          {group.hasPengantar
-                            ? 'Status: Aktif / Pengantar'
-                            : group.hasPermohonan
-                              ? 'Status: Permohonan'
-                              : 'Status: Rencana'}
-                        </span>
+                          <FilePlus2 className="w-3 h-3" />
+                          Buat Surat Permohonan
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleTriggerLetterFromGroup(group, 'pengantar')}
+                          title={
+                            hasSameStartPeers && sameStartInfo
+                              ? `Gabung ${sameStartInfo.groupCount} kelompok (${sameStartInfo.totalSiswa} siswa) yang berangkat ${group.tanggalAwal} ke dalam 1 Surat Pengantar & 1 Lampiran`
+                              : 'Buat Surat Pengantar PKL'
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <FilePlus2 className="w-3 h-3" />
+                          {hasSameStartPeers && sameStartInfo
+                            ? `Buat Surat Pengantar (Gabung ${sameStartInfo.totalSiswa})`
+                            : 'Buat Surat Pengantar'}
+                        </button>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleTriggerLetterFromGroup(group, 'permohonan')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <FilePlus2 className="w-3 h-3" />
-                        Buat Surat Permohonan
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleTriggerLetterFromGroup(group, 'pengantar')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded transition-colors cursor-pointer whitespace-nowrap"
-                      >
-                        <FilePlus2 className="w-3 h-3" />
-                        Buat Surat Pengantar
-                      </button>
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>

@@ -21,6 +21,7 @@ import {
 import {
   compareIndoAlpha,
   countMatchingLampiran,
+  estimatePeriodeFromDates,
   normalizeIndoDateKey,
   normalizeText,
   resolveArchiveViewForDudi,
@@ -172,18 +173,43 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
       : primarySurat?.nomor_surat_pengantar || '400.14.5/.../101.6.16.9/2026';
 
   const previewSuratRows = useMemo<PreviewSuratRow[]>(() => {
-    return dudiSuratRows.map((row) => {
+    const rows: PreviewSuratRow[] = [];
+    dudiSuratRows.forEach((row) => {
+      if (Array.isArray(row.rincian_kelompok) && row.rincian_kelompok.length > 0) {
+        row.rincian_kelompok.forEach((rk, idx) => {
+          const matchedCount = dudiLampiranRows.filter(
+            (l) =>
+              (!l.surat_id || l.surat_id === row.id) &&
+              normalizeText(l.gel_pkl) === normalizeText(rk.gel_pkl) &&
+              normalizeIndoDateKey(l.tanggal_awal_pkl) ===
+                normalizeIndoDateKey(rk.tanggal_awal_pkl) &&
+              normalizeIndoDateKey(l.tanggal_akhir_pkl) ===
+                normalizeIndoDateKey(rk.tanggal_akhir_pkl)
+          ).length;
+          rows.push({
+            id: `${row.id}_rk_${rk.id || idx}`,
+            jumlah: matchedCount > 0 ? matchedCount : rk.jumlah,
+            tanggal_awal_pkl: rk.tanggal_awal_pkl,
+            tanggal_akhir_pkl: rk.tanggal_akhir_pkl,
+            program_keahlian: rk.program_keahlian || row.program_keahlian,
+            gel_pkl: rk.gel_pkl,
+          });
+        });
+        return;
+      }
+
       const matchedCount = countMatchingLampiran(row, dudiLampiranRows, jenisSurat);
       const jumlah = matchedCount > 0 ? matchedCount : row.jumlah_siswa_perkelompok;
-      return {
+      rows.push({
         id: row.id,
         jumlah,
         tanggal_awal_pkl: row.tanggal_awal_pkl,
         tanggal_akhir_pkl: row.tanggal_akhir_pkl,
         program_keahlian: row.program_keahlian,
         gel_pkl: row.gel_pkl,
-      };
+      });
     });
+    return rows;
   }, [dudiSuratRows, dudiLampiranRows, jenisSurat]);
 
   const totalPesertaDudi = useMemo(() => {
@@ -196,6 +222,30 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
     const groupMap = new Map<string, PreviewLampiranGroup>();
 
     dudiSuratRows.forEach((s) => {
+      if (Array.isArray(s.rincian_kelompok) && s.rincian_kelompok.length > 0) {
+        s.rincian_kelompok.forEach((rk) => {
+          const gKey = `${normalizeText(rk.gel_pkl)}|${normalizeIndoDateKey(
+            rk.tanggal_awal_pkl
+          )}|${normalizeIndoDateKey(rk.tanggal_akhir_pkl)}`;
+          if (!groupMap.has(gKey)) {
+            const g: PreviewLampiranGroup = {
+              key: gKey,
+              gel_pkl: rk.gel_pkl,
+              periode_pkl:
+                rk.periode_pkl ||
+                estimatePeriodeFromDates(rk.tanggal_awal_pkl, rk.tanggal_akhir_pkl) ||
+                s.periode_pkl,
+              tanggal_awal_pkl: rk.tanggal_awal_pkl,
+              tanggal_akhir_pkl: rk.tanggal_akhir_pkl,
+              participants: [],
+            };
+            groupMap.set(gKey, g);
+            groups.push(g);
+          }
+        });
+        return;
+      }
+
       const key = `${normalizeText(s.gel_pkl)}|${normalizeIndoDateKey(
         s.tanggal_awal_pkl
       )}|${normalizeIndoDateKey(s.tanggal_akhir_pkl)}`;
@@ -235,6 +285,22 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
 
     return groups.filter((g) => g.participants.length > 0);
   }, [dudiSuratRows, dudiLampiranRows]);
+
+  const isUnifiedPengantar = useMemo(() => {
+    if (jenisSurat !== 'pengantar' || lampiranGroups.length <= 1) return false;
+    const hasCombinedRincian = dudiSuratRows.some(
+      (s) => Array.isArray(s.rincian_kelompok) && s.rincian_kelompok.length > 1
+    );
+    const uniqueNomorCount = new Set(
+      dudiSuratRows.map((s) => (s.nomor_surat_pengantar || '').trim()).filter(Boolean)
+    ).size;
+    return hasCombinedRincian || uniqueNomorCount <= 1;
+  }, [jenisSurat, lampiranGroups.length, dudiSuratRows]);
+
+  const savedNarasiPengantar = useMemo(() => {
+    if (jenisSurat !== 'pengantar') return undefined;
+    return dudiSuratRows.find((s) => Boolean(s.narasi_pembuka?.trim()))?.narasi_pembuka;
+  }, [jenisSurat, dudiSuratRows]);
 
   const handleDownloadPdf = async () => {
     if (!previewContainerRef.current || !activeDudiKey) return;
@@ -534,6 +600,8 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
           totalPeserta={totalPesertaDudi}
           suratRows={previewSuratRows}
           lampiranGroups={lampiranGroups}
+          narasiPengantar={savedNarasiPengantar}
+          unifiedLampiranTable={isUnifiedPengantar}
         />
       )}
     </div>

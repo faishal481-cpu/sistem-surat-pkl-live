@@ -6,6 +6,8 @@ import {
   PaperSize,
   SchoolSettings,
 } from '../types';
+import { buildDefaultPengantarNarasi, parseIndoDate } from '../utils/formatters';
+import { MONTH_SHORT_LABELS } from '../utils/plotingSync';
 import { BuiltInSchoolStampSvg, JawaTimurLogoSvg } from './KopLogoSvg';
 
 export interface PreviewSuratRow {
@@ -41,8 +43,24 @@ interface OfficialLetterPreviewProps {
   totalPeserta: number;
   suratRows: PreviewSuratRow[];
   lampiranGroups: PreviewLampiranGroup[];
+  narasiPengantar?: string;
+  unifiedLampiranTable?: boolean;
   containerRef?: React.RefObject<HTMLDivElement | null>;
   onUpdateLogoOffset?: (offsetX: number, offsetY: number) => void;
+}
+
+function formatCompactRangeWithYear(startIndo: string, endIndo: string): string {
+  const s = parseIndoDate(startIndo);
+  const e = parseIndoDate(endIndo);
+  if (!s || !e) {
+    return [startIndo, endIndo].filter(Boolean).join(' s/d ') || '-';
+  }
+  const sameYear = s.getFullYear() === e.getFullYear();
+  const sLabel = `${s.getDate()} ${MONTH_SHORT_LABELS[s.getMonth()]}${
+    sameYear ? '' : ` ${s.getFullYear()}`
+  }`;
+  const eLabel = `${e.getDate()} ${MONTH_SHORT_LABELS[e.getMonth()]} ${e.getFullYear()}`;
+  return `${sLabel} – ${eLabel}`;
 }
 
 export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
@@ -60,6 +78,8 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
   totalPeserta,
   suratRows,
   lampiranGroups,
+  narasiPengantar,
+  unifiedLampiranTable = false,
   containerRef,
   onUpdateLogoOffset,
 }) => {
@@ -306,12 +326,9 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
                   (PKL) sesuai kompetensi yang dimiliki Tahun {settings.tahunPkl} di
                 </p>
               ) : (
-                <p className="text-justify mb-3">
-                  Berdasarkan surat persetujuan dan kesediaan instansi/perusahaan yang Bapak/Ibu
-                  pimpin untuk menerima siswa kami melaksanakan Praktik Kerja Lapangan (PKL), maka
-                  bersama ini kami menyampaikan pengantar bagi siswa {settings.namaSekolah} di bawah
-                  bimbingan instruktur dari Industri dan guru di sekolah untuk melaksanakan
-                  Praktik Kerja Lapangan (PKL) Tahun {settings.tahunPkl} di
+                <p className="text-justify mb-3 whitespace-pre-line">
+                  {(narasiPengantar && narasiPengantar.trim()) ||
+                    buildDefaultPengantarNarasi(settings.namaSekolah, settings.tahunPkl)}
                 </p>
               )}
 
@@ -331,15 +348,37 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
               <table className="official-data-table w-full border border-black text-[11pt] mb-5">
                 <thead>
                   <tr className="font-bold text-center">
-                    <th className="border border-black py-1.5 px-2 w-[38px] align-middle">No</th>
-                    <th className="border border-black py-1.5 px-2 w-[96px] align-middle" colSpan={2}>
+                    <th
+                      className="border border-black py-1.5 px-2 w-[38px] align-middle"
+                      style={{ verticalAlign: 'middle' }}
+                    >
+                      No
+                    </th>
+                    <th
+                      className="border border-black py-1.5 px-2 w-[96px] align-middle"
+                      style={{ verticalAlign: 'middle' }}
+                      colSpan={2}
+                    >
                       Jumlah Peserta
                     </th>
-                    <th className="border border-black py-1.5 px-2 align-middle">Pelaksanaan</th>
-                    <th className="border border-black py-1.5 px-2 w-[185px] align-middle">
+                    <th
+                      className="border border-black py-1.5 px-2 align-middle"
+                      style={{ verticalAlign: 'middle' }}
+                    >
+                      Pelaksanaan
+                    </th>
+                    <th
+                      className="border border-black py-1.5 px-2 w-[185px] align-middle"
+                      style={{ verticalAlign: 'middle' }}
+                    >
                       Program Keahlian
                     </th>
-                    <th className="border border-black py-1.5 px-2 w-[56px] align-middle">Ket.</th>
+                    <th
+                      className="border border-black py-1.5 px-2 w-[56px] align-middle"
+                      style={{ verticalAlign: 'middle' }}
+                    >
+                      Ket.
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -348,6 +387,7 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
                       <td
                         colSpan={6}
                         className="border border-black py-3 px-2 text-center italic align-middle"
+                        style={{ verticalAlign: 'middle' }}
                       >
                         Belum ada rincian jadwal/gelombang PKL.
                       </td>
@@ -355,23 +395,41 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
                   ) : (
                     suratRows.map((row, idx) => (
                       <tr key={row.id}>
-                        <td className="border border-black py-1.5 px-2 text-center align-middle">
+                        <td
+                          className="border border-black py-1.5 px-2 text-center align-middle"
+                          style={{ verticalAlign: 'middle' }}
+                        >
                           {idx + 1}
                         </td>
-                        <td className="border-y border-l border-black py-1.5 pl-2 pr-1 text-center w-[38px] align-middle">
+                        <td
+                          className="border-y border-l border-black py-1.5 pl-2 pr-1 text-center w-[38px] align-middle"
+                          style={{ verticalAlign: 'middle' }}
+                        >
                           {row.jumlah}
                         </td>
-                        <td className="border-y border-r border-black py-1.5 pl-1 pr-2 text-center w-[58px] align-middle">
+                        <td
+                          className="border-y border-r border-black py-1.5 pl-1 pr-2 text-center w-[58px] align-middle"
+                          style={{ verticalAlign: 'middle' }}
+                        >
                           Siswa
                         </td>
-                        <td className="border border-black py-1.5 px-2 text-center align-middle">
+                        <td
+                          className="border border-black py-1.5 px-2 text-center align-middle"
+                          style={{ verticalAlign: 'middle' }}
+                        >
                           {row.tanggal_awal_pkl || '...'} &nbsp;s/d&nbsp;{' '}
                           {row.tanggal_akhir_pkl || '...'}
                         </td>
-                        <td className="border border-black py-1.5 px-2 text-center align-middle">
+                        <td
+                          className="border border-black py-1.5 px-2 text-center align-middle"
+                          style={{ verticalAlign: 'middle' }}
+                        >
                           {row.program_keahlian || '-'}
                         </td>
-                        <td className="border border-black py-1.5 px-2 text-center align-middle">
+                        <td
+                          className="border border-black py-1.5 px-2 text-center align-middle"
+                          style={{ verticalAlign: 'middle' }}
+                        >
                           {row.gel_pkl}
                         </td>
                       </tr>
@@ -461,6 +519,101 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
             {lampiranGroups.length === 0 ? (
               <div className="lampiran-empty-box border border-black p-6 text-center italic text-[10.5pt]">
                 Belum ada siswa yang dipilih untuk daftar lampiran peserta PKL.
+              </div>
+            ) : unifiedLampiranTable ? (
+              <div className="lampiran-groups-list space-y-4">
+                <section className="lampiran-group-section">
+                  <div className="lampiran-group-header text-[10.5pt] mb-2 space-y-0.5">
+                    {lampiranGroups.map((group) => (
+                      <div key={group.key} className="flex items-baseline font-bold">
+                        <span className="w-[62px] shrink-0">{group.gel_pkl}</span>
+                        <span className="w-[210px] shrink-0">{group.periode_pkl}</span>
+                        <span>
+                          : {group.tanggal_awal_pkl} s/d {group.tanggal_akhir_pkl} (
+                          {group.participants.length} Siswa)
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <table
+                    className="official-data-table lampiran-table w-full border border-black text-[9.5pt]"
+                    style={{ tableLayout: 'fixed' }}
+                  >
+                    <thead>
+                      <tr className="font-bold text-center">
+                        <th className="border border-black py-1.5 px-1 w-[32px] align-middle">
+                          No
+                        </th>
+                        <th className="border border-black py-1.5 px-1.5 w-[15%] align-middle">
+                          Nama
+                        </th>
+                        <th className="border border-black py-1.5 px-1.5 w-[11%] align-middle">
+                          NIPD
+                        </th>
+                        <th className="border border-black py-1.5 px-1.5 w-[13%] align-middle">
+                          Tempat Lahir
+                        </th>
+                        <th className="border border-black py-1.5 px-1.5 align-middle">Alamat</th>
+                        <th className="border border-black py-1.5 px-1 w-[32px] align-middle">
+                          L/P
+                        </th>
+                        <th className="border border-black py-1.5 px-1.5 w-[11%] align-middle">
+                          Jurusan
+                        </th>
+                        <th className="border border-black py-1.5 px-1.5 w-[7%] align-middle">
+                          Kelas
+                        </th>
+                        <th className="border border-black py-1.5 px-1.5 w-[16%] align-middle">
+                          Pelaksanaan / Gel.
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lampiranGroups
+                        .flatMap((group) =>
+                          group.participants.map((p) => ({ participant: p, group }))
+                        )
+                        .map(({ participant: p, group }, idx) => {
+                          const startStr = p.tanggal_awal_pkl || group.tanggal_awal_pkl;
+                          const endStr = p.tanggal_akhir_pkl || group.tanggal_akhir_pkl;
+                          const gelStr = p.gel_pkl || group.gel_pkl;
+                          return (
+                            <tr key={`${group.key}_${p.id}`}>
+                              <td className="border border-black py-1.5 px-1 text-center align-middle">
+                                {idx + 1}
+                              </td>
+                              <td className="border border-black py-1.5 px-1.5 align-middle">
+                                {p.nama_siswa}
+                              </td>
+                              <td className="border border-black py-1.5 px-1.5 text-center align-middle">
+                                {p.nipd}
+                              </td>
+                              <td className="border border-black py-1.5 px-1.5 text-center align-middle">
+                                {p.ttl}
+                              </td>
+                              <td className="border border-black py-1.5 px-1.5 align-middle">
+                                {p.alamat}
+                              </td>
+                              <td className="border border-black py-1.5 px-1 text-center align-middle">
+                                {p.jk}
+                              </td>
+                              <td className="border border-black py-1.5 px-1.5 text-center align-middle">
+                                {p.jurusan}
+                              </td>
+                              <td className="border border-black py-1.5 px-1.5 text-center align-middle">
+                                {p.rombel}
+                              </td>
+                              <td className="border border-black py-1.5 px-1.5 text-center align-middle text-[8.5pt] leading-tight">
+                                <div>{formatCompactRangeWithYear(startStr, endStr)}</div>
+                                <div className="font-bold">{gelStr}</div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                    </tbody>
+                  </table>
+                </section>
               </div>
             ) : (
               <div className="lampiran-groups-list space-y-6">

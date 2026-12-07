@@ -41,6 +41,16 @@ export interface ProgramKeahlianItem {
   updatedAt?: number;
 }
 
+export interface SuratKelompokItem {
+  id: string;
+  jumlah: number;
+  tanggal_awal_pkl: string;
+  tanggal_akhir_pkl: string;
+  program_keahlian: string;
+  gel_pkl: string;
+  periode_pkl: string;
+}
+
 export interface SuratRecord {
   id: string;
   no: number;
@@ -58,6 +68,8 @@ export interface SuratRecord {
   program_keahlian: string;
   periode_pkl: string;
   jenis_surat?: JenisSurat;
+  narasi_pembuka?: string;
+  rincian_kelompok?: SuratKelompokItem[];
   updatedBy?: string;
   updatedAt?: number;
 }
@@ -164,6 +176,7 @@ export interface PlotingDraftPrefill {
   periodePkl: string;
   gelPkl: string;
   siswaIds: string[];
+  combineSameStartPengantar?: boolean;
 }
 
 export type DatasetKey =
