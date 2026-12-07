@@ -107,6 +107,7 @@ interface UnifiedInputPreviewTabProps {
   onCancelEdit: () => void;
   onClearPlotingPrefill?: () => void;
   onOpenSettings: () => void;
+  onGoToPloting?: () => void;
   onUpdateLogoOffset?: (offsetX: number, offsetY: number) => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -119,6 +120,7 @@ interface PlotingWaveOption {
   periodePkl: string;
   rangeLabel: string;
   siswaIds: string[];
+  studentNames: string[];
   programKeahlian: string;
   kotaDudi: string;
 }
@@ -140,6 +142,7 @@ interface PersistedTerpaduDraft {
   periodePkl: string;
   selectedSiswaIds: string[];
   selectedWaveKey: string;
+  selectedWaveKeys?: string[];
   selectedPengantarWaveKeys?: string[];
   previewMode: 'draft' | 'merged';
   layoutView: 'split' | 'full_preview';
@@ -279,6 +282,7 @@ function buildPlotingWavesForDudi(params: {
         periodePkl: g.periodePkl,
         rangeLabel: formatWaveRangeLabel(g.tanggalAwal, g.tanggalAkhir),
         siswaIds: g.siswaIds,
+        studentNames: g.students.map((s) => s.nama_siswa),
         programKeahlian: detected.length > 0 ? formatProgramKeahlianSelections(detected) : '',
         kotaDudi: g.kotaDudi,
       };
@@ -321,6 +325,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   onCancelEdit,
   onClearPlotingPrefill,
   onOpenSettings,
+  onGoToPloting,
   onUpdateLogoOffset,
   onNotify,
 }) => {
@@ -392,13 +397,14 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const [selectedWaveKey, setSelectedWaveKey] = useState<string>(
     initialDraft?.selectedWaveKey || ''
   );
-  const [selectedPengantarWaveKeys, setSelectedPengantarWaveKeys] = useState<string[]>(
-    () => initialDraft?.selectedPengantarWaveKeys || []
+  const [selectedWaveKeys, setSelectedWaveKeys] = useState<string[]>(
+    () => initialDraft?.selectedWaveKeys || initialDraft?.selectedPengantarWaveKeys || []
   );
   const [narasiEditedByUser, setNarasiEditedByUser] = useState<boolean>(false);
   const [editingSubWaves, setEditingSubWaves] = useState<PlotingWaveOption[]>([]);
+  const [showManualSiswaFallback, setShowManualSiswaFallback] = useState<boolean>(false);
 
-  // Multi-Student Selection State
+  // Multi-Student Selection State (synced from Step 3 multi-wave selection, or optional manual fallback)
   const [selectedSiswaIds, setSelectedSiswaIds] = useState<string[]>(() => {
     if (initialDraft?.selectedSiswaIds) return initialDraft.selectedSiswaIds;
     return siswaList.slice(0, 4).map((s) => s.id);
@@ -428,6 +434,13 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const lastAutoJurusanSigRef = useRef<string>('');
   const lastPrefillNonceRef = useRef<number | null>(null);
   const pendingSaveAsRevisionRef = useRef<boolean>(false);
+  const userTouchedWaveSelectionRef = useRef<boolean>(
+    Boolean(
+      initialDraft?.selectedWaveKeys?.length ||
+        initialDraft?.selectedPengantarWaveKeys?.length ||
+        initialDraft?.selectedWaveKey
+    )
+  );
   const lastLoadedDudiRef = useRef<string>(
     canonicalizeDudiName(initialDraft?.dudiInput ?? dudiList[0]?.nama_dudi ?? '')
   );
@@ -443,7 +456,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     [dudiInput, plotingList, siswaList, dudiList]
   );
 
-  const pengantarAvailableWaves = useMemo<PlotingWaveOption[]>(() => {
+  const availablePlotingWaves = useMemo<PlotingWaveOption[]>(() => {
     if (!editingSurat) {
       return activeDudiPlotingWaves;
     }
@@ -627,6 +640,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       }
     });
 
+      const resolvedStudents = siswaList.filter((s) => matchedSiswaIds.includes(s.id));
     // Preserve sub-waves using canonical keys so checkboxes & multi-group merging stay aligned
     const subWaveMap = new Map<string, PlotingWaveOption>();
     if (Array.isArray(editingSurat.rincian_kelompok) && editingSurat.rincian_kelompok.length > 0) {
@@ -649,6 +663,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
               'Periode 3 (tiga) bulan',
             rangeLabel: formatWaveRangeLabel(rk.tanggal_awal_pkl, rk.tanggal_akhir_pkl),
             siswaIds: [],
+            studentNames: [],
             programKeahlian: rk.program_keahlian || editingSurat.program_keahlian || '',
             kotaDudi: editingSurat.kota_dudi || '',
           });
@@ -674,6 +689,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
             'Periode 3 (tiga) bulan',
           rangeLabel: formatWaveRangeLabel(pStart, pEnd),
           siswaIds: [],
+          studentNames: [],
           programKeahlian: '',
           kotaDudi: editingSurat.kota_dudi || '',
         };
@@ -682,13 +698,15 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       const sid = resolveStudentId(p);
       if (sid && !sub.siswaIds.includes(sid)) {
         sub.siswaIds.push(sid);
+        const sObj = resolvedStudents.find((s) => s.id === sid);
+        sub.studentNames.push(sObj?.nama_siswa || p.nama_siswa);
       }
     });
     const builtSubWaves = Array.from(subWaveMap.values());
+    userTouchedWaveSelectionRef.current = true;
     setEditingSubWaves(builtSubWaves);
-    setSelectedPengantarWaveKeys(
-      inferredJenis === 'pengantar' ? builtSubWaves.map((w) => w.key) : []
-    );
+    setSelectedWaveKeys(builtSubWaves.map((w) => w.key));
+    setShowManualSiswaFallback(false);
 
     if (matchedSiswaIds.length === 0 && inferredJenis === 'pengantar') {
       const permFallback = findPermohonanSourceForPengantar({
@@ -772,12 +790,14 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       (w) => normalizeIndoDateKey(w.tanggalAwal) === prefillStartKey
     );
 
+    userTouchedWaveSelectionRef.current = true;
+    setShowManualSiswaFallback(false);
     if (
       (plotingPrefill.combineSameStartPengantar || plotingPrefill.jenisSurat === 'pengantar') &&
       sameStartWaves.length > 1
     ) {
       setSelectedWaveKey(`${SAME_START_PREFIX}${prefillStartKey}`);
-      setSelectedPengantarWaveKeys(sameStartWaves.map((w) => w.key));
+      setSelectedWaveKeys(sameStartWaves.map((w) => w.key));
     } else {
       const exactKey = buildCanonicalWaveKey(
         prefillGel || expectedPrefillAuto,
@@ -795,7 +815,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
           (plotingPrefill.siswaIds || []).some((sid) => w.siswaIds.includes(sid))
         );
       setSelectedWaveKey(matchedWave?.key || exactKey);
-      setSelectedPengantarWaveKeys(matchedWave ? [matchedWave.key] : []);
+      setSelectedWaveKeys(matchedWave ? [matchedWave.key] : []);
     }
 
     setNarasiPengantar((prev) =>
@@ -829,7 +849,8 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         periodePkl,
         selectedSiswaIds,
         selectedWaveKey,
-        selectedPengantarWaveKeys,
+        selectedWaveKeys,
+        selectedPengantarWaveKeys: selectedWaveKeys,
         previewMode,
         layoutView,
         paperSize,
@@ -858,7 +879,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     periodePkl,
     selectedSiswaIds,
     selectedWaveKey,
-    selectedPengantarWaveKeys,
+    selectedWaveKeys,
     previewMode,
     layoutView,
     paperSize,
@@ -930,7 +951,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     targetDudiName: string = dudiInput
   ) => {
     setSelectedWaveKey(wave.key);
-    setSelectedPengantarWaveKeys([wave.key]);
+    setSelectedWaveKeys([wave.key]);
     setTanggalAwal(wave.tanggalAwal);
     setTanggalAkhir(wave.tanggalAkhir);
     setPeriodePkl(wave.periodePkl);
@@ -956,30 +977,6 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     if (previewMode === 'merged') setPreviewMode('draft');
   };
 
-  const sameStartWaveGroups = useMemo(() => {
-    const byStart = new Map<
-      string,
-      { startKey: string; tanggalAwal: string; waves: PlotingWaveOption[] }
-    >();
-    activeDudiPlotingWaves.forEach((w) => {
-      const startKey = normalizeIndoDateKey(w.tanggalAwal);
-      if (!startKey) return;
-      let entry = byStart.get(startKey);
-      if (!entry) {
-        entry = { startKey, tanggalAwal: w.tanggalAwal, waves: [] };
-        byStart.set(startKey, entry);
-      }
-      entry.waves.push(w);
-    });
-    return Array.from(byStart.values())
-      .filter((g) => g.waves.length > 1)
-      .map((g) => ({
-        ...g,
-        key: `${SAME_START_PREFIX}${g.startKey}`,
-        uniqueSiswaCount: new Set(g.waves.flatMap((w) => w.siswaIds)).size,
-      }));
-  }, [activeDudiPlotingWaves]);
-
   const applyCombinedPlotingWaves = (
     waves: PlotingWaveOption[],
     waveKey: string,
@@ -992,7 +989,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       const sb = parseIndoDate(b.tanggalAwal)?.getTime() ?? 0;
       return sa - sb;
     });
-    setSelectedPengantarWaveKeys(sortedByStart.map((w) => w.key));
+    setSelectedWaveKeys(sortedByStart.map((w) => w.key));
     const combinedIds: string[] = [];
     sortedByStart.forEach((w) => {
       w.siswaIds.forEach((id) => {
@@ -1027,11 +1024,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     }
   };
 
-  const applyAllPlotingWaves = (waves: PlotingWaveOption[]) => {
-    applyCombinedPlotingWaves(waves, ALL_WAVES_KEY, dudiInput);
-  };
-
-  const applyPengantarCheckedWaves = (
+  const applyCheckedWaves = (
     nextKeys: string[],
     wavesSource: PlotingWaveOption[],
     targetDudiName: string = dudiInput
@@ -1039,7 +1032,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     const nextKeySet = new Set(nextKeys);
     const checkedWaves = wavesSource.filter((w) => nextKeySet.has(w.key));
     const orderedKeys = checkedWaves.map((w) => w.key);
-    setSelectedPengantarWaveKeys(orderedKeys);
+    setSelectedWaveKeys(orderedKeys);
 
     if (checkedWaves.length === 0) {
       setSelectedWaveKey('');
@@ -1067,70 +1060,78 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     applyCombinedPlotingWaves(checkedWaves, combinedKey, targetDudiName);
   };
 
-  const handleTogglePengantarWave = (waveKey: string) => {
-    const exists = selectedPengantarWaveKeys.includes(waveKey);
+  // Auto-select default wave on initial load when user has not interacted yet and default DUDI has ploting waves
+  useEffect(() => {
+    if (editingSurat || plotingPrefill) return;
+    if (userTouchedWaveSelectionRef.current) return;
+    if (selectedWaveKeys.length > 0 || activeDudiPlotingWaves.length === 0) return;
+
+    userTouchedWaveSelectionRef.current = true;
+    if (jenisSurat === 'pengantar' && activeDudiPlotingWaves.length > 1) {
+      const byStart = new Map<string, PlotingWaveOption[]>();
+      activeDudiPlotingWaves.forEach((w) => {
+        const sk = normalizeIndoDateKey(w.tanggalAwal);
+        if (!sk) return;
+        const list = byStart.get(sk) || [];
+        list.push(w);
+        byStart.set(sk, list);
+      });
+      const firstSameStart = Array.from(byStart.values()).find((list) => list.length > 1);
+      if (firstSameStart) {
+        applyCheckedWaves(
+          firstSameStart.map((w) => w.key),
+          activeDudiPlotingWaves,
+          dudiInput
+        );
+        return;
+      }
+    }
+    applyCheckedWaves([activeDudiPlotingWaves[0].key], activeDudiPlotingWaves, dudiInput);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeDudiPlotingWaves, editingSurat, plotingPrefill]);
+
+  const handleToggleWaveSelection = (waveKey: string) => {
+    userTouchedWaveSelectionRef.current = true;
+    const exists = selectedWaveKeys.includes(waveKey);
     const nextKeys = exists
-      ? selectedPengantarWaveKeys.filter((k) => k !== waveKey)
-      : [...selectedPengantarWaveKeys, waveKey];
-    applyPengantarCheckedWaves(nextKeys, pengantarAvailableWaves, dudiInput);
+      ? selectedWaveKeys.filter((k) => k !== waveKey)
+      : [...selectedWaveKeys, waveKey];
+    applyCheckedWaves(nextKeys, availablePlotingWaves, dudiInput);
   };
 
-  const handleSelectAllPengantarWaves = () => {
-    if (pengantarAvailableWaves.length === 0) return;
-    applyPengantarCheckedWaves(
-      pengantarAvailableWaves.map((w) => w.key),
-      pengantarAvailableWaves,
+  const handleSelectAllWaves = () => {
+    if (availablePlotingWaves.length === 0) return;
+    userTouchedWaveSelectionRef.current = true;
+    applyCheckedWaves(
+      availablePlotingWaves.map((w) => w.key),
+      availablePlotingWaves,
       dudiInput
     );
   };
 
-  const handleClearPengantarWaves = () => {
-    applyPengantarCheckedWaves([], pengantarAvailableWaves, dudiInput);
+  const handleResetWaveSelection = () => {
+    userTouchedWaveSelectionRef.current = true;
+    applyCheckedWaves([], availablePlotingWaves, dudiInput);
   };
 
   const handleChangeJenisSurat = (nextJenis: JenisSurat) => {
     setJenisSurat(nextJenis);
-    if (nextJenis === 'pengantar' && pengantarAvailableWaves.length > 0) {
-      if (selectedWaveKey === ALL_WAVES_KEY) {
-        applyPengantarCheckedWaves(
-          pengantarAvailableWaves.map((w) => w.key),
-          pengantarAvailableWaves,
+    if (nextJenis === 'pengantar' && availablePlotingWaves.length > 0 && selectedWaveKeys.length <= 1) {
+      const byStart = new Map<string, PlotingWaveOption[]>();
+      availablePlotingWaves.forEach((w) => {
+        const sk = normalizeIndoDateKey(w.tanggalAwal);
+        if (!sk) return;
+        const list = byStart.get(sk) || [];
+        list.push(w);
+        byStart.set(sk, list);
+      });
+      const firstSameStart = Array.from(byStart.values()).find((list) => list.length > 1);
+      if (firstSameStart && selectedWaveKeys.length === 0) {
+        applyCheckedWaves(
+          firstSameStart.map((w) => w.key),
+          availablePlotingWaves,
           dudiInput
         );
-      } else if (selectedWaveKey.startsWith(SAME_START_PREFIX)) {
-        const sk = selectedWaveKey.slice(SAME_START_PREFIX.length);
-        const matching = pengantarAvailableWaves.filter(
-          (w) => normalizeIndoDateKey(w.tanggalAwal) === sk
-        );
-        if (matching.length > 0) {
-          applyPengantarCheckedWaves(
-            matching.map((w) => w.key),
-            pengantarAvailableWaves,
-            dudiInput
-          );
-        }
-      } else if (selectedWaveKey) {
-        const matched = pengantarAvailableWaves.find((w) => w.key === selectedWaveKey);
-        if (matched) {
-          setSelectedPengantarWaveKeys([matched.key]);
-        }
-      } else if (selectedPengantarWaveKeys.length === 0) {
-        const byStart = new Map<string, PlotingWaveOption[]>();
-        pengantarAvailableWaves.forEach((w) => {
-          const sk = normalizeIndoDateKey(w.tanggalAwal);
-          if (!sk) return;
-          const list = byStart.get(sk) || [];
-          list.push(w);
-          byStart.set(sk, list);
-        });
-        const firstSameStart = Array.from(byStart.values()).find((list) => list.length > 1);
-        if (firstSameStart) {
-          applyPengantarCheckedWaves(
-            firstSameStart.map((w) => w.key),
-            pengantarAvailableWaves,
-            dudiInput
-          );
-        }
       }
     }
   };
@@ -1147,6 +1148,8 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
   const loadDudiAndPlotingData = (dudiName: string, masterDudi?: Dudi) => {
     const resolvedName = masterDudi?.nama_dudi || dudiName;
+    userTouchedWaveSelectionRef.current = true;
+    setShowManualSiswaFallback(false);
     setDudiInput(resolvedName);
     lastLoadedDudiRef.current = canonicalizeDudiName(resolvedName);
     setNarasiPengantar((prev) =>
@@ -1194,7 +1197,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
           const totalUnique = new Set(sameStartList.flatMap((w) => w.siswaIds)).size;
           applyCombinedPlotingWaves(sameStartList, combinedKey, resolvedName);
           onNotify(
-            `Terdeteksi ${sameStartList.length} kelompok berangkat bersama (${sameStartList[0].tanggalAwal}) di ${resolvedName} (${totalUnique} siswa) — otomatis digabung menjadi 1 Surat Pengantar & 1 Lampiran.`,
+            `Terdeteksi ${sameStartList.length} kelompok berangkat bersama (${sameStartList[0].tanggalAwal}) di ${resolvedName} (${totalUnique} siswa) — otomatis dicentang & digabung.`,
             'success'
           );
           return;
@@ -1204,7 +1207,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       applyPlotingWave(waves[0], resolvedName);
       onNotify(
         waves.length > 1
-          ? `Dimuat ${waves[0].gelPkl} (${waves[0].siswaIds.length} siswa) untuk ${resolvedName}. Tersedia ${waves.length} gelombang aktif di Ploting PKL.`
+          ? `Dimuat ${waves[0].gelPkl} (${waves[0].siswaIds.length} siswa) untuk ${resolvedName}. Tersedia ${waves.length} gelombang di Langkah 3.`
           : `Data ${resolvedName} (${waves[0].gelPkl} · ${waves[0].siswaIds.length} siswa) otomatis dimuat dari Ploting PKL.`,
         'success'
       );
@@ -1212,7 +1215,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     }
 
     setSelectedWaveKey('');
-    setSelectedPengantarWaveKeys([]);
+    setSelectedWaveKeys([]);
     if (jenisSurat === 'pengantar') {
       const source = findPermohonanSourceForPengantar({
         dudi: resolvedName,
@@ -1250,7 +1253,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
     setSelectedSiswaIds([]);
     onNotify(
-      `${resolvedName} belum memiliki siswa terploting aktif di Ploting PKL — silakan pilih siswa secara manual.`,
+      `${resolvedName} belum memiliki data ploting gelombang di Ploting & Timetable PKL.`,
       'info'
     );
   };
@@ -1299,10 +1302,13 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   };
 
   const handleClearDudiInput = () => {
+    userTouchedWaveSelectionRef.current = true;
     setDudiInput('');
     lastLoadedDudiRef.current = '';
     setSelectedWaveKey('');
-    setSelectedPengantarWaveKeys([]);
+    setSelectedWaveKeys([]);
+    setSelectedSiswaIds([]);
+    setShowManualSiswaFallback(false);
     setDudiFilterActive(false);
     setShowDudiDropdown(true);
   };
@@ -1413,29 +1419,20 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     return new Set(linked.map((l) => l.id));
   }, [editingSurat, lampiranList]);
 
-  // Multi-wave payload breakdown for combined waves (Pengantar multi-checkboxes, Permohonan "Semua Gelombang"/"SAME_START:", or editing combined SuratRecord)
+  // Multi-wave payload breakdown for combined waves (Step 3 multi-gelombang checkboxes for both Permohonan & Pengantar)
   const allWavesPayloads = useMemo(() => {
+    const checkedSet = new Set(selectedWaveKeys);
+    const checkedWaves = availablePlotingWaves.filter((w) => checkedSet.has(w.key));
     let targetWaves: PlotingWaveOption[] = [];
-    if (jenisSurat === 'pengantar') {
-      const checkedSet = new Set(selectedPengantarWaveKeys);
-      const checkedWaves = pengantarAvailableWaves.filter((w) => checkedSet.has(w.key));
-      if (checkedWaves.length > 1) {
-        targetWaves = checkedWaves;
-      }
-    } else if (editingSurat) {
-      if (editingSubWaves.length > 1) {
-        targetWaves = editingSubWaves;
-      }
-    } else if (selectedWaveKey === ALL_WAVES_KEY && activeDudiPlotingWaves.length > 1) {
-      targetWaves = activeDudiPlotingWaves;
-    } else if (selectedWaveKey.startsWith(SAME_START_PREFIX)) {
-      const targetStartKey = selectedWaveKey.slice(SAME_START_PREFIX.length);
-      const matching = activeDudiPlotingWaves.filter(
-        (w) => normalizeIndoDateKey(w.tanggalAwal) === targetStartKey
-      );
-      if (matching.length > 1) {
-        targetWaves = matching;
-      }
+    if (checkedWaves.length > 1) {
+      targetWaves = checkedWaves;
+    } else if (
+      checkedWaves.length === 0 &&
+      editingSurat &&
+      editingSubWaves.length > 1 &&
+      !userTouchedWaveSelectionRef.current
+    ) {
+      targetWaves = editingSubWaves;
     }
 
     if (targetWaves.length <= 1) {
@@ -1467,13 +1464,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       })
       .filter((item) => item.students.length > 0);
   }, [
-    jenisSurat,
-    selectedPengantarWaveKeys,
-    pengantarAvailableWaves,
+    selectedWaveKeys,
+    availablePlotingWaves,
     editingSurat,
     editingSubWaves,
-    selectedWaveKey,
-    activeDudiPlotingWaves,
     selectedSiswaObjects,
     programKeahlian,
   ]);
@@ -1618,11 +1612,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
           previewSuratRows: sRows,
           previewLampiranGroups: nonEmptyGroups,
           previewTotalPeserta: allWavesPayloads.reduce((acc, w) => acc + w.students.length, 0),
-          previewUnifiedLampiran:
-            nonEmptyGroups.length > 1 &&
-            (jenisSurat === 'pengantar' ||
-              selectedWaveKey.startsWith(SAME_START_PREFIX) ||
-              Boolean(editingSurat)),
+          previewUnifiedLampiran: nonEmptyGroups.length > 1,
           previewNarasiPengantar: narasiPengantar,
         };
       }
@@ -1645,13 +1635,12 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         periode_pkl: periodePkl,
       }));
 
-      const isPengantarAllWavesUnchecked =
-        jenisSurat === 'pengantar' &&
-        pengantarAvailableWaves.length > 0 &&
-        selectedPengantarWaveKeys.length === 0 &&
+      const isAllWavesUnchecked =
+        availablePlotingWaves.length > 0 &&
+        selectedWaveKeys.length === 0 &&
         draftParticipants.length === 0;
 
-      const sRows: PreviewSuratRow[] = isPengantarAllWavesUnchecked
+      const sRows: PreviewSuratRow[] = isAllWavesUnchecked
         ? []
         : [
             {
@@ -1802,9 +1791,8 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       previewLampiranGroups: nonEmptyGroups,
       previewTotalPeserta: total,
       previewUnifiedLampiran:
-        jenisSurat === 'pengantar' &&
         nonEmptyGroups.length > 1 &&
-        (hasCombinedRecord || savedSurat.length <= 1),
+        (hasCombinedRecord || (jenisSurat === 'pengantar' && savedSurat.length <= 1)),
       previewNarasiPengantar: narasiEditedByUser
         ? narasiPengantar
         : savedNarasi || narasiPengantar,
@@ -1812,8 +1800,8 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   }, [
     allWavesPayloads,
     selectedSiswaObjects,
-    pengantarAvailableWaves.length,
-    selectedPengantarWaveKeys.length,
+    availablePlotingWaves.length,
+    selectedWaveKeys.length,
     gelPkl,
     dudiInput,
     kotaDudi,
@@ -1825,8 +1813,6 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     jenisSurat,
     suratList,
     lampiranList,
-    selectedWaveKey,
-    editingSurat,
     narasiPengantar,
     narasiEditedByUser,
   ]);
@@ -1843,11 +1829,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       jenisSurat === 'pengantar';
     const isCreatingSeparateArchive = saveAsRevision || isPromotingPermohonanToNewPengantar;
 
-    const shouldCombineIntoSingleSurat =
-      allWavesPayloads.length > 1 &&
-      (jenisSurat === 'pengantar' ||
-        selectedWaveKey.startsWith(SAME_START_PREFIX) ||
-        Boolean(editingSurat));
+    const shouldCombineIntoSingleSurat = allWavesPayloads.length > 1;
 
     // Case 1: Combined Multi-Group -> Save as 1 SINGLE SuratRecord + 1 Unified Lampiran batch
     if (shouldCombineIntoSingleSurat) {
@@ -2647,222 +2629,6 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                   />
                 </div>
 
-                {/* Ploting PKL Multi-Gelombang Checklist (Surat Pengantar) / Quick Selector (Surat Permohonan) */}
-                {jenisSurat === 'pengantar' && canonicalizeDudiName(dudiInput) ? (
-                  <div className="sm:col-span-12">
-                    {pengantarAvailableWaves.length > 0 ? (
-                      <div className="bg-blue-50/80 border border-blue-200 rounded-md p-3 space-y-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-blue-950 inline-flex items-center gap-1.5">
-                            <Layers className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-                            Pilih Gelombang yang Masuk ke Surat Pengantar
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={handleSelectAllPengantarWaves}
-                              className="px-2.5 py-1 text-[11px] font-semibold text-blue-800 bg-white hover:bg-blue-100 border border-blue-300 rounded cursor-pointer transition-colors whitespace-nowrap"
-                            >
-                              Pilih Semua Gelombang
-                            </button>
-                            {selectedPengantarWaveKeys.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={handleClearPengantarWaves}
-                                className="px-2 py-1 text-[11px] font-medium text-slate-600 bg-white hover:bg-slate-100 border border-slate-300 rounded cursor-pointer transition-colors whitespace-nowrap"
-                              >
-                                Kosongkan
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 gap-1.5">
-                          {pengantarAvailableWaves.map((w) => {
-                            const isChecked = selectedPengantarWaveKeys.includes(w.key);
-                            return (
-                              <label
-                                key={w.key}
-                                className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded border text-xs cursor-pointer transition-colors select-none ${
-                                  isChecked
-                                    ? 'bg-white border-blue-400 text-blue-950 shadow-2xs'
-                                    : 'bg-white/70 border-slate-200 text-slate-700 hover:bg-white'
-                                }`}
-                              >
-                                <span className="inline-flex items-center gap-2 min-w-0">
-                                  <input
-                                    type="checkbox"
-                                    checked={isChecked}
-                                    onChange={() => handleTogglePengantarWave(w.key)}
-                                    className="w-4 h-4 rounded border-slate-300 text-blue-700 cursor-pointer shrink-0"
-                                  />
-                                  <span className="font-semibold truncate">{w.gelPkl}</span>
-                                  <span className="text-[11px] text-slate-600 truncate">
-                                    ({w.rangeLabel} · {w.siswaIds.length} Siswa)
-                                  </span>
-                                </span>
-                                {w.programKeahlian && (
-                                  <span className="hidden sm:inline-block text-[10px] font-medium text-slate-500 truncate max-w-[160px]">
-                                    {w.programKeahlian}
-                                  </span>
-                                )}
-                              </label>
-                            );
-                          })}
-                        </div>
-
-                        <div className="text-[10.5px] leading-snug text-blue-900">
-                          {selectedPengantarWaveKeys.length >= 2 ? (
-                            <>
-                              <strong>{selectedPengantarWaveKeys.length} gelombang dicentang</strong>{' '}
-                              — digabungkan otomatis menjadi <strong>1 Surat Pengantar</strong>{' '}
-                              &amp; <strong>1 Lampiran berurut (1..N)</strong> beserta keterangan
-                              pelaksanaan masing-masing siswa.
-                            </>
-                          ) : selectedPengantarWaveKeys.length === 1 ? (
-                            <>
-                              1 gelombang dipilih. Centang gelombang tambahan di atas bila ingin
-                              menggabungkannya ke dalam 1 Surat Pengantar &amp; 1 Lampiran.
-                            </>
-                          ) : (
-                            <span className="text-amber-800 font-medium">
-                              Belum ada gelombang dicentang — centang minimal 1 gelombang atau klik
-                              &ldquo;Pilih Semua Gelombang&rdquo;.
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-[11px] text-slate-600">
-                        Belum ada siswa terploting aktif untuk DUDI ini di{' '}
-                        <strong>Ploting &amp; Timetable PKL</strong> — Anda dapat memilih siswa
-                        secara manual di Bagian 3.
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  !editingSurat &&
-                  canonicalizeDudiName(dudiInput) && (
-                    <div className="sm:col-span-12">
-                      {activeDudiPlotingWaves.length === 1 ? (
-                        <div className="bg-emerald-50/80 border border-emerald-200 rounded-md px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                          <div className="text-[11px] text-emerald-950 flex items-center gap-1.5">
-                            <Building2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                            <span>
-                              Ploting PKL:{' '}
-                              <strong>
-                                {activeDudiPlotingWaves[0].gelPkl} (
-                                {activeDudiPlotingWaves[0].rangeLabel} ·{' '}
-                                {activeDudiPlotingWaves[0].siswaIds.length} Siswa)
-                              </strong>
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              applyPlotingWave(activeDudiPlotingWaves[0], dudiInput);
-                              onNotify(
-                                `Data ${activeDudiPlotingWaves[0].gelPkl} (${activeDudiPlotingWaves[0].siswaIds.length} siswa) dimuat ulang dari Ploting PKL.`,
-                                'success'
-                              );
-                            }}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-900 bg-white hover:bg-emerald-100 border border-emerald-300 rounded cursor-pointer whitespace-nowrap"
-                          >
-                            <RefreshCw className="w-3 h-3" />
-                            Muat Ulang Ploting
-                          </button>
-                        </div>
-                      ) : activeDudiPlotingWaves.length > 1 ? (
-                        <div className="bg-blue-50/80 border border-blue-200 rounded-md p-2.5 space-y-2">
-                          <div className="flex items-center justify-between gap-2 text-[11px] text-blue-950">
-                            <span className="font-semibold inline-flex items-center gap-1.5">
-                              <Layers className="w-3.5 h-3.5 text-blue-700 shrink-0" />
-                              Pilih Gelombang / Gabung Kelompok Ploting (
-                              {activeDudiPlotingWaves.length} Gelombang Aktif)
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {activeDudiPlotingWaves.map((w) => {
-                              const isActive = selectedWaveKey === w.key;
-                              return (
-                                <button
-                                  key={w.key}
-                                  type="button"
-                                  onClick={() => applyPlotingWave(w, dudiInput)}
-                                  className={`px-2.5 py-1 text-[11px] font-medium rounded border transition-colors cursor-pointer ${
-                                    isActive
-                                      ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
-                                      : 'bg-white text-slate-700 border-slate-300 hover:bg-blue-100'
-                                  }`}
-                                >
-                                  {w.gelPkl} ({w.rangeLabel} · {w.siswaIds.length} Siswa)
-                                </button>
-                              );
-                            })}
-                            {sameStartWaveGroups.map((sg) => {
-                              const isActive = selectedWaveKey === sg.key;
-                              return (
-                                <button
-                                  key={sg.key}
-                                  type="button"
-                                  onClick={() =>
-                                    applyCombinedPlotingWaves(sg.waves, sg.key, dudiInput)
-                                  }
-                                  className={`px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors cursor-pointer ${
-                                    isActive
-                                      ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
-                                      : 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
-                                  }`}
-                                >
-                                  Gabung Berangkat Bersama · {sg.tanggalAwal} (
-                                  {sg.uniqueSiswaCount} Siswa)
-                                </button>
-                              );
-                            })}
-                            <button
-                              type="button"
-                              onClick={() => applyAllPlotingWaves(activeDudiPlotingWaves)}
-                              className={`px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors cursor-pointer ${
-                                selectedWaveKey === ALL_WAVES_KEY
-                                  ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
-                                  : 'bg-white text-blue-800 border-blue-300 hover:bg-blue-100'
-                              }`}
-                            >
-                              Semua Gelombang / Gabung Berangkat Bersama (
-                              {new Set(activeDudiPlotingWaves.flatMap((w) => w.siswaIds)).size}{' '}
-                              Siswa)
-                            </button>
-                          </div>
-                          {(selectedWaveKey === ALL_WAVES_KEY ||
-                            selectedWaveKey.startsWith(SAME_START_PREFIX)) && (
-                            <div className="text-[10.5px] text-blue-800 leading-snug">
-                              {selectedWaveKey.startsWith(SAME_START_PREFIX) ? (
-                                <>
-                                  Mode <strong>Gabung Berangkat Bersama</strong>: seluruh kelompok
-                                  disatukan ke <strong>1 Surat</strong> &amp;{' '}
-                                  <strong>1 Lampiran berurut (1..N)</strong> sambil mempertahankan
-                                  durasi &amp; gelombang masing-masing siswa.
-                                </>
-                              ) : (
-                                <>
-                                  Mode <strong>Semua Gelombang</strong>: setiap gelombang
-                                  mempertahankan rentang tanggal &amp; daftar siswanya masing-masing.
-                                </>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-[11px] text-slate-600">
-                          Belum ada siswa terploting aktif untuk DUDI ini di{' '}
-                          <strong>Ploting &amp; Timetable PKL</strong> — Anda dapat memilih siswa
-                          secara manual di Bagian 3.
-                        </div>
-                      )}
-                    </div>
-                  )
-                )}
-
                 {/* CQ Jabatan Dropdown + Editable */}
                 <div className="sm:col-span-12">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -2986,197 +2752,305 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
               </div>
             </section>
 
-            {/* Section C: Multi-Select Siswa */}
+            {/* Section C: 3. Pilih Multi-Gelombang (100% Sinkron Ploting & Timetable PKL) */}
             <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
               <div className="p-4 border-b border-slate-200 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-semibold text-slate-900">
-                      3. Pilih Multi-Siswa Lampiran ({selectedSiswaIds.length} Terpilih)
+                      3. Pilih Multi-Gelombang ({selectedWaveKeys.length} Gelombang Terpilih)
                     </h2>
                     <p className="text-[11px] text-slate-500">
-                      Otomatis terisi dari Ploting PKL, tetap bisa ditambah/kurangi manual
+                      Tersinkron langsung dari <strong>Ploting &amp; Timetable PKL</strong>{' '}
+                      berdasarkan Nama DUDI terpilih
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setShowOnlySelectedSiswa((prev) => !prev)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded border cursor-pointer whitespace-nowrap transition-colors ${
-                        showOnlySelectedSiswa
-                          ? 'bg-blue-700 text-white border-blue-700'
-                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Users className="w-3.5 h-3.5" />
-                      Terpilih ({selectedSiswaIds.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={selectAllFiltered}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200 cursor-pointer whitespace-nowrap"
-                    >
-                      <CheckSquare className="w-3.5 h-3.5" />
-                      Pilih Semua
-                    </button>
-                    <button
-                      type="button"
-                      onClick={clearFilteredSelection}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded border border-slate-300 cursor-pointer whitespace-nowrap"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Kosongkan
-                    </button>
-                  </div>
+
+                  {availablePlotingWaves.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={handleSelectAllWaves}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded border border-blue-200 cursor-pointer whitespace-nowrap transition-colors"
+                      >
+                        <CheckSquare className="w-3.5 h-3.5" />
+                        Pilih Semua Gelombang
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleResetWaveSelection}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded border border-slate-300 cursor-pointer whitespace-nowrap transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Reset Pilihan
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                {jenisSurat === 'pengantar' && (
-                  <div className="bg-blue-50/80 border border-blue-200 rounded-md px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-[11px] text-blue-950 leading-snug">
-                      {permohonanSource && permohonanSource.matchedSiswaIds.length > 0 ? (
-                        <>
-                          <span className="font-semibold">
-                            Sumber Surat Permohonan ({permohonanSource.matchedSiswaIds.length} siswa)
+                {!canonicalizeDudiName(dudiInput) ? (
+                  <div className="bg-slate-50 border border-slate-200 rounded-md px-3 py-4 text-center text-xs text-slate-500">
+                    Pilih <strong>Nama DUDI</strong> pada Bagian 2 terlebih dahulu untuk memuat
+                    daftar gelombang dari Ploting &amp; Timetable PKL.
+                  </div>
+                ) : availablePlotingWaves.length > 0 ? (
+                  <div className="space-y-2.5">
+                    <div className="space-y-2">
+                      {availablePlotingWaves.map((w) => {
+                        const isChecked = selectedWaveKeys.includes(w.key);
+                        const previewNames =
+                          w.studentNames.length <= 3
+                            ? w.studentNames.join(', ')
+                            : `${w.studentNames.slice(0, 3).join(', ')} (+${
+                                w.studentNames.length - 3
+                              } siswa lainnya)`;
+                        return (
+                          <label
+                            key={w.key}
+                            className={`flex items-start gap-3 px-3 py-2.5 rounded-md border cursor-pointer transition-colors select-none ${
+                              isChecked
+                                ? 'bg-blue-50/80 border-blue-400 text-slate-900 shadow-2xs'
+                                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => handleToggleWaveSelection(w.key)}
+                              className="sr-only"
+                            />
+                            {isChecked ? (
+                              <CheckSquare className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+                            ) : (
+                              <Square className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                            )}
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="text-xs font-semibold text-slate-900 leading-snug">
+                                <span>{w.gelPkl}</span>
+                                <span className="mx-1.5 text-slate-400">•</span>
+                                <span className="font-medium text-slate-800">
+                                  {w.tanggalAwal} – {w.tanggalAkhir}
+                                </span>
+                                <span className="ml-1.5 font-normal text-slate-600">
+                                  ({w.siswaIds.length} Siswa
+                                  {w.programKeahlian ? ` • ${w.programKeahlian}` : ''})
+                                </span>
+                              </div>
+                              {previewNames && (
+                                <div className="text-[11px] text-slate-500 truncate">
+                                  Peserta: {previewNames}
+                                </div>
+                              )}
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+
+                    <div className="bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-[11px] text-slate-700 flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        {selectedWaveKeys.length === 0 ? (
+                          <span className="text-amber-800 font-medium">
+                            Belum ada gelombang dipilih — centang minimal 1 gelombang atau klik
+                            &ldquo;Pilih Semua Gelombang&rdquo;.
                           </span>
-                          {isEditedFromPermohonan && (
-                            <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-900 border border-amber-300 rounded">
-                              Diedit manual
-                            </span>
-                          )}
-                          <div className="text-[10.5px] text-blue-800 mt-0.5">
-                            Perubahan daftar siswa di sini tidak mengubah arsip Surat Permohonan.
-                          </div>
-                        </>
-                      ) : (
-                        <span className="text-slate-700">
-                          Belum ada arsip Surat Permohonan untuk{' '}
-                          <strong>{dudiInput || 'DUDI ini'}</strong> ({gelPkl})
-                          {selectedSiswaIds.length > 0
-                            ? ` — daftar siswa saat ini tetap menggunakan data aktif (${selectedSiswaIds.length} siswa).`
-                            : ' — silakan pilih siswa manual.'}
-                        </span>
+                        ) : (
+                          <>
+                            <strong>{selectedWaveKeys.length} Gelombang</strong> •{' '}
+                            <strong>{previewTotalPeserta} Siswa</strong> otomatis masuk ke Tabel
+                            Rincian Surat &amp; Lampiran PDF.
+                          </>
+                        )}
+                      </span>
+                      {onGoToPloting && (
+                        <button
+                          type="button"
+                          onClick={onGoToPloting}
+                          className="text-[11px] font-medium text-blue-700 hover:text-blue-800 underline cursor-pointer"
+                        >
+                          Kelola di Ploting PKL
+                        </button>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleResyncFromPermohonan}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-blue-800 bg-white hover:bg-blue-100 border border-blue-300 rounded transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <RefreshCw className="w-3 h-3" />
-                      Tarik Ulang dari Surat Permohonan
-                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="bg-amber-50/80 border border-amber-200 rounded-md p-3 space-y-2.5">
+                      <div className="text-xs font-semibold text-amber-950 flex items-start gap-2">
+                        <Building2 className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                        <span>
+                          Belum ada data ploting gelombang untuk DUDI ini di menu Ploting &amp;
+                          Timetable PKL
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {onGoToPloting && (
+                          <button
+                            type="button"
+                            onClick={onGoToPloting}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <Layers className="w-3.5 h-3.5" />
+                            Tambah Ploting di Ploting &amp; Timetable PKL
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setShowManualSiswaFallback((prev) => !prev)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Users className="w-3.5 h-3.5" />
+                          {showManualSiswaFallback
+                            ? 'Tutup Pilihan Siswa Manual'
+                            : `Pilih Siswa Manual Opsional (${selectedSiswaIds.length})`}
+                        </button>
+                        {jenisSurat === 'pengantar' && (
+                          <button
+                            type="button"
+                            onClick={handleResyncFromPermohonan}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-blue-800 bg-white hover:bg-blue-100 border border-blue-300 rounded transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            Tarik dari Surat Permohonan
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {showManualSiswaFallback && (
+                      <div className="border border-slate-200 rounded-md overflow-hidden">
+                        <div className="p-3 bg-slate-50 border-b border-slate-200 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-slate-800">
+                              Pilih Siswa Manual ({selectedSiswaIds.length} Terpilih)
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setShowOnlySelectedSiswa((prev) => !prev)}
+                                className={`px-2 py-1 text-[11px] font-medium rounded border cursor-pointer ${
+                                  showOnlySelectedSiswa
+                                    ? 'bg-blue-700 text-white border-blue-700'
+                                    : 'bg-white text-slate-700 border-slate-300'
+                                }`}
+                              >
+                                Terpilih ({selectedSiswaIds.length})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={selectAllFiltered}
+                                className="px-2 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 rounded border border-blue-200 cursor-pointer"
+                              >
+                                Pilih Semua
+                              </button>
+                              <button
+                                type="button"
+                                onClick={clearFilteredSelection}
+                                className="px-2 py-1 text-[11px] font-medium text-slate-600 bg-white rounded border border-slate-300 cursor-pointer"
+                              >
+                                Kosongkan
+                              </button>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <select
+                              value={filterJurusan}
+                              onChange={(e) => {
+                                setFilterJurusan(e.target.value);
+                                setFilterRombel('SEMUA');
+                              }}
+                              className="px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                            >
+                              <option value="SEMUA">Semua Jurusan</option>
+                              {jurusanOptions.map((j) => (
+                                <option key={j} value={j}>
+                                  {j}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              value={filterRombel}
+                              onChange={(e) => setFilterRombel(e.target.value)}
+                              className="px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                            >
+                              <option value="SEMUA">Semua Rombel</option>
+                              {rombelOptions.map((r) => (
+                                <option key={r} value={r}>
+                                  {r}
+                                </option>
+                              ))}
+                            </select>
+                            <div className="relative">
+                              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                              <input
+                                type="text"
+                                value={siswaSearch}
+                                onChange={(e) => setSiswaSearch(e.target.value)}
+                                placeholder="Cari Nama / NIPD..."
+                                className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                        <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+                          {filteredSiswa.length === 0 ? (
+                            <div className="py-6 text-center text-xs text-slate-500">
+                              Tidak ada siswa yang sesuai filter.
+                            </div>
+                          ) : (
+                            filteredSiswa.map((s) => {
+                              const checked = selectedSiswaIds.includes(s.id);
+                              const conflicts = studentConflictMap.get(s.id);
+                              return (
+                                <label
+                                  key={s.id}
+                                  className={`flex items-center gap-3 px-3 py-2 cursor-pointer transition-colors ${
+                                    checked ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => toggleSiswa(s.id)}
+                                    className="sr-only"
+                                  />
+                                  {checked ? (
+                                    <CheckSquare className="w-4 h-4 text-blue-700 shrink-0" />
+                                  ) : (
+                                    <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                                  )}
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-xs font-semibold text-slate-900 truncate">
+                                      {s.nama_siswa}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 font-mono-tabular truncate">
+                                      {s.nipd} · {s.jurusan} · {s.rombel}
+                                      {conflicts && conflicts.length > 0
+                                        ? ` · Bentrok: ${conflicts[0].dudi}`
+                                        : ''}
+                                    </div>
+                                  </div>
+                                  <span className="text-[11px] font-mono-tabular text-slate-500 shrink-0">
+                                    {s.jk}
+                                  </span>
+                                </label>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <select
-                    value={filterJurusan}
-                    onChange={(e) => {
-                      setFilterJurusan(e.target.value);
-                      setFilterRombel('SEMUA');
-                    }}
-                    className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
-                  >
-                    <option value="SEMUA">Semua Jurusan</option>
-                    {jurusanOptions.map((j) => (
-                      <option key={j} value={j}>
-                        {j}
-                      </option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={filterRombel}
-                    onChange={(e) => setFilterRombel(e.target.value)}
-                    className="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
-                  >
-                    <option value="SEMUA">Semua Rombel</option>
-                    {rombelOptions.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </select>
-
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={siswaSearch}
-                      onChange={(e) => setSiswaSearch(e.target.value)}
-                      placeholder="Cari Nama / NIPD..."
-                      className="w-full pl-8 pr-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
-                    />
-                  </div>
-                </div>
                 {selectedConflicts.length > 0 && (
                   <div className="bg-amber-50 border border-amber-300 rounded-md px-3 py-2 text-[11px] text-amber-950 flex items-start gap-2">
                     <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
                     <div>
                       <strong>{selectedConflicts.length} jadwal bentrok terdeteksi</strong> pada
-                      siswa terpilih untuk periode {tanggalAwal} s/d {tanggalAkhir}.
+                      siswa di gelombang terpilih untuk periode {tanggalAwal} s/d {tanggalAkhir}.
                     </div>
                   </div>
-                )}
-              </div>
-
-              <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-                {filteredSiswa.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-slate-500">
-                    Tidak ada siswa yang sesuai filter.
-                  </div>
-                ) : (
-                  filteredSiswa.map((s) => {
-                    const checked = selectedSiswaIds.includes(s.id);
-                    const conflicts = studentConflictMap.get(s.id);
-                    return (
-                      <label
-                        key={s.id}
-                        className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${
-                          checked
-                            ? conflicts
-                              ? 'bg-amber-50/80'
-                              : 'bg-blue-50/70'
-                            : 'hover:bg-slate-50'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleSiswa(s.id)}
-                          className="sr-only"
-                        />
-                        {checked ? (
-                          <CheckSquare className="w-4 h-4 text-blue-700 shrink-0" />
-                        ) : (
-                          <Square className="w-4 h-4 text-slate-400 shrink-0" />
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-semibold text-slate-900 truncate flex items-center gap-1.5">
-                            <span className="truncate">{s.nama_siswa}</span>
-                            {conflicts && conflicts.length > 0 && (
-                              <span
-                                title={`Bentrok dengan ${conflicts[0].dudi} (${conflicts[0].tanggal_awal_pkl} s/d ${conflicts[0].tanggal_akhir_pkl})`}
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold bg-amber-100 text-amber-900 border border-amber-300 rounded shrink-0"
-                              >
-                                <AlertTriangle className="w-2.5 h-2.5" />
-                                Bentrok: {conflicts[0].dudi}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-slate-500 font-mono-tabular truncate">
-                            {s.nipd} · {s.jurusan} · {s.rombel}
-                            {conflicts && conflicts.length > 0
-                              ? ` · Terjadwal ${conflicts[0].tanggal_awal_pkl} s/d ${conflicts[0].tanggal_akhir_pkl}`
-                              : ''}
-                          </div>
-                        </div>
-                        <span className="text-[11px] font-mono-tabular text-slate-500 shrink-0">
-                          {s.jk}
-                        </span>
-                      </label>
-                    );
-                  })
                 )}
               </div>
             </section>

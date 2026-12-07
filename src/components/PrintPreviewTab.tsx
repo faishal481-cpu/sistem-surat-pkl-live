@@ -347,14 +347,16 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
   }, [dudiSuratRows, dudiLampiranRows]);
 
   const isUnifiedPengantar = useMemo(() => {
-    if (jenisSurat !== 'pengantar' || lampiranGroups.length <= 1) return false;
+    if (lampiranGroups.length <= 1) return false;
     const hasCombinedRincian = dudiSuratRows.some(
       (s) => Array.isArray(s.rincian_kelompok) && s.rincian_kelompok.length > 1
     );
+    if (hasCombinedRincian) return true;
+    if (jenisSurat !== 'pengantar') return false;
     const uniqueNomorCount = new Set(
       dudiSuratRows.map((s) => (s.nomor_surat_pengantar || '').trim()).filter(Boolean)
     ).size;
-    return hasCombinedRincian || uniqueNomorCount <= 1;
+    return uniqueNomorCount <= 1;
   }, [jenisSurat, lampiranGroups.length, dudiSuratRows]);
 
   const savedNarasiPengantar = useMemo(() => {

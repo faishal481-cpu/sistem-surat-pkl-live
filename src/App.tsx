@@ -2627,6 +2627,7 @@ export default function App() {
               }}
               onClearPlotingPrefill={() => setPlotingPrefill(null)}
               onOpenSettings={() => setSettingsOpen(true)}
+              onGoToPloting={() => setActiveTab('ploting')}
               onUpdateLogoOffset={handleUpdateLogoOffset}
               onNotify={notify}
             />
