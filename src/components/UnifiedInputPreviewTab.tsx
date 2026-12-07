@@ -1,10 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Building2,
+  Check,
   CheckSquare,
+  ChevronDown,
   Columns2,
   Edit3,
   FileDown,
+  Layers,
   Loader2,
   Maximize2,
   Printer,
@@ -15,6 +19,7 @@ import {
   Square,
   Stamp,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -31,7 +36,7 @@ import {
   Siswa,
   SuratRecord,
 } from '../types';
-import { matchDudiWithMaster } from '../utils/dudiMatching';
+import { canonicalizeDudiName, matchDudiWithMaster } from '../utils/dudiMatching';
 import {
   compareIndoAlpha,
   computeChronologicalGelombang,
@@ -50,6 +55,7 @@ import {
   normalizeText,
   OFFICIAL_JURUSAN_OPTIONS,
   OfficialJurusan,
+  parseIndoDate,
   parseProgramKeahlianSelections,
   PERIODE_PKL_OPTIONS,
   resolveArchiveViewForDudi,
@@ -57,9 +63,12 @@ import {
 import {
   buildStudentConflictMap,
   findScheduleConflicts,
+  isPlotingActiveStatus,
+  matchesStudentIdentity,
   ScheduleConflictItem,
 } from '../utils/overlapValidation';
 import { buildPdfFilename, exportOfficialDocumentToPdf } from '../utils/pdfExport';
+import { MONTH_SHORT_LABELS } from '../utils/plotingSync';
 import { CqCombobox } from './CqCombobox';
 import { GelombangInput } from './GelombangInput';
 import { IndoDateInput } from './IndoDateInput';
@@ -83,6 +92,9 @@ interface UnifiedInputPreviewTabProps {
   editingSurat: SuratRecord | null;
   plotingPrefill?: PlotingDraftPrefill | null;
   onSaveBatch: (suratRecord: SuratRecord, lampiranRecords: LampiranRecord[]) => void;
+  onSaveBatchList?: (
+    batches: Array<{ suratRecord: SuratRecord; lampiranRecords: LampiranRecord[] }>
+  ) => void;
   onUpdateBatch: (
     oldSurat: SuratRecord,
     updatedSurat: SuratRecord,
@@ -95,7 +107,44 @@ interface UnifiedInputPreviewTabProps {
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
 
+interface PlotingWaveOption {
+  key: string;
+  gelPkl: string;
+  tanggalAwal: string;
+  tanggalAkhir: string;
+  periodePkl: string;
+  rangeLabel: string;
+  siswaIds: string[];
+  programKeahlian: string;
+  kotaDudi: string;
+}
+
+interface PersistedTerpaduDraft {
+  jenisSurat: JenisSurat;
+  tempatSurat: string;
+  tanggalSuratIndo: string;
+  nomorSurat: string;
+  dudiInput: string;
+  kotaDudi: string;
+  cqJabatan: string;
+  programKeahlian: string;
+  gelPkl: string;
+  gelManualOverride: boolean;
+  tanggalAwal: string;
+  tanggalAkhir: string;
+  periodePkl: string;
+  selectedSiswaIds: string[];
+  selectedWaveKey: string;
+  previewMode: 'draft' | 'merged';
+  layoutView: 'split' | 'full_preview';
+  paperSize: PaperSize;
+  lampiranOrientation: LampiranOrientation;
+  zoom: number;
+}
+
 const GELOMBANG_OPTIONS = ['Gel 1', 'Gel 2', 'Gel 3', 'Gel 4', 'Gel 5', 'Gel 6', 'Khusus'];
+const TERPADU_DRAFT_STORAGE_KEY = 'pkl_terpadu_draft_v1';
+const ALL_WAVES_KEY = 'ALL_WAVES';
 
 function getTodayIso(): string {
   const now = new Date();
@@ -103,6 +152,142 @@ function getTodayIso(): string {
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function formatWaveRangeLabel(startIndo: string, endIndo: string): string {
+  const s = parseIndoDate(startIndo);
+  const e = parseIndoDate(endIndo);
+  if (!s || !e) {
+    return [startIndo, endIndo].filter(Boolean).join(' – ') || '-';
+  }
+  const sameYear = s.getFullYear() === e.getFullYear();
+  const startPart = `${s.getDate()} ${MONTH_SHORT_LABELS[s.getMonth()]}${
+    sameYear ? '' : ` ${s.getFullYear()}`
+  }`;
+  const endPart = `${e.getDate()} ${MONTH_SHORT_LABELS[e.getMonth()]} ${e.getFullYear()}`;
+  return `${startPart} – ${endPart}`;
+}
+
+function buildPlotingWavesForDudi(params: {
+  dudiName: string;
+  plotingList: PlotingRecord[];
+  siswaList: Siswa[];
+  dudiList: Dudi[];
+}): PlotingWaveOption[] {
+  const { dudiName, plotingList, siswaList, dudiList } = params;
+  const targetCanon = canonicalizeDudiName(dudiName);
+  const targetNorm = normalizeText(dudiName);
+  if (!targetCanon && !targetNorm) return [];
+
+  const targetMaster = matchDudiWithMaster(dudiName, dudiList);
+  const targetMasterId =
+    targetMaster.dudi &&
+    (targetMaster.matchType === 'exact' || targetMaster.matchType === 'normalized')
+      ? targetMaster.dudi.id
+      : '';
+
+  const siswaById = new Map(siswaList.map((s) => [s.id, s]));
+
+  const matchingRecords = plotingList.filter((p) => {
+    if (!isPlotingActiveStatus(p.status)) return false;
+    const recCanon = canonicalizeDudiName(p.dudi);
+    const recNorm = normalizeText(p.dudi);
+    if (targetCanon && recCanon === targetCanon) return true;
+    if (targetNorm && recNorm === targetNorm) return true;
+    if (targetMasterId) {
+      const recMaster = matchDudiWithMaster(p.dudi, dudiList);
+      if (
+        recMaster.dudi?.id === targetMasterId &&
+        (recMaster.matchType === 'exact' || recMaster.matchType === 'normalized')
+      ) {
+        return true;
+      }
+    }
+    return false;
+  });
+
+  if (matchingRecords.length === 0) return [];
+
+  const groupMap = new Map<
+    string,
+    {
+      gelPkl: string;
+      tanggalAwal: string;
+      tanggalAkhir: string;
+      periodePkl: string;
+      kotaDudi: string;
+      siswaIds: string[];
+      students: Siswa[];
+    }
+  >();
+
+  matchingRecords.forEach((p) => {
+    const gel = (p.gel_pkl || 'Gel 1').trim() || 'Gel 1';
+    const key = `${normalizeText(gel)}|${normalizeIndoDateKey(
+      p.tanggal_awal_pkl
+    )}|${normalizeIndoDateKey(p.tanggal_akhir_pkl)}`;
+
+    let group = groupMap.get(key);
+    if (!group) {
+      group = {
+        gelPkl: gel,
+        tanggalAwal: p.tanggal_awal_pkl,
+        tanggalAkhir: p.tanggal_akhir_pkl,
+        periodePkl:
+          estimatePeriodeFromDates(p.tanggal_awal_pkl, p.tanggal_akhir_pkl) ||
+          p.periode_pkl ||
+          'Periode 3 (tiga) bulan',
+        kotaDudi: p.kota_dudi || '',
+        siswaIds: [],
+        students: [],
+      };
+      groupMap.set(key, group);
+    }
+
+    const matchedSiswa =
+      (p.siswa_id ? siswaById.get(p.siswa_id) : undefined) ||
+      siswaList.find((s) => matchesStudentIdentity(s, p));
+
+    if (matchedSiswa && !group.siswaIds.includes(matchedSiswa.id)) {
+      group.siswaIds.push(matchedSiswa.id);
+      group.students.push(matchedSiswa);
+    }
+  });
+
+  return Array.from(groupMap.entries())
+    .map(([key, g]) => {
+      const detected = detectOfficialJurusansFromStudents(g.students);
+      return {
+        key,
+        gelPkl: g.gelPkl,
+        tanggalAwal: g.tanggalAwal,
+        tanggalAkhir: g.tanggalAkhir,
+        periodePkl: g.periodePkl,
+        rangeLabel: formatWaveRangeLabel(g.tanggalAwal, g.tanggalAkhir),
+        siswaIds: g.siswaIds,
+        programKeahlian: detected.length > 0 ? formatProgramKeahlianSelections(detected) : '',
+        kotaDudi: g.kotaDudi,
+      };
+    })
+    .filter((w) => w.siswaIds.length > 0)
+    .sort((a, b) => {
+      const ta = parseIndoDate(a.tanggalAwal)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+      const tb = parseIndoDate(b.tanggalAwal)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+      if (ta !== tb) return ta - tb;
+      return compareIndoAlpha(a.gelPkl, b.gelPkl);
+    });
+}
+
+function loadStoredTerpaduDraft(): Partial<PersistedTerpaduDraft> | null {
+  try {
+    const raw = window.sessionStorage.getItem(TERPADU_DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed as Partial<PersistedTerpaduDraft>;
+  } catch {
+    return null;
+  }
 }
 
 export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
@@ -117,6 +302,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   editingSurat,
   plotingPrefill,
   onSaveBatch,
+  onSaveBatchList,
   onUpdateBatch,
   onCancelEdit,
   onClearPlotingPrefill,
@@ -127,58 +313,135 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   const previewContainerRef = useRef<HTMLDivElement | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
 
+  const initialDraft = useMemo(() => {
+    if (editingSurat || plotingPrefill) return null;
+    const draft = loadStoredTerpaduDraft();
+    if (!draft) return null;
+    const validIds = new Set(siswaList.map((s) => s.id));
+    if (siswaList.length > 0 && Array.isArray(draft.selectedSiswaIds)) {
+      draft.selectedSiswaIds = draft.selectedSiswaIds.filter((id) => validIds.has(id));
+    }
+    return draft;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Unified Form State
-  const [jenisSurat, setJenisSurat] = useState<JenisSurat>('pengantar');
-  const [tempatSurat, setTempatSurat] = useState<string>(settings.tempatSurat || 'Madiun');
-  const [tanggalSuratIndo, setTanggalSuratIndo] = useState<string>(() =>
-    isoDateToIndo(getTodayIso())
+  const [jenisSurat, setJenisSurat] = useState<JenisSurat>(
+    initialDraft?.jenisSurat || 'pengantar'
   );
-  const [nomorSurat, setNomorSurat] = useState<string>('400.14.5/2410/101.6.16.9/2026');
+  const [tempatSurat, setTempatSurat] = useState<string>(
+    initialDraft?.tempatSurat || settings.tempatSurat || 'Madiun'
+  );
+  const [tanggalSuratIndo, setTanggalSuratIndo] = useState<string>(
+    () => initialDraft?.tanggalSuratIndo || isoDateToIndo(getTodayIso())
+  );
+  const [nomorSurat, setNomorSurat] = useState<string>(
+    initialDraft?.nomorSurat || '400.14.5/2410/101.6.16.9/2026'
+  );
 
   const [dudiInput, setDudiInput] = useState<string>(
-    dudiList[0]?.nama_dudi || 'PT. KENINDO GRAND SEJAHTERA'
+    () => initialDraft?.dudiInput ?? (dudiList[0]?.nama_dudi || 'PT. KENINDO GRAND SEJAHTERA')
   );
   const [showDudiDropdown, setShowDudiDropdown] = useState(false);
-  const [kotaDudi, setKotaDudi] = useState<string>(dudiList[0]?.kota_dudi || 'KARANGANYAR');
+  const [dudiFilterActive, setDudiFilterActive] = useState(false);
+  const [kotaDudi, setKotaDudi] = useState<string>(
+    () => initialDraft?.kotaDudi ?? (dudiList[0]?.kota_dudi || 'KARANGANYAR')
+  );
   const [cqJabatan, setCqJabatan] = useState<string>(
-    dudiList[0]?.cq_jabatan || cqList[0]?.cq_jabatan || 'HRD Manager'
+    () => initialDraft?.cqJabatan ?? (dudiList[0]?.cq_jabatan || cqList[0]?.cq_jabatan || 'HRD Manager')
   );
   const [programKeahlian, setProgramKeahlian] = useState<string>(() => {
+    if (initialDraft?.programKeahlian !== undefined) return initialDraft.programKeahlian;
     const detected = detectOfficialJurusansFromStudents(siswaList.slice(0, 4));
     if (detected.length > 0) return formatProgramKeahlianSelections(detected);
     return programKeahlianList[0]?.program_keahlian || 'Teknik Kimia Industri';
   });
 
-  const [gelPkl, setGelPkl] = useState<string>('Gel 1');
-  const [gelManualOverride, setGelManualOverride] = useState<boolean>(false);
-  const [tanggalAwal, setTanggalAwal] = useState<string>('4 Januari 2027');
-  const [tanggalAkhir, setTanggalAkhir] = useState<string>('30 Maret 2027');
-  const [periodePkl, setPeriodePkl] = useState<string>('Periode 3 (tiga) bulan');
+  const [gelPkl, setGelPkl] = useState<string>(initialDraft?.gelPkl || 'Gel 1');
+  const [gelManualOverride, setGelManualOverride] = useState<boolean>(
+    initialDraft?.gelManualOverride ?? false
+  );
+  const [tanggalAwal, setTanggalAwal] = useState<string>(
+    initialDraft?.tanggalAwal || '4 Januari 2027'
+  );
+  const [tanggalAkhir, setTanggalAkhir] = useState<string>(
+    initialDraft?.tanggalAkhir || '30 Maret 2027'
+  );
+  const [periodePkl, setPeriodePkl] = useState<string>(
+    initialDraft?.periodePkl || 'Periode 3 (tiga) bulan'
+  );
+  const [selectedWaveKey, setSelectedWaveKey] = useState<string>(
+    initialDraft?.selectedWaveKey || ''
+  );
 
   // Multi-Student Selection State
-  const [selectedSiswaIds, setSelectedSiswaIds] = useState<string[]>(() =>
-    siswaList.slice(0, 4).map((s) => s.id)
-  );
+  const [selectedSiswaIds, setSelectedSiswaIds] = useState<string[]>(() => {
+    if (initialDraft?.selectedSiswaIds) return initialDraft.selectedSiswaIds;
+    return siswaList.slice(0, 4).map((s) => s.id);
+  });
   const [filterJurusan, setFilterJurusan] = useState<string>('SEMUA');
   const [filterRombel, setFilterRombel] = useState<string>('SEMUA');
   const [siswaSearch, setSiswaSearch] = useState<string>('');
+  const [showOnlySelectedSiswa, setShowOnlySelectedSiswa] = useState<boolean>(false);
 
   // Live Preview Options
-  const [previewMode, setPreviewMode] = useState<'draft' | 'merged'>('draft');
-  const [layoutView, setLayoutView] = useState<'split' | 'full_preview'>('split');
-  const [paperSize, setPaperSize] = useState<PaperSize>('F4');
-  const [lampiranOrientation, setLampiranOrientation] =
-    useState<LampiranOrientation>('landscape');
-  const [zoom, setZoom] = useState<number>(62);
+  const [previewMode, setPreviewMode] = useState<'draft' | 'merged'>(
+    initialDraft?.previewMode || 'draft'
+  );
+  const [layoutView, setLayoutView] = useState<'split' | 'full_preview'>(
+    initialDraft?.layoutView || 'split'
+  );
+  const [paperSize, setPaperSize] = useState<PaperSize>(initialDraft?.paperSize || 'F4');
+  const [lampiranOrientation, setLampiranOrientation] = useState<LampiranOrientation>(
+    initialDraft?.lampiranOrientation || 'landscape'
+  );
+  const [zoom, setZoom] = useState<number>(initialDraft?.zoom || 62);
   const [showStamp, setShowStamp] = useState<boolean>(false);
   const [conflictModalItems, setConflictModalItems] = useState<ScheduleConflictItem[]>([]);
   const [showConflictModal, setShowConflictModal] = useState<boolean>(false);
 
-  const lastAutoSyncKeyRef = useRef<string>('');
-  const skipAutoSyncOnceRef = useRef<boolean>(false);
-  const skipNextAutoJurusanRef = useRef<boolean>(false);
+  const skipNextAutoJurusanRef = useRef<boolean>(Boolean(initialDraft?.programKeahlian));
   const lastAutoJurusanSigRef = useRef<string>('');
   const lastPrefillNonceRef = useRef<number | null>(null);
+  const lastLoadedDudiRef = useRef<string>(
+    canonicalizeDudiName(initialDraft?.dudiInput ?? dudiList[0]?.nama_dudi ?? '')
+  );
+
+  const activeDudiPlotingWaves = useMemo(
+    () =>
+      buildPlotingWavesForDudi({
+        dudiName: dudiInput,
+        plotingList,
+        siswaList,
+        dudiList,
+      }),
+    [dudiInput, plotingList, siswaList, dudiList]
+  );
+
+  const plotingSummaryByDudiKey = useMemo(() => {
+    const map = new Map<string, { studentKeys: Set<string>; waveKeys: Set<string> }>();
+    plotingList.forEach((p) => {
+      if (!isPlotingActiveStatus(p.status)) return;
+      const canon = canonicalizeDudiName(p.dudi);
+      if (!canon) return;
+      let entry = map.get(canon);
+      if (!entry) {
+        entry = { studentKeys: new Set(), waveKeys: new Set() };
+        map.set(canon, entry);
+      }
+      const studentKey =
+        p.siswa_id ||
+        normalizeText(p.nipd) ||
+        `${normalizeText(p.nama_siswa)}|${normalizeText(p.rombel)}`;
+      entry.studentKeys.add(studentKey);
+      entry.waveKeys.add(
+        `${normalizeText(p.gel_pkl)}|${normalizeIndoDateKey(
+          p.tanggal_awal_pkl
+        )}|${normalizeIndoDateKey(p.tanggal_akhir_pkl)}`
+      );
+    });
+    return map;
+  }, [plotingList]);
 
   const autoGelPkl = useMemo(() => {
     return computeChronologicalGelombang({
@@ -239,11 +502,9 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       editingSurat.jenis_surat ??
       (!hasRealPengantar && hasRealPermohonan ? 'permohonan' : 'pengantar');
 
-    skipAutoSyncOnceRef.current = true;
     skipNextAutoJurusanRef.current = true;
-    lastAutoSyncKeyRef.current = `${inferredJenis}|${normalizeText(editingSurat.dudi)}|${normalizeText(
-      editingSurat.gel_pkl
-    )}`;
+    lastLoadedDudiRef.current = canonicalizeDudiName(editingSurat.dudi || '');
+    setSelectedWaveKey('');
 
     setJenisSurat(inferredJenis);
 
@@ -325,7 +586,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     setShowStamp(false);
     setPreviewMode('draft');
     setLayoutView('split');
-  }, [editingSurat, lampiranList, suratList, siswaList, settings.tempatSurat]);
+  }, [editingSurat, lampiranList, suratList, siswaList, plotingList, settings.tempatSurat]);
 
   // Hydrate form from 1-click "Buat Surat Permohonan / Pengantar" trigger inside Ploting & Timetable PKL
   useEffect(() => {
@@ -335,17 +596,14 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     }
     if (lastPrefillNonceRef.current === plotingPrefill.nonce) return;
     lastPrefillNonceRef.current = plotingPrefill.nonce;
-
-    skipAutoSyncOnceRef.current = true;
-    lastAutoSyncKeyRef.current = `${plotingPrefill.jenisSurat}|${normalizeText(
-      plotingPrefill.dudi
-    )}|${normalizeText(plotingPrefill.gelPkl)}`;
+    lastLoadedDudiRef.current = canonicalizeDudiName(plotingPrefill.dudi || '');
 
     setJenisSurat(plotingPrefill.jenisSurat);
     setDudiInput(plotingPrefill.dudi || '');
     setKotaDudi(plotingPrefill.kotaDudi || '');
     setCqJabatan(plotingPrefill.cqJabatan || 'HRD Manager');
     if (plotingPrefill.programKeahlian) {
+      skipNextAutoJurusanRef.current = true;
       setProgramKeahlian(plotingPrefill.programKeahlian);
     }
     const prefillGel = (plotingPrefill.gelPkl || '').trim();
@@ -369,54 +627,68 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         'Periode 3 (tiga) bulan'
     );
     setSelectedSiswaIds(plotingPrefill.siswaIds || []);
+    const matchedWaveKey = `${normalizeText(prefillGel || expectedPrefillAuto)}|${normalizeIndoDateKey(
+      plotingPrefill.tanggalAwal || ''
+    )}|${normalizeIndoDateKey(plotingPrefill.tanggalAkhir || '')}`;
+    setSelectedWaveKey(matchedWaveKey);
     setShowStamp(false);
     setPreviewMode('draft');
     setLayoutView('split');
   }, [plotingPrefill, plotingList, suratList]);
 
-  // Auto-populate Surat Pengantar PKL from saved Surat Permohonan PKL when selecting Pengantar / DUDI / Gelombang
+  // Persist active draft across tab switches & jenisSurat toggling (when not editing saved Surat)
   useEffect(() => {
-    if (skipAutoSyncOnceRef.current) {
-      skipAutoSyncOnceRef.current = false;
-      return;
-    }
-
-    const syncKey = `${jenisSurat}|${normalizeText(dudiInput)}|${normalizeText(gelPkl)}`;
-    if (jenisSurat !== 'pengantar') {
-      lastAutoSyncKeyRef.current = syncKey;
-      return;
-    }
-    if (syncKey === lastAutoSyncKeyRef.current) return;
-    lastAutoSyncKeyRef.current = syncKey;
-
     if (editingSurat) return;
-
-    const source = findPermohonanSourceForPengantar({
-      dudi: dudiInput,
-      gelPkl,
-      suratList,
-      lampiranList,
-      siswaList,
-    });
-
-    if (source.matchedSiswaIds.length > 0) {
-      setSelectedSiswaIds(source.matchedSiswaIds);
-      if (source.sourceSurat) {
-        const src = source.sourceSurat;
-        if (src.kota_dudi) setKotaDudi(src.kota_dudi);
-        if (src.cq_jabatan) setCqJabatan(src.cq_jabatan);
-        if (src.program_keahlian) setProgramKeahlian(src.program_keahlian);
-        if (src.tanggal_awal_pkl) setTanggalAwal(src.tanggal_awal_pkl);
-        if (src.tanggal_akhir_pkl) setTanggalAkhir(src.tanggal_akhir_pkl);
-        const estimated = estimatePeriodeFromDates(
-          src.tanggal_awal_pkl,
-          src.tanggal_akhir_pkl
-        );
-        if (estimated) setPeriodePkl(estimated);
-        else if (src.periode_pkl) setPeriodePkl(src.periode_pkl);
-      }
+    try {
+      const payload: PersistedTerpaduDraft = {
+        jenisSurat,
+        tempatSurat,
+        tanggalSuratIndo,
+        nomorSurat,
+        dudiInput,
+        kotaDudi,
+        cqJabatan,
+        programKeahlian,
+        gelPkl,
+        gelManualOverride,
+        tanggalAwal,
+        tanggalAkhir,
+        periodePkl,
+        selectedSiswaIds,
+        selectedWaveKey,
+        previewMode,
+        layoutView,
+        paperSize,
+        lampiranOrientation,
+        zoom,
+      };
+      window.sessionStorage.setItem(TERPADU_DRAFT_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore storage quota errors
     }
-  }, [jenisSurat, dudiInput, gelPkl, editingSurat, suratList, lampiranList, siswaList]);
+  }, [
+    editingSurat,
+    jenisSurat,
+    tempatSurat,
+    tanggalSuratIndo,
+    nomorSurat,
+    dudiInput,
+    kotaDudi,
+    cqJabatan,
+    programKeahlian,
+    gelPkl,
+    gelManualOverride,
+    tanggalAwal,
+    tanggalAkhir,
+    periodePkl,
+    selectedSiswaIds,
+    selectedWaveKey,
+    previewMode,
+    layoutView,
+    paperSize,
+    lampiranOrientation,
+    zoom,
+  ]);
 
   const handleResyncFromPermohonan = () => {
     const source = findPermohonanSourceForPengantar({
@@ -438,7 +710,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       const src = source.sourceSurat;
       if (src.kota_dudi) setKotaDudi(src.kota_dudi);
       if (src.cq_jabatan) setCqJabatan(src.cq_jabatan);
-      if (src.program_keahlian) setProgramKeahlian(src.program_keahlian);
+      if (src.program_keahlian) {
+        skipNextAutoJurusanRef.current = true;
+        setProgramKeahlian(src.program_keahlian);
+      }
       if (src.tanggal_awal_pkl) setTanggalAwal(src.tanggal_awal_pkl);
       if (src.tanggal_akhir_pkl) setTanggalAkhir(src.tanggal_akhir_pkl);
       const estimated = estimatePeriodeFromDates(
@@ -462,26 +737,155 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     return `${city}, ${datePart}`;
   }, [tempatSurat, tanggalSuratIndo]);
 
-  // Autocomplete DUDI list (always A-Z)
+  // Autocomplete DUDI list (always A-Z; only filter when actively typing)
   const filteredDudiOptions = useMemo(() => {
     const sorted = [...dudiList].sort((a, b) => compareIndoAlpha(a.nama_dudi, b.nama_dudi));
+    if (!dudiFilterActive) return sorted;
     const q = normalizeText(dudiInput);
     if (!q) return sorted;
     return sorted.filter(
       (d) =>
         normalizeText(d.nama_dudi).includes(q) || normalizeText(d.kota_dudi).includes(q)
     );
-  }, [dudiList, dudiInput]);
+  }, [dudiList, dudiInput, dudiFilterActive]);
+
+  const applyPlotingWave = (
+    wave: PlotingWaveOption,
+    targetDudiName: string = dudiInput
+  ) => {
+    setSelectedWaveKey(wave.key);
+    setTanggalAwal(wave.tanggalAwal);
+    setTanggalAkhir(wave.tanggalAkhir);
+    setPeriodePkl(wave.periodePkl);
+
+    const expectedAutoGel = computeChronologicalGelombang({
+      dudi: targetDudiName,
+      tanggalAwal: wave.tanggalAwal,
+      plotingList,
+      suratList,
+      excludeSuratIds: editingSurat ? new Set([editingSurat.id]) : undefined,
+    });
+    const isManual =
+      Boolean(wave.gelPkl) &&
+      (!isStandardGelombangLabel(wave.gelPkl) || wave.gelPkl !== expectedAutoGel);
+    setGelManualOverride(isManual);
+    setGelPkl(wave.gelPkl || expectedAutoGel);
+
+    if (wave.programKeahlian) {
+      skipNextAutoJurusanRef.current = true;
+      setProgramKeahlian(wave.programKeahlian);
+    }
+    setSelectedSiswaIds(wave.siswaIds);
+    if (previewMode === 'merged') setPreviewMode('draft');
+  };
+
+  const applyAllPlotingWaves = (waves: PlotingWaveOption[]) => {
+    if (waves.length === 0) return;
+    setSelectedWaveKey(ALL_WAVES_KEY);
+    const combinedIds: string[] = [];
+    waves.forEach((w) => {
+      w.siswaIds.forEach((id) => {
+        if (!combinedIds.includes(id)) combinedIds.push(id);
+      });
+    });
+    setTanggalAwal(waves[0].tanggalAwal);
+    setTanggalAkhir(waves[waves.length - 1].tanggalAkhir);
+    setPeriodePkl(waves[0].periodePkl);
+    setGelManualOverride(true);
+    setGelPkl(waves.map((w) => w.gelPkl).join(', '));
+    setSelectedSiswaIds(combinedIds);
+    if (previewMode === 'merged') setPreviewMode('draft');
+  };
+
+  const loadDudiAndPlotingData = (dudiName: string, masterDudi?: Dudi) => {
+    const resolvedName = masterDudi?.nama_dudi || dudiName;
+    setDudiInput(resolvedName);
+    lastLoadedDudiRef.current = canonicalizeDudiName(resolvedName);
+
+    if (masterDudi) {
+      setKotaDudi(masterDudi.kota_dudi || '');
+      if (masterDudi.cq_jabatan) {
+        setCqJabatan(masterDudi.cq_jabatan);
+      } else {
+        setCqJabatan(cqList[0]?.cq_jabatan || 'HRD Manager');
+      }
+    }
+
+    if (editingSurat) return;
+
+    const waves = buildPlotingWavesForDudi({
+      dudiName: resolvedName,
+      plotingList,
+      siswaList,
+      dudiList,
+    });
+
+    if (waves.length > 0) {
+      if (!masterDudi?.kota_dudi && waves[0].kotaDudi) {
+        setKotaDudi(waves[0].kotaDudi);
+      }
+      applyPlotingWave(waves[0], resolvedName);
+      onNotify(
+        waves.length > 1
+          ? `Dimuat ${waves[0].gelPkl} (${waves[0].siswaIds.length} siswa) untuk ${resolvedName}. Tersedia ${waves.length} gelombang aktif di Ploting PKL.`
+          : `Data ${resolvedName} (${waves[0].gelPkl} · ${waves[0].siswaIds.length} siswa) otomatis dimuat dari Ploting PKL.`,
+        'success'
+      );
+      return;
+    }
+
+    setSelectedWaveKey('');
+    if (jenisSurat === 'pengantar') {
+      const source = findPermohonanSourceForPengantar({
+        dudi: resolvedName,
+        gelPkl,
+        suratList,
+        lampiranList,
+        siswaList,
+      });
+      if (source.matchedSiswaIds.length > 0) {
+        setSelectedSiswaIds(source.matchedSiswaIds);
+        if (source.sourceSurat) {
+          const src = source.sourceSurat;
+          if (!masterDudi?.kota_dudi && src.kota_dudi) setKotaDudi(src.kota_dudi);
+          if (!masterDudi?.cq_jabatan && src.cq_jabatan) setCqJabatan(src.cq_jabatan);
+          if (src.program_keahlian) {
+            skipNextAutoJurusanRef.current = true;
+            setProgramKeahlian(src.program_keahlian);
+          }
+          if (src.tanggal_awal_pkl) setTanggalAwal(src.tanggal_awal_pkl);
+          if (src.tanggal_akhir_pkl) setTanggalAkhir(src.tanggal_akhir_pkl);
+          const estimated = estimatePeriodeFromDates(
+            src.tanggal_awal_pkl,
+            src.tanggal_akhir_pkl
+          );
+          if (estimated) setPeriodePkl(estimated);
+          else if (src.periode_pkl) setPeriodePkl(src.periode_pkl);
+        }
+        onNotify(
+          `Daftar siswa (${source.matchedSiswaIds.length} peserta) dimuat dari arsip Surat Permohonan ${resolvedName}.`,
+          'info'
+        );
+        return;
+      }
+    }
+
+    setSelectedSiswaIds([]);
+    onNotify(
+      `${resolvedName} belum memiliki siswa terploting aktif di Ploting PKL — silakan pilih siswa secara manual.`,
+      'info'
+    );
+  };
 
   const handlePickDudi = (d: Dudi) => {
-    setDudiInput(d.nama_dudi);
-    setKotaDudi(d.kota_dudi);
-    if (d.cq_jabatan) setCqJabatan(d.cq_jabatan);
     setShowDudiDropdown(false);
+    setDudiFilterActive(false);
+    loadDudiAndPlotingData(d.nama_dudi, d);
   };
 
   const handleDudiInputChange = (val: string) => {
     setDudiInput(val);
+    setDudiFilterActive(true);
     setShowDudiDropdown(true);
     const matchRes = matchDudiWithMaster(val, dudiList);
     if (
@@ -494,18 +898,34 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   };
 
   const handleDudiInputBlur = () => {
-    setTimeout(() => setShowDudiDropdown(false), 180);
+    setTimeout(() => {
+      setShowDudiDropdown(false);
+      setDudiFilterActive(false);
+    }, 180);
     const matchRes = matchDudiWithMaster(dudiInput, dudiList);
     if (
       matchRes.dudi &&
       (matchRes.matchType === 'exact' || matchRes.matchType === 'normalized')
     ) {
-      if (matchRes.dudi.nama_dudi !== dudiInput) {
-        setDudiInput(matchRes.dudi.nama_dudi);
+      const targetCanon = canonicalizeDudiName(matchRes.dudi.nama_dudi);
+      if (targetCanon && targetCanon !== lastLoadedDudiRef.current && !editingSurat) {
+        loadDudiAndPlotingData(matchRes.dudi.nama_dudi, matchRes.dudi);
+      } else {
+        if (matchRes.dudi.nama_dudi !== dudiInput) {
+          setDudiInput(matchRes.dudi.nama_dudi);
+        }
+        setKotaDudi(matchRes.dudi.kota_dudi);
+        if (matchRes.dudi.cq_jabatan) setCqJabatan(matchRes.dudi.cq_jabatan);
       }
-      setKotaDudi(matchRes.dudi.kota_dudi);
-      if (matchRes.dudi.cq_jabatan) setCqJabatan(matchRes.dudi.cq_jabatan);
     }
+  };
+
+  const handleClearDudiInput = () => {
+    setDudiInput('');
+    lastLoadedDudiRef.current = '';
+    setSelectedWaveKey('');
+    setDudiFilterActive(false);
+    setShowDudiDropdown(true);
   };
 
   const handlePklDateChange = (field: 'awal' | 'akhir', val: string) => {
@@ -539,9 +959,12 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     return Array.from(set).sort(compareIndoAlpha);
   }, [siswaList, filterJurusan]);
 
+  const selectedSiswaSet = useMemo(() => new Set(selectedSiswaIds), [selectedSiswaIds]);
+
   const filteredSiswa = useMemo(() => {
     const q = normalizeText(siswaSearch);
     return siswaList.filter((s) => {
+      if (showOnlySelectedSiswa && !selectedSiswaSet.has(s.id)) return false;
       const matchJurusan =
         filterJurusan === 'SEMUA' || normalizeText(s.jurusan) === normalizeText(filterJurusan);
       const matchRombel =
@@ -553,12 +976,11 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
         normalizeText(s.rombel).includes(q);
       return matchJurusan && matchRombel && matchQuery;
     });
-  }, [siswaList, filterJurusan, filterRombel, siswaSearch]);
+  }, [siswaList, filterJurusan, filterRombel, siswaSearch, showOnlySelectedSiswa, selectedSiswaSet]);
 
   const selectedSiswaObjects = useMemo(() => {
-    const selectedSet = new Set(selectedSiswaIds);
-    return siswaList.filter((s) => selectedSet.has(s.id));
-  }, [siswaList, selectedSiswaIds]);
+    return siswaList.filter((s) => selectedSiswaSet.has(s.id));
+  }, [siswaList, selectedSiswaSet]);
 
   const detectedJurusansFromStudents = useMemo(
     () => detectOfficialJurusansFromStudents(selectedSiswaObjects),
@@ -612,6 +1034,47 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     return new Set(linked.map((l) => l.id));
   }, [editingSurat, lampiranList]);
 
+  // Multi-wave payload breakdown when "Semua Gelombang" is active for a DUDI with >1 active waves
+  const allWavesPayloads = useMemo(() => {
+    if (
+      editingSurat ||
+      selectedWaveKey !== ALL_WAVES_KEY ||
+      activeDudiPlotingWaves.length <= 1
+    ) {
+      return [];
+    }
+    const waveAssignedIds = new Set<string>();
+    activeDudiPlotingWaves.forEach((w) => w.siswaIds.forEach((id) => waveAssignedIds.add(id)));
+    const extraManualStudents = selectedSiswaObjects.filter((s) => !waveAssignedIds.has(s.id));
+
+    return activeDudiPlotingWaves
+      .map((wave, idx) => {
+        const waveSet = new Set(wave.siswaIds);
+        const studentsInWave = selectedSiswaObjects.filter((s) => waveSet.has(s.id));
+        const combinedStudents =
+          idx === 0 && extraManualStudents.length > 0
+            ? [...studentsInWave, ...extraManualStudents]
+            : studentsInWave;
+        const detectedJurusans = detectOfficialJurusansFromStudents(combinedStudents);
+        const resolvedProgramKeahlian =
+          detectedJurusans.length > 0
+            ? formatProgramKeahlianSelections(detectedJurusans)
+            : wave.programKeahlian || programKeahlian;
+        return {
+          wave,
+          students: combinedStudents,
+          programKeahlian: resolvedProgramKeahlian,
+        };
+      })
+      .filter((item) => item.students.length > 0);
+  }, [
+    editingSurat,
+    selectedWaveKey,
+    activeDudiPlotingWaves,
+    selectedSiswaObjects,
+    programKeahlian,
+  ]);
+
   const studentConflictMap = useMemo(
     () =>
       buildStudentConflictMap({
@@ -638,31 +1101,56 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     ]
   );
 
-  const selectedConflicts = useMemo(
-    () =>
-      findScheduleConflicts({
-        candidates: selectedSiswaObjects,
-        startDate: tanggalAwal,
-        endDate: tanggalAkhir,
-        existingLampiran: lampiranList,
-        suratList,
-        targetJenisSurat: jenisSurat,
-        targetDudi: dudiInput,
-        targetGelPkl: gelPkl,
-        excludeLampiranIds: editingLinkedLampiranIds,
-      }),
-    [
-      selectedSiswaObjects,
-      tanggalAwal,
-      tanggalAkhir,
-      lampiranList,
+  const selectedConflicts = useMemo(() => {
+    if (allWavesPayloads.length > 1) {
+      const merged: ScheduleConflictItem[] = [];
+      const seen = new Set<string>();
+      allWavesPayloads.forEach((wp) => {
+        const conflicts = findScheduleConflicts({
+          candidates: wp.students,
+          startDate: wp.wave.tanggalAwal,
+          endDate: wp.wave.tanggalAkhir,
+          existingLampiran: lampiranList,
+          suratList,
+          targetJenisSurat: jenisSurat,
+          targetDudi: dudiInput,
+          targetGelPkl: wp.wave.gelPkl,
+          excludeLampiranIds: editingLinkedLampiranIds,
+        });
+        conflicts.forEach((c) => {
+          const k = `${c.nipd}|${c.siswaName}|${c.existingRecord.id}`;
+          if (!seen.has(k)) {
+            seen.add(k);
+            merged.push(c);
+          }
+        });
+      });
+      return merged;
+    }
+
+    return findScheduleConflicts({
+      candidates: selectedSiswaObjects,
+      startDate: tanggalAwal,
+      endDate: tanggalAkhir,
+      existingLampiran: lampiranList,
       suratList,
-      jenisSurat,
-      dudiInput,
-      gelPkl,
-      editingLinkedLampiranIds,
-    ]
-  );
+      targetJenisSurat: jenisSurat,
+      targetDudi: dudiInput,
+      targetGelPkl: gelPkl,
+      excludeLampiranIds: editingLinkedLampiranIds,
+    });
+  }, [
+    allWavesPayloads,
+    selectedSiswaObjects,
+    tanggalAwal,
+    tanggalAkhir,
+    lampiranList,
+    suratList,
+    jenisSurat,
+    dudiInput,
+    gelPkl,
+    editingLinkedLampiranIds,
+  ]);
 
   const toggleSiswa = (id: string) => {
     setSelectedSiswaIds((prev) =>
@@ -682,25 +1170,65 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
   // Build Live Preview Data (either Draft Aktif or Merged with Saved Waves for DUDI)
   const { previewSuratRows, previewLampiranGroups, previewTotalPeserta } = useMemo(() => {
-    const draftParticipants: LampiranRecord[] = selectedSiswaObjects.map((s, idx) => ({
-      id: `draft_lamp_${s.id}`,
-      no: idx + 1,
-      gel_pkl: gelPkl,
-      nama_siswa: s.nama_siswa,
-      nipd: s.nipd,
-      ttl: s.ttl,
-      alamat: s.alamat,
-      jk: s.jk,
-      jurusan: s.jurusan,
-      rombel: s.rombel,
-      dudi: dudiInput,
-      kota_dudi: kotaDudi,
-      tanggal_awal_pkl: tanggalAwal,
-      tanggal_akhir_pkl: tanggalAkhir,
-      periode_pkl: periodePkl,
-    }));
-
     if (previewMode === 'draft') {
+      if (allWavesPayloads.length > 1) {
+        const sRows: PreviewSuratRow[] = allWavesPayloads.map((wp, idx) => ({
+          id: `draft_surat_row_${idx}`,
+          jumlah: wp.students.length,
+          tanggal_awal_pkl: wp.wave.tanggalAwal,
+          tanggal_akhir_pkl: wp.wave.tanggalAkhir,
+          program_keahlian: wp.programKeahlian,
+          gel_pkl: wp.wave.gelPkl,
+        }));
+        const lGroups: PreviewLampiranGroup[] = allWavesPayloads.map((wp) => ({
+          key: wp.wave.key,
+          gel_pkl: wp.wave.gelPkl,
+          periode_pkl: wp.wave.periodePkl,
+          tanggal_awal_pkl: wp.wave.tanggalAwal,
+          tanggal_akhir_pkl: wp.wave.tanggalAkhir,
+          participants: wp.students.map((s, idx) => ({
+            id: `draft_lamp_${wp.wave.key}_${s.id}`,
+            no: idx + 1,
+            gel_pkl: wp.wave.gelPkl,
+            nama_siswa: s.nama_siswa,
+            nipd: s.nipd,
+            ttl: s.ttl,
+            alamat: s.alamat,
+            jk: s.jk,
+            jurusan: s.jurusan,
+            rombel: s.rombel,
+            dudi: dudiInput,
+            kota_dudi: kotaDudi,
+            tanggal_awal_pkl: wp.wave.tanggalAwal,
+            tanggal_akhir_pkl: wp.wave.tanggalAkhir,
+            periode_pkl: wp.wave.periodePkl,
+          })),
+        }));
+        return {
+          previewSuratRows: sRows,
+          previewLampiranGroups: lGroups,
+          previewTotalPeserta: allWavesPayloads.reduce((acc, w) => acc + w.students.length, 0),
+        };
+      }
+
+      const draftParticipants: LampiranRecord[] = selectedSiswaObjects.map((s, idx) => ({
+        id: `draft_lamp_${s.id}`,
+        no: idx + 1,
+        gel_pkl: gelPkl,
+        nama_siswa: s.nama_siswa,
+        nipd: s.nipd,
+        ttl: s.ttl,
+        alamat: s.alamat,
+        jk: s.jk,
+        jurusan: s.jurusan,
+        rombel: s.rombel,
+        dudi: dudiInput,
+        kota_dudi: kotaDudi,
+        tanggal_awal_pkl: tanggalAwal,
+        tanggal_akhir_pkl: tanggalAkhir,
+        periode_pkl: periodePkl,
+      }));
+
       const sRows: PreviewSuratRow[] = [
         {
           id: 'draft_surat_row',
@@ -804,6 +1332,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       previewTotalPeserta: total,
     };
   }, [
+    allWavesPayloads,
     selectedSiswaObjects,
     gelPkl,
     dudiInput,
@@ -820,6 +1349,87 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
   const executeSaveToDatabase = () => {
     if (!dudiInput.trim() || selectedSiswaObjects.length === 0) return;
+
+    if (!editingSurat && allWavesPayloads.length > 1 && onSaveBatchList) {
+      let runningSuratNo = getNextNumber(suratList);
+      let runningLampNo = getNextNumber(lampiranList);
+      let totalSavedStudents = 0;
+
+      const batches = allWavesPayloads.map((wp) => {
+        const targetId = generateUid('surat');
+        const permLookup =
+          jenisSurat === 'pengantar'
+            ? findPermohonanSourceForPengantar({
+                dudi: dudiInput,
+                gelPkl: wp.wave.gelPkl,
+                tanggalAwal: wp.wave.tanggalAwal,
+                tanggalAkhir: wp.wave.tanggalAkhir,
+                suratList,
+                lampiranList,
+                siswaList,
+              }).sourceSurat
+            : null;
+
+        const suratRecord: SuratRecord = {
+          id: targetId,
+          no: runningSuratNo++,
+          jenis_surat: jenisSurat,
+          gel_pkl: wp.wave.gelPkl,
+          tanggal_surat_permohonan:
+            jenisSurat === 'permohonan'
+              ? tanggalSuratFull
+              : permLookup?.tanggal_surat_permohonan || `${tempatSurat}, 2 Juli 2026`,
+          nomor_surat_permohonan:
+            jenisSurat === 'permohonan'
+              ? nomorSurat
+              : permLookup?.nomor_surat_permohonan || '400.14.5/.../101.6.16.9/2026',
+          tanggal_surat_pengantar:
+            jenisSurat === 'pengantar' ? tanggalSuratFull : `${tempatSurat}, 30 November 2026`,
+          nomor_surat_pengantar:
+            jenisSurat === 'pengantar' ? nomorSurat : '400.14.5/.../101.6.16.9/2026',
+          cq_jabatan: cqJabatan,
+          dudi: dudiInput,
+          kota_dudi: kotaDudi,
+          jumlah_siswa_perkelompok: wp.students.length,
+          tanggal_awal_pkl: wp.wave.tanggalAwal,
+          tanggal_akhir_pkl: wp.wave.tanggalAkhir,
+          program_keahlian: wp.programKeahlian,
+          periode_pkl: wp.wave.periodePkl,
+        };
+
+        const lampiranRecords: LampiranRecord[] = wp.students.map((s) => ({
+          id: generateUid('lamp'),
+          no: runningLampNo++,
+          gel_pkl: wp.wave.gelPkl,
+          nama_siswa: s.nama_siswa,
+          nipd: s.nipd,
+          ttl: s.ttl,
+          alamat: s.alamat,
+          jk: s.jk,
+          jurusan: s.jurusan,
+          rombel: s.rombel,
+          dudi: dudiInput,
+          kota_dudi: kotaDudi,
+          tanggal_awal_pkl: wp.wave.tanggalAwal,
+          tanggal_akhir_pkl: wp.wave.tanggalAkhir,
+          periode_pkl: wp.wave.periodePkl,
+          jenis_surat: jenisSurat,
+          surat_id: targetId,
+        }));
+        totalSavedStudents += lampiranRecords.length;
+        return { suratRecord, lampiranRecords };
+      });
+
+      onSaveBatchList(batches);
+      onClearPlotingPrefill?.();
+      onNotify(
+        `${batches.length} arsip Surat ${
+          jenisSurat === 'permohonan' ? 'Permohonan' : 'Pengantar'
+        } (${totalSavedStudents} peserta) untuk ${dudiInput} berhasil disimpan.`,
+        'success'
+      );
+      return;
+    }
 
     const isPromotingPermohonanToNewPengantar =
       Boolean(editingSurat) &&
@@ -891,7 +1501,9 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
       return;
     }
 
-    const permRef = permohonanSource?.sourceSurat || (isPromotingPermohonanToNewPengantar ? editingSurat : null);
+    const permRef =
+      permohonanSource?.sourceSurat ||
+      (isPromotingPermohonanToNewPengantar ? editingSurat : null);
     const nextSuratNo = getNextNumber(suratList);
     const newSurat: SuratRecord = {
       id: targetSuratId,
@@ -926,7 +1538,9 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     }
     onClearPlotingPrefill?.();
     onNotify(
-      `Surat ${jenisSurat === 'permohonan' ? 'Permohonan' : 'Pengantar'} (${gelPkl}) & ${newLampiran.length} peserta untuk ${dudiInput} disimpan terpisah tanpa mengubah arsip Permohonan.`,
+      `Surat ${
+        jenisSurat === 'permohonan' ? 'Permohonan' : 'Pengantar'
+      } (${gelPkl}) & ${newLampiran.length} peserta untuk ${dudiInput} disimpan terpisah tanpa mengubah arsip Permohonan.`,
       'success'
     );
   };
@@ -1203,40 +1817,101 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                {/* DUDI Autocomplete */}
+                {/* DUDI Autocomplete (1-Click Auto-Load Master + Ploting PKL) */}
                 <div className="sm:col-span-8 relative">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Nama DUDI (du_di)
+                    Nama DUDI (Klik untuk Muat Profil &amp; Siswa Terploting)
                   </label>
-                  <input
-                    type="text"
-                    value={dudiInput}
-                    onFocus={() => setShowDudiDropdown(true)}
-                    onBlur={handleDudiInputBlur}
-                    onChange={(e) => handleDudiInputChange(e.target.value)}
-                    placeholder="Cari atau ketik nama DUDI..."
-                    className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-                  />
-                  {showDudiDropdown && filteredDudiOptions.length > 0 && (
-                    <div className="absolute z-30 left-0 right-0 mt-1 max-h-52 overflow-y-auto bg-white border border-slate-300 rounded-md shadow-lg divide-y divide-slate-100">
-                      {filteredDudiOptions.map((d) => (
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={dudiInput}
+                      onFocus={() => {
+                        setDudiFilterActive(false);
+                        setShowDudiDropdown(true);
+                      }}
+                      onBlur={handleDudiInputBlur}
+                      onChange={(e) => handleDudiInputChange(e.target.value)}
+                      placeholder="Pilih atau cari nama DUDI..."
+                      className="w-full pl-3 pr-14 py-2 text-sm bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                    />
+                    <div className="absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
+                      {dudiInput && (
                         <button
-                          key={d.id}
                           type="button"
                           onMouseDown={(e) => {
                             e.preventDefault();
-                            handlePickDudi(d);
+                            handleClearDudiInput();
                           }}
-                          className="w-full text-left px-3 py-2 hover:bg-blue-50 transition-colors cursor-pointer"
+                          title="Kosongkan nama DUDI"
+                          className="p-1 text-slate-400 hover:text-slate-700 rounded cursor-pointer"
                         >
-                          <div className="text-xs font-semibold text-slate-900">
-                            {d.nama_dudi}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {d.kota_dudi} · {d.cq_jabatan}
-                          </div>
+                          <X className="w-3.5 h-3.5" />
                         </button>
-                      ))}
+                      )}
+                      <button
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setDudiFilterActive(false);
+                          setShowDudiDropdown((prev) => !prev);
+                        }}
+                        title="Tampilkan daftar semua DUDI"
+                        className="p-1 text-slate-500 hover:text-slate-800 rounded cursor-pointer"
+                      >
+                        <ChevronDown className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                  {showDudiDropdown && (
+                    <div className="absolute z-30 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-300 rounded-md shadow-lg divide-y divide-slate-100">
+                      {filteredDudiOptions.length === 0 ? (
+                        <div className="px-3 py-3 text-xs text-slate-500 text-center">
+                          Tidak ada DUDI yang cocok di Master Database.
+                        </div>
+                      ) : (
+                        filteredDudiOptions.map((d) => {
+                          const summary = plotingSummaryByDudiKey.get(
+                            canonicalizeDudiName(d.nama_dudi)
+                          );
+                          const isCurrent =
+                            canonicalizeDudiName(d.nama_dudi) === canonicalizeDudiName(dudiInput);
+                          return (
+                            <button
+                              key={d.id}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                handlePickDudi(d);
+                              }}
+                              className={`w-full text-left px-3 py-2 transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                                isCurrent ? 'bg-blue-50/90' : 'hover:bg-blue-50'
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-semibold text-slate-900 flex items-center gap-1.5 truncate">
+                                  {isCurrent && (
+                                    <Check className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                                  )}
+                                  <span className="truncate">{d.nama_dudi}</span>
+                                </div>
+                                <div className="text-[11px] text-slate-500 truncate">
+                                  {d.kota_dudi} · {d.cq_jabatan}
+                                </div>
+                              </div>
+                              {summary && summary.studentKeys.size > 0 && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded shrink-0">
+                                  <Users className="w-2.5 h-2.5" />
+                                  {summary.studentKeys.size} Siswa
+                                  {summary.waveKeys.size > 1
+                                    ? ` · ${summary.waveKeys.size} Gel`
+                                    : ''}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })
+                      )}
                     </div>
                   )}
                 </div>
@@ -1253,6 +1928,96 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                     className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-md uppercase"
                   />
                 </div>
+
+                {/* Ploting PKL Auto-Sync Status & Multi-Wave Quick Selector */}
+                {!editingSurat && canonicalizeDudiName(dudiInput) && (
+                  <div className="sm:col-span-12">
+                    {activeDudiPlotingWaves.length === 1 ? (
+                      <div className="bg-emerald-50/80 border border-emerald-200 rounded-md px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-[11px] text-emerald-950 flex items-center gap-1.5">
+                          <Building2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                          <span>
+                            Ploting PKL:{' '}
+                            <strong>
+                              {activeDudiPlotingWaves[0].gelPkl} (
+                              {activeDudiPlotingWaves[0].rangeLabel} ·{' '}
+                              {activeDudiPlotingWaves[0].siswaIds.length} Siswa)
+                            </strong>
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            applyPlotingWave(activeDudiPlotingWaves[0], dudiInput);
+                            onNotify(
+                              `Data ${activeDudiPlotingWaves[0].gelPkl} (${activeDudiPlotingWaves[0].siswaIds.length} siswa) dimuat ulang dari Ploting PKL.`,
+                              'success'
+                            );
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-900 bg-white hover:bg-emerald-100 border border-emerald-300 rounded cursor-pointer whitespace-nowrap"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          Muat Ulang Ploting
+                        </button>
+                      </div>
+                    ) : activeDudiPlotingWaves.length > 1 ? (
+                      <div className="bg-blue-50/80 border border-blue-200 rounded-md p-2.5 space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-blue-950">
+                          <span className="font-semibold inline-flex items-center gap-1.5">
+                            <Layers className="w-3.5 h-3.5 text-blue-700 shrink-0" />
+                            Pilih Gelombang / Periode Ploting ({activeDudiPlotingWaves.length}{' '}
+                            Gelombang Aktif)
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {activeDudiPlotingWaves.map((w) => {
+                            const isActive = selectedWaveKey === w.key;
+                            return (
+                              <button
+                                key={w.key}
+                                type="button"
+                                onClick={() => applyPlotingWave(w, dudiInput)}
+                                className={`px-2.5 py-1 text-[11px] font-medium rounded border transition-colors cursor-pointer ${
+                                  isActive
+                                    ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
+                                    : 'bg-white text-slate-700 border-slate-300 hover:bg-blue-100'
+                                }`}
+                              >
+                                {w.gelPkl} ({w.rangeLabel} · {w.siswaIds.length} Siswa)
+                              </button>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            onClick={() => applyAllPlotingWaves(activeDudiPlotingWaves)}
+                            className={`px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors cursor-pointer ${
+                              selectedWaveKey === ALL_WAVES_KEY
+                                ? 'bg-blue-700 text-white border-blue-700 shadow-xs'
+                                : 'bg-white text-blue-800 border-blue-300 hover:bg-blue-100'
+                            }`}
+                          >
+                            Semua Gelombang (
+                            {new Set(activeDudiPlotingWaves.flatMap((w) => w.siswaIds)).size}{' '}
+                            Siswa)
+                          </button>
+                        </div>
+                        {selectedWaveKey === ALL_WAVES_KEY && (
+                          <div className="text-[10.5px] text-blue-800 leading-snug">
+                            Mode <strong>Semua Gelombang</strong>: setiap gelombang mempertahankan
+                            rentang tanggal &amp; daftar siswanya masing-masing pada surat &amp;
+                            lampiran.
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-[11px] text-slate-600">
+                        Belum ada siswa terploting aktif untuk DUDI ini di{' '}
+                        <strong>Ploting &amp; Timetable PKL</strong> — Anda dapat memilih siswa
+                        secara manual di Bagian 3.
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* CQ Jabatan Dropdown + Editable */}
                 <div className="sm:col-span-12">
@@ -1380,16 +2145,28 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
             {/* Section C: Multi-Select Siswa */}
             <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
               <div className="p-4 border-b border-slate-200 space-y-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-sm font-semibold text-slate-900">
                       3. Pilih Multi-Siswa Lampiran ({selectedSiswaIds.length} Terpilih)
                     </h2>
                     <p className="text-[11px] text-slate-500">
-                      Filter menurut Jurusan, Rombel, atau cari Nama/NIPD
+                      Otomatis terisi dari Ploting PKL, tetap bisa ditambah/kurangi manual
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowOnlySelectedSiswa((prev) => !prev)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded border cursor-pointer whitespace-nowrap transition-colors ${
+                        showOnlySelectedSiswa
+                          ? 'bg-blue-700 text-white border-blue-700'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      Terpilih ({selectedSiswaIds.length})
+                    </button>
                     <button
                       type="button"
                       onClick={selectAllFiltered}
@@ -1429,7 +2206,10 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
                       ) : (
                         <span className="text-slate-700">
                           Belum ada arsip Surat Permohonan untuk{' '}
-                          <strong>{dudiInput || 'DUDI ini'}</strong> ({gelPkl}) — silakan pilih siswa manual.
+                          <strong>{dudiInput || 'DUDI ini'}</strong> ({gelPkl})
+                          {selectedSiswaIds.length > 0
+                            ? ` — daftar siswa saat ini tetap menggunakan data aktif (${selectedSiswaIds.length} siswa).`
+                            : ' — silakan pilih siswa manual.'}
                         </span>
                       )}
                     </div>

@@ -636,15 +636,19 @@ export default function App() {
     }
   };
 
-  // Unified Batch Save (adds SuratRecord + selected LampiranRecord items + syncs to Ploting PKL & Master DUDI)
-  const handleSaveBatch = (suratRecord: SuratRecord, lampiranRecords: LampiranRecord[]) => {
+  // Unified Batch Save (supports 1 or multiple waves atomically + syncs to Ploting PKL & Master DUDI)
+  const handleSaveBatchList = (
+    batches: Array<{ suratRecord: SuratRecord; lampiranRecords: LampiranRecord[] }>
+  ) => {
+    if (batches.length === 0) return;
     const editor = getActiveEditorEmail();
     const nowTs = Date.now();
+    const firstSurat = batches[0].suratRecord;
     const dudiPrecheck = ensureMasterDudiEntry({
       dudiList: dbRef.current.dudi,
-      namaDudi: suratRecord.dudi,
-      kotaDudi: suratRecord.kota_dudi,
-      cqJabatan: suratRecord.cq_jabatan,
+      namaDudi: firstSurat.dudi,
+      kotaDudi: firstSurat.kota_dudi,
+      cqJabatan: firstSurat.cq_jabatan,
       editor,
       timestamp: nowTs,
     });
@@ -653,56 +657,75 @@ export default function App() {
       : ['surat', 'lampiran', 'ploting', 'changeLogs'];
 
     mutateDb(slices, (prev) => {
-      const ensured = ensureMasterDudiEntry({
-        dudiList: prev.dudi,
-        namaDudi: suratRecord.dudi,
-        kotaDudi: suratRecord.kota_dudi,
-        cqJabatan: suratRecord.cq_jabatan,
-        editor,
-        timestamp: nowTs,
-      });
-      const resolvedDudi = ensured.canonicalName || suratRecord.dudi;
-      const stampedSurat: SuratRecord = {
-        ...suratRecord,
-        dudi: resolvedDudi,
-        updatedBy: editor,
-        updatedAt: nowTs,
-      };
-      const stampedLampiran: LampiranRecord[] = lampiranRecords.map((l) => ({
-        ...l,
-        dudi: resolvedDudi,
-        updatedBy: editor,
-        updatedAt: nowTs,
-      }));
+      let currentDudiList = prev.dudi;
+      let nextSurat = [...prev.surat];
+      let nextLampiran = [...prev.lampiran];
+      let nextPloting = [...prev.ploting];
+      const newLogs: AppDatabase['changeLogs'] = [];
 
-      const nextSurat = renumberSequential([...prev.surat, stampedSurat]);
-      const nextLampiran = renumberSequential([...prev.lampiran, ...stampedLampiran]);
-      const nextPloting = syncPlotingFromSuratBatch({
-        currentPloting: prev.ploting,
-        suratRecord: stampedSurat,
-        lampiranRecords: stampedLampiran,
-        siswaList: prev.siswa,
-        dudiList: ensured.nextDudiList,
-      }).map((p) => (p.surat_id === stampedSurat.id ? { ...p, updatedBy: editor, updatedAt: nowTs } : p));
-      const studentNames = stampedLampiran.map((l) => l.nama_siswa).slice(0, 4).join(', ');
-      const extraCount = stampedLampiran.length > 4 ? ` (+${stampedLampiran.length - 4} lainnya)` : '';
-      const entry = createChangeLogEntry({
-        entity: 'batch',
-        action: 'CREATE',
-        source: 'Input Terpadu',
-        updatedBy: editor,
-        summary: `Membuat Surat #${nextSurat.length} & ${stampedLampiran.length} peserta untuk ${stampedSurat.dudi} (${stampedSurat.gel_pkl})`,
-        detail: `Nomor: ${stampedSurat.nomor_surat_pengantar || stampedSurat.nomor_surat_permohonan} · Jadwal: ${stampedSurat.tanggal_awal_pkl} s/d ${stampedSurat.tanggal_akhir_pkl} · Siswa: ${studentNames}${extraCount}`,
+      batches.forEach(({ suratRecord, lampiranRecords }) => {
+        const ensured = ensureMasterDudiEntry({
+          dudiList: currentDudiList,
+          namaDudi: suratRecord.dudi,
+          kotaDudi: suratRecord.kota_dudi,
+          cqJabatan: suratRecord.cq_jabatan,
+          editor,
+          timestamp: nowTs,
+        });
+        currentDudiList = ensured.nextDudiList;
+        const resolvedDudi = ensured.canonicalName || suratRecord.dudi;
+        const stampedSurat: SuratRecord = {
+          ...suratRecord,
+          dudi: resolvedDudi,
+          updatedBy: editor,
+          updatedAt: nowTs,
+        };
+        const stampedLampiran: LampiranRecord[] = lampiranRecords.map((l) => ({
+          ...l,
+          dudi: resolvedDudi,
+          updatedBy: editor,
+          updatedAt: nowTs,
+        }));
+
+        nextSurat = renumberSequential([...nextSurat, stampedSurat]);
+        nextLampiran = renumberSequential([...nextLampiran, ...stampedLampiran]);
+        nextPloting = syncPlotingFromSuratBatch({
+          currentPloting: nextPloting,
+          suratRecord: stampedSurat,
+          lampiranRecords: stampedLampiran,
+          siswaList: prev.siswa,
+          dudiList: currentDudiList,
+        }).map((p) =>
+          p.surat_id === stampedSurat.id ? { ...p, updatedBy: editor, updatedAt: nowTs } : p
+        );
+
+        const studentNames = stampedLampiran.map((l) => l.nama_siswa).slice(0, 4).join(', ');
+        const extraCount = stampedLampiran.length > 4 ? ` (+${stampedLampiran.length - 4} lainnya)` : '';
+        newLogs.unshift(
+          createChangeLogEntry({
+            entity: 'batch',
+            action: 'CREATE',
+            source: 'Input Terpadu',
+            updatedBy: editor,
+            summary: `Membuat Surat #${nextSurat.length} & ${stampedLampiran.length} peserta untuk ${stampedSurat.dudi} (${stampedSurat.gel_pkl})`,
+            detail: `Nomor: ${stampedSurat.nomor_surat_pengantar || stampedSurat.nomor_surat_permohonan} · Jadwal: ${stampedSurat.tanggal_awal_pkl} s/d ${stampedSurat.tanggal_akhir_pkl} · Siswa: ${studentNames}${extraCount}`,
+          })
+        );
       });
+
       return {
         ...prev,
-        dudi: ensured.nextDudiList,
+        dudi: currentDudiList,
         surat: nextSurat,
         lampiran: nextLampiran,
         ploting: nextPloting,
-        changeLogs: prependChangeLog(prev.changeLogs, entry),
+        changeLogs: [...newLogs, ...prev.changeLogs].slice(0, 200),
       };
     });
+  };
+
+  const handleSaveBatch = (suratRecord: SuratRecord, lampiranRecords: LampiranRecord[]) => {
+    handleSaveBatchList([{ suratRecord, lampiranRecords }]);
   };
 
   // Unified Batch Update (updates SuratRecord + replaces ONLY its own stage-linked LampiranRecord items + syncs Ploting PKL & Master DUDI)
@@ -2505,6 +2528,7 @@ export default function App() {
               editingSurat={editingSurat}
               plotingPrefill={plotingPrefill}
               onSaveBatch={handleSaveBatch}
+              onSaveBatchList={handleSaveBatchList}
               onUpdateBatch={handleUpdateBatch}
               onCancelEdit={() => {
                 setEditingSurat(null);
