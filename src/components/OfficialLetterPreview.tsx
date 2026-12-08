@@ -128,19 +128,21 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
   const h = paperSize === 'F4' ? '330mm' : '297mm';
   const lampiranSize = lampiranOrientation === 'landscape' ? `${h} ${w}` : `${w} ${h}`;
 
+  const portraitMargin = paperSize === 'A4' ? '12mm 15mm' : '14mm 16mm 16mm 18mm';
+
   const pageRuleCss = `
     @media print {
       @page {
         size: ${w} ${h};
-        margin: 14mm 16mm 16mm 18mm;
+        margin: ${portraitMargin};
       }
       @page surat-portrait {
         size: ${w} ${h};
-        margin: 14mm 16mm 16mm 18mm;
+        margin: ${portraitMargin};
       }
       @page lampiran-page {
         size: ${lampiranSize};
-        margin: ${lampiranOrientation === 'landscape' ? '12mm 14mm 14mm 14mm' : '14mm 16mm 16mm 18mm'};
+        margin: ${lampiranOrientation === 'landscape' ? '12mm 14mm 14mm 14mm' : portraitMargin};
       }
     }
     .page-surat-portrait {
@@ -699,49 +701,49 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
                         <thead>
                           <tr className="font-bold text-center">
                             <th
-                              className="border border-black py-1.5 px-1.5 w-[34px] align-middle"
+                              className="border border-black w-[34px] align-middle"
                               style={{ verticalAlign: 'middle', borderColor: '#000000' }}
                             >
                               No
                             </th>
                             <th
-                              className="border border-black py-1.5 px-2 w-[17%] align-middle"
+                              className="border border-black w-[17%] align-middle"
                               style={{ verticalAlign: 'middle', borderColor: '#000000' }}
                             >
                               Nama
                             </th>
                             <th
-                              className="border border-black py-1.5 px-2 w-[13%] align-middle"
+                              className="border border-black w-[13%] align-middle"
                               style={{ verticalAlign: 'middle', borderColor: '#000000' }}
                             >
                               NIPD
                             </th>
                             <th
-                              className="border border-black py-1.5 px-2 w-[15%] align-middle"
+                              className="border border-black w-[14%] align-middle"
                               style={{ verticalAlign: 'middle', borderColor: '#000000' }}
                             >
                               Tempat Lahir
                             </th>
                             <th
-                              className="border border-black py-1.5 px-2 align-middle"
+                              className="border border-black align-middle"
                               style={{ verticalAlign: 'middle', borderColor: '#000000' }}
                             >
                               Alamat
                             </th>
                             <th
-                              className="border border-black py-1.5 px-1.5 w-[36px] align-middle"
+                              className="border border-black w-[38px] align-middle"
                               style={{ verticalAlign: 'middle', borderColor: '#000000' }}
                             >
                               L/P
                             </th>
                             <th
-                              className="border border-black py-1.5 px-2 w-[12%] align-middle"
+                              className="border border-black w-[12%] align-middle"
                               style={{ verticalAlign: 'middle', borderColor: '#000000' }}
                             >
                               Jurusan
                             </th>
                             <th
-                              className="border border-black py-1.5 px-2 w-[8%] align-middle"
+                              className="border border-black w-[10%] align-middle"
                               style={{ verticalAlign: 'middle', borderColor: '#000000' }}
                             >
                               Kelas

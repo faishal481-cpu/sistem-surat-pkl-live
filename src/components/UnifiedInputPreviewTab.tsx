@@ -76,7 +76,11 @@ import {
   matchesStudentIdentity,
   ScheduleConflictItem,
 } from '../utils/overlapValidation';
-import { buildPdfFilename, exportOfficialDocumentToPdf } from '../utils/pdfExport';
+import {
+  buildPdfFilename,
+  exportOfficialDocumentToPdf,
+  triggerNativeVectorPrint,
+} from '../utils/pdfExport';
 import { MONTH_SHORT_LABELS } from '../utils/plotingSync';
 import { loadStoredDefaultPengantarNarasi } from '../utils/storage';
 import { CqCombobox } from './CqCombobox';
@@ -2581,6 +2585,20 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
     }
   };
 
+  const handleNativeVectorPrint = async (isVectorSaveMode: boolean) => {
+    const filename = buildPdfFilename(jenisSurat, dudiInput, tanggalSuratFull);
+    if (isVectorSaveMode) {
+      onNotify(
+        'Pilih "Simpan sebagai PDF / Save as PDF" pada dialog cetak untuk teks vektor paling tajam.',
+        'info'
+      );
+    }
+    await triggerNativeVectorPrint({
+      containerEl: previewContainerRef.current,
+      suggestedTitle: filename,
+    });
+  };
+
   return (
     <div className="space-y-4">
       {/* Ploting Prefill Banner */}
@@ -2751,7 +2769,7 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
 
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => handleNativeVectorPrint(false)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] rounded-xl transition-all whitespace-nowrap cursor-pointer soft-cta-shadow"
           >
             <Printer className="w-3.5 h-3.5" />
@@ -2770,6 +2788,16 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
               <FileDown className="w-3.5 h-3.5" />
             )}
             {isExportingPdf ? 'Membuat PDF...' : 'Download PDF'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleNativeVectorPrint(true)}
+            title="Buka dialog cetak browser (Save as PDF) untuk menghasilkan PDF vektor asli dengan teks tajam"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#6D28D9] bg-[#EDE9FE] hover:bg-[#DDD6FE] border border-[#DDD6FE] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            Simpan PDF (Mode Cetak Vektor Asli)
           </button>
         </div>
       </section>

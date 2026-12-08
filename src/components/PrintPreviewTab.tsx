@@ -31,7 +31,11 @@ import {
   normalizeText,
   resolveArchiveViewForDudi,
 } from '../utils/formatters';
-import { buildPdfFilename, exportOfficialDocumentToPdf } from '../utils/pdfExport';
+import {
+  buildPdfFilename,
+  exportOfficialDocumentToPdf,
+  triggerNativeVectorPrint,
+} from '../utils/pdfExport';
 import { ConfirmDialog } from './ConfirmDialog';
 import {
   OfficialLetterPreview,
@@ -404,6 +408,21 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
     } finally {
       setIsExportingPdf(false);
     }
+  };
+
+  const handleNativeVectorPrint = async (isVectorSaveMode: boolean) => {
+    if (!activeDudiKey) return;
+    const filename = buildPdfFilename(jenisSurat, namaDudi, tanggalSurat);
+    if (isVectorSaveMode) {
+      onNotify(
+        'Pilih "Simpan sebagai PDF / Save as PDF" pada dialog cetak untuk teks vektor paling tajam.',
+        'info'
+      );
+    }
+    await triggerNativeVectorPrint({
+      containerEl: previewContainerRef.current,
+      suggestedTitle: filename,
+    });
   };
 
   const getArchiveDisplayInfo = (row: SuratRecord) => {
@@ -1057,7 +1076,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
 
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => handleNativeVectorPrint(false)}
               disabled={!activeDudiKey}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] disabled:from-[#E2EBF8] disabled:to-[#E2EBF8] disabled:text-[#64748B] rounded-xl transition-all whitespace-nowrap cursor-pointer soft-cta-shadow disabled:shadow-none"
             >
@@ -1077,6 +1096,17 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                 <FileDown className="w-4 h-4" />
               )}
               {isExportingPdf ? 'Membuat PDF...' : 'Download PDF'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleNativeVectorPrint(true)}
+              disabled={!activeDudiKey}
+              title="Buka dialog cetak browser (Save as PDF) untuk menghasilkan PDF vektor asli dengan teks tajam"
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#6D28D9] bg-[#EDE9FE] hover:bg-[#DDD6FE] border border-[#DDD6FE] disabled:bg-[#E2EBF8] disabled:text-[#64748B] disabled:border-[#E2EBF8] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Printer className="w-4 h-4" />
+              Simpan PDF (Mode Cetak Vektor Asli)
             </button>
           </div>
         </div>
