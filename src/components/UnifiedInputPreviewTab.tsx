@@ -78,6 +78,7 @@ import {
 } from '../utils/overlapValidation';
 import {
   buildPdfFilename,
+  buildVectorPrintTitle,
   exportOfficialDocumentToPdf,
   triggerNativeVectorPrint,
 } from '../utils/pdfExport';
@@ -2586,16 +2587,26 @@ export const UnifiedInputPreviewTab: React.FC<UnifiedInputPreviewTabProps> = ({
   };
 
   const handleNativeVectorPrint = async (isVectorSaveMode: boolean) => {
-    const filename = buildPdfFilename(jenisSurat, dudiInput, tanggalSuratFull);
+    const vectorTitle = buildVectorPrintTitle({
+      nomorUrut: editingSurat?.no ?? getNextNumber(suratList),
+      namaDudi: dudiInput,
+      jenisSurat,
+      tahunPkl: settings.tahunPkl,
+      tanggalSuratFull,
+    });
+    const activeOrientation: LampiranOrientation =
+      jenisSurat === 'penarikan' ? 'portrait' : lampiranOrientation;
     if (isVectorSaveMode) {
       onNotify(
-        'Pilih "Simpan sebagai PDF / Save as PDF" pada dialog cetak untuk teks vektor paling tajam.',
+        `Dialog cetak dibuka (${paperSize} ${activeOrientation === 'landscape' ? 'Landscape' : 'Portrait'}) — pilih "Simpan sebagai PDF / Save as PDF" untuk teks vektor tajam.`,
         'info'
       );
     }
     await triggerNativeVectorPrint({
       containerEl: previewContainerRef.current,
-      suggestedTitle: filename,
+      suggestedTitle: vectorTitle,
+      paperSize,
+      orientation: activeOrientation,
     });
   };
 

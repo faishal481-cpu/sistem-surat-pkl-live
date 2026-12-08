@@ -126,23 +126,48 @@ export const OfficialLetterPreview: React.FC<OfficialLetterPreviewProps> = ({
 
   const w = paperSize === 'F4' ? '215mm' : '210mm';
   const h = paperSize === 'F4' ? '330mm' : '297mm';
-  const lampiranSize = lampiranOrientation === 'landscape' ? `${h} ${w}` : `${w} ${h}`;
-
-  const portraitMargin = paperSize === 'A4' ? '12mm 15mm' : '14mm 16mm 16mm 18mm';
+  const portraitSize = paperSize === 'F4' ? '215mm 330mm' : 'A4 portrait';
+  const lampiranSize =
+    paperSize === 'F4'
+      ? lampiranOrientation === 'landscape'
+        ? '330mm 215mm'
+        : '215mm 330mm'
+      : lampiranOrientation === 'landscape'
+        ? 'A4 landscape'
+        : 'A4 portrait';
+  const effectiveDefaultSize =
+    jenisSurat === 'penarikan' ? portraitSize : lampiranSize;
+  const suratMaxWidth = paperSize === 'F4' ? '185mm' : '180mm';
+  const landscapeMinWidth = paperSize === 'F4' ? '298mm' : '265mm';
 
   const pageRuleCss = `
     @media print {
       @page {
-        size: ${w} ${h};
-        margin: ${portraitMargin};
+        size: ${effectiveDefaultSize};
+        margin: 12mm 15mm;
       }
       @page surat-portrait {
-        size: ${w} ${h};
-        margin: ${portraitMargin};
+        size: ${portraitSize};
+        margin: 12mm 15mm;
       }
       @page lampiran-page {
         size: ${lampiranSize};
-        margin: ${lampiranOrientation === 'landscape' ? '12mm 14mm 14mm 14mm' : portraitMargin};
+        margin: 12mm 15mm;
+      }
+      .page-surat-portrait {
+        width: 100% !important;
+        max-width: ${suratMaxWidth} !important;
+      }
+      ${
+        jenisSurat !== 'penarikan' && lampiranOrientation === 'landscape'
+          ? `
+      .page-lampiran-section {
+        width: 100% !important;
+        min-width: ${landscapeMinWidth} !important;
+        max-width: none !important;
+      }
+      `
+          : ''
       }
     }
     .page-surat-portrait {

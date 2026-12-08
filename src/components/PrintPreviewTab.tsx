@@ -33,6 +33,7 @@ import {
 } from '../utils/formatters';
 import {
   buildPdfFilename,
+  buildVectorPrintTitle,
   exportOfficialDocumentToPdf,
   triggerNativeVectorPrint,
 } from '../utils/pdfExport';
@@ -412,16 +413,24 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
 
   const handleNativeVectorPrint = async (isVectorSaveMode: boolean) => {
     if (!activeDudiKey) return;
-    const filename = buildPdfFilename(jenisSurat, namaDudi, tanggalSurat);
+    const vectorTitle = buildVectorPrintTitle({
+      nomorUrut: primarySurat?.no,
+      namaDudi,
+      jenisSurat,
+      tahunPkl: settings.tahunPkl,
+      tanggalSuratFull: tanggalSurat,
+    });
     if (isVectorSaveMode) {
       onNotify(
-        'Pilih "Simpan sebagai PDF / Save as PDF" pada dialog cetak untuk teks vektor paling tajam.',
+        `Dialog cetak dibuka (${paperSize} ${jenisSurat === 'penarikan' ? 'Portrait' : lampiranOrientation === 'landscape' ? 'Landscape' : 'Portrait'}) — pilih "Simpan sebagai PDF / Save as PDF" untuk teks vektor tajam.`,
         'info'
       );
     }
     await triggerNativeVectorPrint({
       containerEl: previewContainerRef.current,
-      suggestedTitle: filename,
+      suggestedTitle: vectorTitle,
+      paperSize,
+      orientation: jenisSurat === 'penarikan' ? 'portrait' : lampiranOrientation,
     });
   };
 
@@ -817,13 +826,13 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
         </div>
       </section>
 
-      {/* Toolbar Controls (Hidden when printing) */}
+      {/* Toolbar Controls (Hidden when printing — Stacked Clean Card Sections) */}
       <section
         ref={previewToolbarRef}
-        className="no-print bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl p-4 space-y-3 soft-shadow"
+        className="no-print bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl p-4 sm:p-5 space-y-3.5 soft-shadow"
       >
         {activeFocusedSurat && (
-          <div className="px-3 py-2 bg-[#EDE9FE]/65 border border-[#DDD6FE] rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-[#1E293B]">
+          <div className="px-3.5 py-2.5 bg-[#EDE9FE]/65 border border-[#DDD6FE] rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs text-[#1E293B]">
             <div>
               <span className="font-semibold text-[#6D28D9]">Menampilkan Pratinjau Arsip Terpilih:</span>{' '}
               <span className="font-mono-tabular font-semibold">{nomorSurat}</span> — {namaDudi} (
@@ -838,9 +847,14 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
             </button>
           </div>
         )}
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 flex-1">
-            <div ref={comboboxRef} className="relative">
+
+        {/* Section 1: Pilihan DUDI, Gelombang / Arsip & Jenis Surat */}
+        <div className="bg-[#F8FBFF]/75 border border-[#E4ECF7] rounded-xl p-3.5 space-y-3">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+            1. Pilihan DUDI, Gelombang &amp; Jenis Surat
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div ref={comboboxRef} className="relative md:col-span-6">
               <label className="block text-xs font-medium text-[#1E293B] mb-1">
                 Pilih DUDI Tujuan (Cari Cepat)
               </label>
@@ -980,7 +994,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
               )}
             </div>
 
-            <div>
+            <div className="md:col-span-3">
               <label className="block text-xs font-medium text-[#1E293B] mb-1">
                 Jenis Surat
               </label>
@@ -998,73 +1012,119 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
               </select>
             </div>
 
-            <div>
+            <div className="md:col-span-3">
               <label className="block text-xs font-medium text-[#1E293B] mb-1">
-                {jenisSurat === 'penarikan' ? 'Ukuran Kertas' : 'Ukuran Kertas & Lampiran'}
+                Pilihan Gelombang / Arsip
               </label>
-              <div className="flex items-center gap-1.5">
-                <select
-                  value={paperSize}
-                  onChange={(e) => setPaperSize(e.target.value as PaperSize)}
-                  className={`${
-                    jenisSurat === 'penarikan' ? 'w-full' : 'w-1/2'
-                  } px-2.5 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E2EBF8] rounded-xl`}
-                >
-                  <option value="F4">F4 (215×330)</option>
-                  <option value="A4">A4 (210×297)</option>
-                </select>
-                {jenisSurat !== 'penarikan' && (
-                  <select
-                    value={lampiranOrientation}
-                    onChange={(e) =>
-                      setLampiranOrientation(e.target.value as LampiranOrientation)
-                    }
-                    className="w-1/2 px-2.5 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E2EBF8] rounded-xl"
-                  >
-                    <option value="landscape">Lamp. Landscape</option>
-                    <option value="portrait">Lamp. Portrait</option>
-                  </select>
-                )}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[#1E293B] mb-1">
-                Tampilan Pratinjau
-              </label>
-              <div className="flex items-center gap-2">
-                <select
-                  value={zoom}
-                  onChange={(e) => setZoom(Number(e.target.value))}
-                  className="px-2.5 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E2EBF8] rounded-xl font-mono-tabular"
-                >
-                  <option value={65}>Zoom 65%</option>
-                  <option value={80}>Zoom 80%</option>
-                  <option value={85}>Zoom 85%</option>
-                  <option value={100}>Zoom 100%</option>
-                </select>
-
-                <label
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-xl border transition-colors cursor-pointer select-none whitespace-nowrap ${
-                    showStampOnPreview
-                      ? 'bg-[#EDE9FE] text-[#6D28D9] border-[#DDD6FE]'
-                      : 'bg-[#F8FBFF] text-[#64748B] border-[#E2EBF8] hover:bg-[#EDE9FE]/50'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={showStampOnPreview}
-                    onChange={(e) => setShowStampOnPreview(e.target.checked)}
-                    className="rounded border-[#E2EBF8] accent-[#6C63FF] cursor-pointer"
-                  />
-                  <Stamp className="w-3.5 h-3.5" />
-                  <span>Tampilkan Stempel Resmi</span>
-                </label>
-              </div>
+              <select
+                value={activeFocusedSurat ? activeFocusedSurat.id : ''}
+                onChange={(e) => setFocusedSuratId(e.target.value || null)}
+                disabled={!activeDudiKey || resolvedDudiSuratRows.length === 0}
+                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF] disabled:bg-[#F8FBFF] disabled:text-[#64748B]"
+              >
+                <option value="">
+                  {resolvedDudiSuratRows.length > 1
+                    ? `Gabungan Semua (${resolvedDudiSuratRows.length} Arsip)`
+                    : resolvedDudiSuratRows.length === 1
+                      ? `${resolvedDudiSuratRows[0].gel_pkl || 'Arsip Aktif'}`
+                      : 'Tidak ada arsip'}
+                </option>
+                {resolvedDudiSuratRows.length > 1 &&
+                  resolvedDudiSuratRows.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      #{s.no} · {s.gel_pkl || '-'} ({s.tanggal_awal_pkl} s/d {s.tanggal_akhir_pkl})
+                    </option>
+                  ))}
+              </select>
             </div>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+        {/* Section 2: Pengaturan Kertas, Orientasi & Tampilan Pratinjau */}
+        <div className="bg-[#F8FBFF]/75 border border-[#E4ECF7] rounded-xl p-3.5 space-y-3">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+            2. Pengaturan Kertas, Orientasi &amp; Pratinjau
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+            <div>
+              <label className="block text-xs font-medium text-[#1E293B] mb-1">
+                Ukuran Kertas
+              </label>
+              <select
+                value={paperSize}
+                onChange={(e) => setPaperSize(e.target.value as PaperSize)}
+                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
+              >
+                <option value="F4">F4 / Folio (215×330 mm)</option>
+                <option value="A4">A4 (210×297 mm)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#1E293B] mb-1">
+                Orientasi Kertas / Lampiran
+              </label>
+              {jenisSurat === 'penarikan' ? (
+                <div className="w-full px-3 py-2 text-xs font-medium text-[#64748B] bg-[#FFFFFF] border border-[#E2EBF8] rounded-xl">
+                  Portrait (Berdiri · 1 Halaman)
+                </div>
+              ) : (
+                <select
+                  value={lampiranOrientation}
+                  onChange={(e) =>
+                    setLampiranOrientation(e.target.value as LampiranOrientation)
+                  }
+                  className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E2EBF8] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
+                >
+                  <option value="landscape">Landscape (Tidur / Melebar)</option>
+                  <option value="portrait">Portrait (Berdiri)</option>
+                </select>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#1E293B] mb-1">
+                Zoom Pratinjau Layar
+              </label>
+              <select
+                value={zoom}
+                onChange={(e) => setZoom(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm bg-[#FFFFFF] text-[#1E293B] border border-[#E2EBF8] rounded-xl font-mono-tabular focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/25 focus:border-[#6C63FF]"
+              >
+                <option value={65}>Zoom 65%</option>
+                <option value={80}>Zoom 80%</option>
+                <option value={85}>Zoom 85%</option>
+                <option value={100}>Zoom 100%</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#1E293B] mb-1">
+                Stempel Dokumen
+              </label>
+              <label
+                className={`w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium rounded-xl border transition-colors cursor-pointer select-none whitespace-nowrap ${
+                  showStampOnPreview
+                    ? 'bg-[#EDE9FE] text-[#6D28D9] border-[#DDD6FE]'
+                    : 'bg-[#FFFFFF] text-[#64748B] border-[#E2EBF8] hover:bg-[#EDE9FE]/40'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={showStampOnPreview}
+                  onChange={(e) => setShowStampOnPreview(e.target.checked)}
+                  className="rounded border-[#E2EBF8] accent-[#6C63FF] cursor-pointer"
+                />
+                <Stamp className="w-3.5 h-3.5 shrink-0" />
+                <span>Tampilkan Stempel Resmi</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        {/* Section 3: Baris Tombol Cetak & Simpan PDF */}
+        <div className="pt-1 border-t border-[#E4ECF7] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={onOpenSettings}
@@ -1073,7 +1133,23 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
               <Settings2 className="w-4 h-4 text-[#6C63FF]" />
               Kop &amp; TTD
             </button>
+            <span className="text-[11px] font-medium text-[#64748B] bg-[#F8FBFF] border border-[#E2EBF8] rounded-xl px-2.5 py-1.5">
+              Format aktif:{' '}
+              <strong className="text-[#1E293B]">
+                {paperSize === 'F4' ? 'F4 (215×330)' : 'A4 (210×297)'}
+              </strong>{' '}
+              ·{' '}
+              <strong className="text-[#6D28D9]">
+                {jenisSurat === 'penarikan'
+                  ? 'Portrait'
+                  : lampiranOrientation === 'landscape'
+                    ? 'Landscape (Tidur)'
+                    : 'Portrait (Berdiri)'}
+              </strong>
+            </span>
+          </div>
 
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => handleNativeVectorPrint(false)}
@@ -1102,8 +1178,8 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
               type="button"
               onClick={() => handleNativeVectorPrint(true)}
               disabled={!activeDudiKey}
-              title="Buka dialog cetak browser (Save as PDF) untuk menghasilkan PDF vektor asli dengan teks tajam"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#6D28D9] bg-[#EDE9FE] hover:bg-[#DDD6FE] border border-[#DDD6FE] disabled:bg-[#E2EBF8] disabled:text-[#64748B] disabled:border-[#E2EBF8] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+              title="Buka dialog cetak browser (Save as PDF) untuk menghasilkan PDF vektor asli dengan teks tajam sesuai ukuran F4/A4 & orientasi terpilih"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#6D28D9] bg-[#EDE9FE] hover:bg-[#DDD6FE] border border-[#DDD6FE] disabled:bg-[#E2EBF8] disabled:text-[#64748B] disabled:border-[#E2EBF8] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               Simpan PDF (Mode Cetak Vektor Asli)

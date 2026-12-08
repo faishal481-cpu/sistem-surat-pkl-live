@@ -191,10 +191,32 @@
   }
 
   .print-sheet-a4,
-  .print-sheet-f4,
-  .print-sheet-landscape-a4,
+  .print-sheet-f4 {
+    width: 100% !important;
+    min-height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    transform: none !important;
+  }
+
+  .print-sheet-landscape-a4 {
+    width: 100% !important;
+    min-width: 265mm !important;
+    max-width: none !important;
+    min-height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    transform: none !important;
+  }
+
   .print-sheet-landscape-f4 {
     width: 100% !important;
+    min-width: 298mm !important;
+    max-width: none !important;
     min-height: auto !important;
     padding: 0 !important;
     margin: 0 !important;

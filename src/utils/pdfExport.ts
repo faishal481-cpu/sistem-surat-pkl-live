@@ -822,15 +822,123 @@ export async function exportOfficialDocumentToPdf({
   }
 }
 
+export function buildVectorPrintTitle(params: {
+  nomorUrut?: number | string | null;
+  namaDudi: string;
+  jenisSurat: JenisSurat;
+  tahunPkl?: string;
+  tanggalSuratFull?: string;
+}): string {
+  const { nomorUrut, namaDudi, jenisSurat, tahunPkl, tanggalSuratFull } = params;
+  const jenisWord =
+    jenisSurat === 'permohonan'
+      ? 'PERMOHONAN'
+      : jenisSurat === 'penarikan'
+        ? 'PENARIKAN'
+        : 'PENGANTAR';
+
+  const cleanDudi = sanitizeFilenameSegment((namaDudi || '').trim()) || 'DUDI';
+  const cleanTahun = sanitizeFilenameSegment((tahunPkl || '').trim());
+  const numText =
+    nomorUrut !== undefined && nomorUrut !== null && String(nomorUrut).trim() !== ''
+      ? `${sanitizeFilenameSegment(String(nomorUrut))}. `
+      : '';
+
+  if (cleanTahun) {
+    return sanitizeFilenameSegment(`${numText}${cleanDudi} ${jenisWord} PKL ${cleanTahun}`);
+  }
+
+  const rawTanggal = (tanggalSuratFull || '').trim();
+  const datePartRaw = rawTanggal.includes(',')
+    ? rawTanggal.split(',').slice(1).join(',').trim()
+    : rawTanggal;
+  const cleanDate = sanitizeFilenameSegment(datePartRaw) || getTodayIndoLabel();
+  return sanitizeFilenameSegment(`${numText}${cleanDudi} ${jenisWord} PKL ${cleanDate}`);
+}
+
+export function buildDynamicPrintPageCss(
+  paperSize: PaperSize,
+  orientation: LampiranOrientation
+): string {
+  const baseSize =
+    paperSize === 'F4'
+      ? orientation === 'landscape'
+        ? '330mm 215mm'
+        : '215mm 330mm'
+      : orientation === 'landscape'
+        ? 'A4 landscape'
+        : 'A4 portrait';
+
+  const portraitSize = paperSize === 'F4' ? '215mm 330mm' : 'A4 portrait';
+  const suratMaxWidth = paperSize === 'F4' ? '185mm' : '180mm';
+  const landscapeMinWidth = paperSize === 'F4' ? '298mm' : '265mm';
+
+  return `
+    @media print {
+      @page {
+        size: ${baseSize};
+        margin: 12mm 15mm;
+      }
+      @page surat-portrait {
+        size: ${portraitSize};
+        margin: 12mm 15mm;
+      }
+      @page lampiran-page {
+        size: ${baseSize};
+        margin: 12mm 15mm;
+      }
+      .page-surat-portrait {
+        page: surat-portrait;
+        width: 100% !important;
+        max-width: ${suratMaxWidth} !important;
+      }
+      .page-lampiran-section {
+        page: lampiran-page;
+        width: 100% !important;
+        ${
+          orientation === 'landscape'
+            ? `min-width: ${landscapeMinWidth} !important; max-width: none !important;`
+            : `max-width: ${suratMaxWidth} !important;`
+        }
+      }
+      ${
+        orientation === 'landscape'
+          ? `
+      .print-sheet-landscape-f4,
+      .print-sheet-landscape-a4 {
+        width: 100% !important;
+        min-width: ${landscapeMinWidth} !important;
+        max-width: none !important;
+      }
+      .page-lampiran-section .lampiran-table {
+        width: 100% !important;
+        table-layout: fixed !important;
+      }
+      `
+          : ''
+      }
+    }
+  `;
+}
+
 /**
- * Triggers native browser `@media print` with a sanitized document.title so
- * "Save as PDF" produces crisp vector text and a clean suggested filename.
+ * Triggers native browser `@media print` with dynamic F4/A4 & Portrait/Landscape `@page`
+ * CSS rules and a sanitized `document.title` so "Save as PDF" produces crisp vector text,
+ * proper horizontal Landscape paper layout, and a clean suggested filename.
  */
 export async function triggerNativeVectorPrint(params: {
   containerEl: HTMLElement | null;
   suggestedTitle: string;
+  paperSize?: PaperSize;
+  orientation?: LampiranOrientation;
 }): Promise<void> {
-  const { containerEl, suggestedTitle } = params;
+  const {
+    containerEl,
+    suggestedTitle,
+    paperSize = 'F4',
+    orientation = 'portrait',
+  } = params;
+
   if (typeof document !== 'undefined' && document.fonts?.ready) {
     await document.fonts.ready;
   }
@@ -866,11 +974,34 @@ export async function triggerNativeVectorPrint(params: {
   const prevTitle = document.title;
   const cleanTitle = sanitizePdfFilename(suggestedTitle).replace(/\.pdf$/i, '');
   document.title = cleanTitle;
+
+  const existingDynamic = document.getElementById('dynamic-vector-print-page-rules');
+  if (existingDynamic) {
+    existingDynamic.remove();
+  }
+
+  const dynamicStyleEl = document.createElement('style');
+  dynamicStyleEl.id = 'dynamic-vector-print-page-rules';
+  dynamicStyleEl.textContent = buildDynamicPrintPageCss(paperSize, orientation);
+  document.head.appendChild(dynamicStyleEl);
+
+  let cleanedUp = false;
+  const cleanup = () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    document.title = prevTitle;
+    dynamicStyleEl.remove();
+    window.removeEventListener('afterprint', cleanup);
+  };
+
+  window.addEventListener('afterprint', cleanup, { once: true });
+
+  // Wait one animation frame so injected @page CSS is parsed before window.print()
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
   try {
     window.print();
   } finally {
-    window.setTimeout(() => {
-      document.title = prevTitle;
-    }, 1000);
+    window.setTimeout(cleanup, 3000);
   }
 }

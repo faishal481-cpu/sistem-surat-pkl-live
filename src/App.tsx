@@ -2437,47 +2437,47 @@ export default function App() {
       {/* Main Content Area */}
       <div className="app-main-col flex-1 min-w-0 flex flex-col transition-all duration-300">
         {/* Top Workspace Header */}
-        <header className="no-print bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#E4ECF7] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 sticky top-0 z-20">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="no-print bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#E4ECF7] px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 sticky top-0 z-20">
+          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               title="Tampilkan Menu (Ctrl+B)"
               aria-label="Tampilkan Menu"
-              className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-2 text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl transition-colors cursor-pointer"
+              className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-2 text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl transition-colors cursor-pointer shrink-0"
             >
               <Menu className="w-4 h-4" />
             </button>
-            <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-bold text-[#1E293B] truncate">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <h1 className="text-sm sm:text-base font-bold text-[#1E293B] leading-tight">
                 {currentNav.label}
               </h1>
-              <div className="text-xs text-[#64748B] flex items-center gap-2 truncate">
-                <span>SMKN 3 Kota Madiun</span>
+              <div className="text-[11.5px] text-[#64748B] flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
+                <span className="whitespace-nowrap">SMKN 3 Kota Madiun</span>
                 <span aria-hidden="true">·</span>
-                <span>Tahun PKL {db.settings.tahunPkl}</span>
+                <span className="whitespace-nowrap">Tahun PKL {db.settings.tahunPkl}</span>
                 <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1.5 truncate">
+                <span className="inline-flex items-center gap-1.5">
                   {cloudUser && cloudSyncState === 'synced' && (
                     <span
                       className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse"
                       aria-hidden="true"
                     />
                   )}
-                  {cloudUser
-                    ? cloudSyncState === 'syncing'
-                      ? `Menyinkronkan (${cloudUser.email})...`
-                      : cloudSyncState === 'error'
-                        ? `Gangguan Sync (${cloudUser.email})`
-                        : `Real-Time Aktif (${cloudUser.email})`
-                    : 'Penyimpanan Lokal Otomatis'}
+                  <span>
+                    {cloudUser
+                      ? cloudSyncState === 'syncing'
+                        ? `Menyinkronkan (${cloudUser.email})...`
+                        : cloudSyncState === 'error'
+                          ? `Gangguan Sync (${cloudUser.email})`
+                          : `Real-Time Aktif (${cloudUser.email})`
+                      : 'Penyimpanan Lokal Otomatis'}
+                  </span>
                 </span>
                 {db.lastEditInfo && (
                   <>
-                    <span className="hidden xl:inline" aria-hidden="true">
-                      ·
-                    </span>
-                    <span className="hidden xl:inline text-[#64748B] truncate">
+                    <span aria-hidden="true">·</span>
+                    <span className="text-[#64748B] whitespace-nowrap">
                       Edit terakhir: {db.lastEditInfo.updatedBy} (
                       {new Date(db.lastEditInfo.updatedAt).toLocaleTimeString('id-ID')})
                     </span>
@@ -2487,7 +2487,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleInPlaceRefresh}
@@ -2511,8 +2511,8 @@ export default function App() {
                   onClick={() => setGoogleMenuOpen((prev) => !prev)}
                   aria-expanded={googleMenuOpen}
                   aria-haspopup="menu"
-                  title={`Login Akun Google aktif: ${cloudUser.email || cloudUser.displayName || 'Terhubung'}`}
-                  className={`inline-flex items-center gap-2 px-3 py-2 text-xs font-medium border rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
+                  title={`Akun Google aktif: ${cloudUser.email || cloudUser.displayName || 'Terhubung'}`}
+                  className={`inline-flex items-center gap-2 px-2.5 py-1.5 border rounded-xl transition-colors cursor-pointer ${
                     cloudSyncState === 'syncing'
                       ? 'bg-[#EDE9FE] text-[#6D28D9] border-[#DDD6FE]'
                       : cloudSyncState === 'error'
@@ -2525,9 +2525,8 @@ export default function App() {
                   ) : (
                     <GoogleGIcon className="w-3.5 h-3.5 shrink-0" />
                   )}
-                  <span>Login Akun Google</span>
-                  {cloudUser.email && (
-                    <span className="hidden lg:inline-flex items-center gap-1.5 text-[11px] font-normal text-[#15803D] bg-[#FFFFFF]/90 border border-[#BBF7D0] rounded-lg px-1.5 py-0.5 max-w-[165px] truncate">
+                  <span className="flex flex-col items-start text-left min-w-0 leading-[1.2]">
+                    <span className="text-[11.5px] font-bold flex items-center gap-1 whitespace-nowrap">
                       <span
                         className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                           cloudSyncState === 'syncing'
@@ -2538,11 +2537,22 @@ export default function App() {
                         }`}
                         aria-hidden="true"
                       />
-                      <span className="truncate">{cloudUser.email}</span>
+                      <span>
+                        {cloudSyncState === 'syncing'
+                          ? 'Menyinkronkan...'
+                          : cloudSyncState === 'error'
+                            ? 'Gangguan Sync'
+                            : 'Akun Google'}
+                      </span>
                     </span>
-                  )}
+                    {cloudUser.email && (
+                      <span className="text-[10.5px] font-normal opacity-80 max-w-[145px] truncate">
+                        {cloudUser.email}
+                      </span>
+                    )}
+                  </span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 opacity-70 transition-transform ${
+                    className={`w-3.5 h-3.5 opacity-70 shrink-0 transition-transform ${
                       googleMenuOpen ? 'rotate-180' : ''
                     }`}
                   />
