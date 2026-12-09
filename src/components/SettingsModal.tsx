@@ -781,7 +781,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <span>
                 <span className="font-medium text-[#1E293B]">Tampilkan Stempel Resmi</span>{' '}
                 <span className="text-[#64748B]">
-                  (opsional — default nonaktif; aktifkan jika ingin stempel muncul otomatis di pratinjau &amp; Download PDF)
+                  (opsional — default nonaktif; aktifkan jika ingin stempel muncul otomatis di pratinjau &amp; Simpan PDF)
                 </span>
               </span>
             </label>

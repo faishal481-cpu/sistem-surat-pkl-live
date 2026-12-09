@@ -5,7 +5,6 @@ import {
   Edit3,
   FileDown,
   FileText,
-  Loader2,
   Printer,
   Search,
   Settings2,
@@ -32,9 +31,7 @@ import {
   resolveArchiveViewForDudi,
 } from '../utils/formatters';
 import {
-  buildPdfFilename,
   buildVectorPrintTitle,
-  exportOfficialDocumentToPdf,
   triggerNativeVectorPrint,
 } from '../utils/pdfExport';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -70,7 +67,6 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
   const previewContainerRef = useRef<HTMLDivElement | null>(null);
   const previewToolbarRef = useRef<HTMLElement | null>(null);
   const comboboxRef = useRef<HTMLDivElement | null>(null);
-  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [checkedArchiveIds, setCheckedArchiveIds] = useState<string[]>([]);
   const [deleteTargets, setDeleteTargets] = useState<SuratRecord[]>([]);
   const [archiveSearch, setArchiveSearch] = useState<string>('');
@@ -387,42 +383,20 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
     return dudiSuratRows.find((s) => Boolean(s.narasi_pembuka?.trim()))?.narasi_pembuka;
   }, [jenisSurat, dudiSuratRows]);
 
-  const handleDownloadPdf = async () => {
-    if (!previewContainerRef.current || !activeDudiKey) return;
-    setIsExportingPdf(true);
-    try {
-      const filename = buildPdfFilename(jenisSurat, namaDudi, tanggalSurat);
-      await exportOfficialDocumentToPdf({
-        containerEl: previewContainerRef.current,
-        filename,
-        paperSize,
-        lampiranOrientation,
-      });
-      onNotify(`File PDF "${filename}" berhasil diunduh.`, 'success');
-    } catch (err) {
-      onNotify(
-        err instanceof Error
-          ? `Gagal membuat PDF: ${err.message}`
-          : 'Gagal mengekspor dokumen ke PDF.',
-        'error'
-      );
-    } finally {
-      setIsExportingPdf(false);
-    }
-  };
-
   const handleNativeVectorPrint = async (isVectorSaveMode: boolean) => {
     if (!activeDudiKey) return;
     const vectorTitle = buildVectorPrintTitle({
-      nomorUrut: primarySurat?.no,
-      namaDudi,
       jenisSurat,
-      tahunPkl: settings.tahunPkl,
+      namaDudi,
+      suratRows: previewSuratRows,
+      fallbackStartDate: primarySurat?.tanggal_awal_pkl,
       tanggalSuratFull: tanggalSurat,
     });
+    const activeOrientation: LampiranOrientation =
+      jenisSurat === 'penarikan' ? 'portrait' : lampiranOrientation;
     if (isVectorSaveMode) {
       onNotify(
-        `Dialog cetak dibuka (${paperSize} ${jenisSurat === 'penarikan' ? 'Portrait' : lampiranOrientation === 'landscape' ? 'Landscape' : 'Portrait'}) — pilih "Simpan sebagai PDF / Save as PDF" untuk teks vektor tajam.`,
+        `Dialog Simpan PDF dibuka (${paperSize} ${activeOrientation === 'landscape' ? 'Landscape' : 'Portrait'}) — pilih "Simpan sebagai PDF / Save as PDF" (${vectorTitle}.pdf).`,
         'info'
       );
     }
@@ -430,7 +404,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
       containerEl: previewContainerRef.current,
       suggestedTitle: vectorTitle,
       paperSize,
-      orientation: jenisSurat === 'penarikan' ? 'portrait' : lampiranOrientation,
+      orientation: activeOrientation,
     });
   };
 
@@ -556,7 +530,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
       previewToolbarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 60);
     onNotify(
-      `Pratinjau ${info.jenisLabel} (${info.nomor}) untuk ${row.dudi} dibuka — siap Cetak atau Download PDF.`,
+      `Pratinjau ${info.jenisLabel} (${info.nomor}) untuk ${row.dudi} dibuka — siap Cetak atau Simpan PDF (Mode Cetak Vektor Asli).`,
       'info'
     );
   };
@@ -798,7 +772,7 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenRowPreview(row)}
-                            title="Buka pratinjau dokumen untuk Cetak / Download PDF"
+                            title="Buka pratinjau dokumen untuk Cetak / Simpan PDF (Vektor Asli)"
                             className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#6C63FF] hover:bg-[#5A52E8] rounded-lg transition-colors cursor-pointer"
                           >
                             <Printer className="w-3 h-3" />
@@ -1154,34 +1128,20 @@ export const PrintPreviewTab: React.FC<PrintPreviewTabProps> = ({
               type="button"
               onClick={() => handleNativeVectorPrint(false)}
               disabled={!activeDudiKey}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] disabled:from-[#E2EBF8] disabled:to-[#E2EBF8] disabled:text-[#64748B] rounded-xl transition-all whitespace-nowrap cursor-pointer soft-cta-shadow disabled:shadow-none"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] disabled:bg-[#E2EBF8] disabled:text-[#64748B] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-4 h-4 text-[#6C63FF]" />
               Cetak (Print)
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              disabled={!activeDudiKey || isExportingPdf}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#15803D] bg-[#DCFCE7] hover:bg-[#BBF7D0] border border-[#BBF7D0] disabled:bg-[#E2EBF8] disabled:text-[#64748B] disabled:border-[#E2EBF8] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
-            >
-              {isExportingPdf ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <FileDown className="w-4 h-4" />
-              )}
-              {isExportingPdf ? 'Membuat PDF...' : 'Download PDF'}
             </button>
 
             <button
               type="button"
               onClick={() => handleNativeVectorPrint(true)}
               disabled={!activeDudiKey}
-              title="Buka dialog cetak browser (Save as PDF) untuk menghasilkan PDF vektor asli dengan teks tajam sesuai ukuran F4/A4 & orientasi terpilih"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#6D28D9] bg-[#EDE9FE] hover:bg-[#DDD6FE] border border-[#DDD6FE] disabled:bg-[#E2EBF8] disabled:text-[#64748B] disabled:border-[#E2EBF8] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+              title="Simpan sebagai PDF Vektor Asli (teks tajam, otomatis sesuai kertas F4/A4 & Portrait/Landscape)"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] disabled:from-[#E2EBF8] disabled:to-[#E2EBF8] disabled:text-[#64748B] rounded-xl transition-all whitespace-nowrap cursor-pointer soft-cta-shadow disabled:shadow-none"
             >
-              <Printer className="w-4 h-4" />
+              <FileDown className="w-4 h-4" />
               Simpan PDF (Mode Cetak Vektor Asli)
             </button>
           </div>

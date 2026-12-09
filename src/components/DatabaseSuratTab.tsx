@@ -1240,7 +1240,7 @@ export const DatabaseSuratTab: React.FC<DatabaseSuratTabProps> = ({
                             <button
                               type="button"
                               onClick={() => onPreviewPrintSurat(row)}
-                              title="Buka Cetak / Preview PDF"
+                              title="Buka Pratinjau untuk Cetak / Simpan PDF (Mode Cetak Vektor Asli)"
                               className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#15803D] bg-[#DCFCE7] hover:bg-[#BBF7D0] border border-[#BBF7D0] rounded-lg cursor-pointer transition-colors"
                             >
                               <Printer className="w-3 h-3" />
