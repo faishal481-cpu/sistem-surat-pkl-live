@@ -12,6 +12,7 @@ import {
   FileText,
   History,
   Info,
+  LayoutDashboard,
   LogIn,
   LogOut,
   Menu,
@@ -25,6 +26,7 @@ import {
 } from 'lucide-react';
 import { BlockingUpdateModal } from './components/BlockingUpdateModal';
 import { ChangeLogTab } from './components/ChangeLogTab';
+import { DashboardTab } from './components/DashboardTab';
 import { DatabaseLampiranTab } from './components/DatabaseLampiranTab';
 import { DatabaseSuratTab } from './components/DatabaseSuratTab';
 import { MasterDataExcelTab } from './components/MasterDataExcelTab';
@@ -137,6 +139,12 @@ const NAV_ITEMS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   {
+    id: 'dashboard',
+    label: 'Dashboard',
+    shortDesc: 'Ringkasan & Statistik Kerja',
+    icon: LayoutDashboard,
+  },
+  {
     id: 'terpadu',
     label: 'Input Terpadu & Preview',
     shortDesc: 'Buat Surat & Lampiran Langsung',
@@ -191,10 +199,24 @@ function GoogleGIcon({ className = 'w-3.5 h-3.5 shrink-0' }: { className?: strin
   );
 }
 
+function formatCompactWibTime(value?: string | number): string {
+  if (value === undefined || value === null || value === '') return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const hhmm = date
+    .toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    })
+    .replace('.', ':');
+  return `${hhmm} WIB`;
+}
+
 export default function App() {
   const [db, setDb] = useState<AppDatabase>(() => getSeedDatabase());
   const [isLoaded, setIsLoaded] = useState(false);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('terpadu');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [arsipSubTab, setArsipSubTab] = useState<'surat' | 'lampiran' | 'log'>('surat');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
@@ -2437,64 +2459,99 @@ export default function App() {
       {/* Main Content Area */}
       <div className="app-main-col flex-1 min-w-0 flex flex-col transition-all duration-300">
         {/* Top Workspace Header */}
-        <header className="no-print bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#E4ECF7] px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 sticky top-0 z-20">
-          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
+        <header className="no-print bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#E4ECF7] px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 sticky top-0 z-20">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               title="Tampilkan Menu (Ctrl+B)"
               aria-label="Tampilkan Menu"
-              className="lg:hidden inline-flex items-center gap-1.5 px-2.5 py-2 text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl transition-colors cursor-pointer shrink-0"
+              className="lg:hidden inline-flex items-center justify-center w-8 h-8 text-[#1E293B] bg-[#F8FBFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl transition-colors cursor-pointer shrink-0"
             >
-              <Menu className="w-4 h-4" />
+              <Menu className="w-3.5 h-3.5" />
             </button>
             <div className="min-w-0 flex-1 space-y-0.5">
-              <h1 className="text-sm sm:text-base font-bold text-[#1E293B] leading-tight">
+              <h1 className="text-sm font-bold text-[#1E293B] leading-tight">
                 {currentNav.label}
               </h1>
-              <div className="text-[11.5px] text-[#64748B] flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
+              <div className="text-[11px] text-[#64748B] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-tight">
                 <span className="whitespace-nowrap">SMKN 3 Kota Madiun</span>
-                <span aria-hidden="true">·</span>
-                <span className="whitespace-nowrap">Tahun PKL {db.settings.tahunPkl}</span>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1.5">
-                  {cloudUser && cloudSyncState === 'synced' && (
-                    <span
-                      className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span>
+                <span aria-hidden="true" className="text-[#CBD5E1]">
+                  ·
+                </span>
+                <span className="whitespace-nowrap">PKL {db.settings.tahunPkl}</span>
+                <span aria-hidden="true" className="text-[#CBD5E1]">
+                  ·
+                </span>
+                <span
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap"
+                  title={
+                    cloudUser
+                      ? `${
+                          cloudSyncState === 'syncing'
+                            ? 'Menyinkronkan'
+                            : cloudSyncState === 'error'
+                              ? 'Gangguan Sync'
+                              : 'Realtime Aktif'
+                        } (${cloudUser.email || cloudUser.displayName || 'Google'})`
+                      : 'Penyimpanan Lokal Otomatis'
+                  }
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      cloudUser
+                        ? cloudSyncState === 'syncing'
+                          ? 'bg-[#6C63FF] animate-pulse'
+                          : cloudSyncState === 'error'
+                            ? 'bg-[#E11D48]'
+                            : 'bg-emerald-500 animate-pulse'
+                        : 'bg-[#94A3B8]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className={
+                      cloudUser && cloudSyncState === 'synced'
+                        ? 'font-medium text-[#15803D]'
+                        : cloudUser && cloudSyncState === 'error'
+                          ? 'font-medium text-[#BE185D]'
+                          : 'font-medium text-[#475569]'
+                    }
+                  >
                     {cloudUser
                       ? cloudSyncState === 'syncing'
-                        ? `Menyinkronkan (${cloudUser.email})...`
+                        ? 'Menyinkronkan...'
                         : cloudSyncState === 'error'
-                          ? `Gangguan Sync (${cloudUser.email})`
-                          : `Real-Time Aktif (${cloudUser.email})`
-                      : 'Penyimpanan Lokal Otomatis'}
+                          ? 'Gangguan Sync'
+                          : 'Realtime Aktif'
+                      : 'Lokal Otomatis'}
                   </span>
                 </span>
-                {db.lastEditInfo && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="text-[#64748B] whitespace-nowrap">
-                      Edit terakhir: {db.lastEditInfo.updatedBy} (
-                      {new Date(db.lastEditInfo.updatedAt).toLocaleTimeString('id-ID')})
+                {db.lastEditInfo && formatCompactWibTime(db.lastEditInfo.updatedAt) && (
+                  <span
+                    className="inline-flex items-center gap-1 text-[#475569] font-medium font-mono-tabular whitespace-nowrap shrink-0"
+                    title={`Edit terakhir oleh ${db.lastEditInfo.updatedBy} pada ${new Date(
+                      db.lastEditInfo.updatedAt
+                    ).toLocaleString('id-ID')}`}
+                  >
+                    <span aria-hidden="true" className="text-[#CBD5E1]">
+                      •
                     </span>
-                  </>
+                    <span>Edit: {formatCompactWibTime(db.lastEditInfo.updatedAt)}</span>
+                  </span>
                 )}
               </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={handleInPlaceRefresh}
               disabled={isRefreshing}
               title="Muat ulang data terbaru dari Cloud Firestore & cek pembaruan tanpa mengubah halaman atau filter aktif"
               aria-label="Refresh data terbaru"
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1E293B] bg-[#FFFFFF] hover:bg-[#F4F8FE] border border-[#E2EBF8] rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 text-[11px] font-medium text-[#1E293B] bg-[#FFFFFF] hover:bg-[#F4F8FE] border border-[#E2EBF8] rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 text-[#6C63FF] shrink-0 ${
@@ -2512,7 +2569,7 @@ export default function App() {
                   aria-expanded={googleMenuOpen}
                   aria-haspopup="menu"
                   title={`Akun Google aktif: ${cloudUser.email || cloudUser.displayName || 'Terhubung'}`}
-                  className={`inline-flex items-center gap-2 px-2.5 py-1.5 border rounded-xl transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 h-8 px-2 border rounded-xl transition-colors cursor-pointer ${
                     cloudSyncState === 'syncing'
                       ? 'bg-[#EDE9FE] text-[#6D28D9] border-[#DDD6FE]'
                       : cloudSyncState === 'error'
@@ -2525,8 +2582,8 @@ export default function App() {
                   ) : (
                     <GoogleGIcon className="w-3.5 h-3.5 shrink-0" />
                   )}
-                  <span className="flex flex-col items-start text-left min-w-0 leading-[1.2]">
-                    <span className="text-[11.5px] font-bold flex items-center gap-1 whitespace-nowrap">
+                  <span className="flex flex-col items-start justify-center text-left min-w-0 leading-[1.1]">
+                    <span className="text-[11px] font-bold flex items-center gap-1 whitespace-nowrap">
                       <span
                         className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                           cloudSyncState === 'syncing'
@@ -2546,13 +2603,13 @@ export default function App() {
                       </span>
                     </span>
                     {cloudUser.email && (
-                      <span className="text-[10.5px] font-normal opacity-80 max-w-[145px] truncate">
+                      <span className="text-[9.5px] font-normal opacity-80 max-w-[115px] truncate">
                         {cloudUser.email}
                       </span>
                     )}
                   </span>
                   <ChevronDown
-                    className={`w-3.5 h-3.5 opacity-70 shrink-0 transition-transform ${
+                    className={`w-3 h-3 opacity-70 shrink-0 transition-transform ${
                       googleMenuOpen ? 'rotate-180' : ''
                     }`}
                   />
@@ -2590,7 +2647,7 @@ export default function App() {
                             ? 'Menyinkronkan...'
                             : cloudSyncState === 'error'
                               ? 'Gangguan Sync'
-                              : 'Real-Time Aktif'}
+                              : 'Realtime Aktif'}
                         </span>
                       </div>
                       <div className="mt-1 text-xs font-semibold text-[#1E293B] truncate">
@@ -2656,7 +2713,7 @@ export default function App() {
                 type="button"
                 onClick={handleSignInGoogle}
                 title="Login Akun Google untuk sinkronisasi online antar perangkat"
-                className="inline-flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#1E293B] bg-[#FFFFFF] hover:bg-[#F4F8FE] border border-[#E2EBF8] rounded-xl transition-colors whitespace-nowrap cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 text-[11px] font-medium text-[#1E293B] bg-[#FFFFFF] hover:bg-[#F4F8FE] border border-[#E2EBF8] rounded-xl transition-colors whitespace-nowrap cursor-pointer shadow-xs"
               >
                 <GoogleGIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>Login Akun Google</span>
@@ -2669,28 +2726,28 @@ export default function App() {
                 exportDatabaseToExcel(db);
                 notify('Backup Master Excel (.xlsx) berhasil diunduh.', 'success');
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1E293B] bg-[#FFFFFF] hover:bg-[#F4F8FE] border border-[#E2EBF8] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 text-[11px] font-medium text-[#1E293B] bg-[#FFFFFF] hover:bg-[#F4F8FE] border border-[#E2EBF8] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-[#6C63FF]" />
+              <Download className="w-3.5 h-3.5 text-[#6C63FF] shrink-0" />
               <span className="hidden sm:inline">Backup Excel</span>
             </button>
             {activeTab !== 'master' ? (
               <button
                 type="button"
                 onClick={() => setActiveTab('master')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] rounded-xl transition-all whitespace-nowrap cursor-pointer soft-cta-shadow"
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 text-[11px] font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] rounded-xl transition-all whitespace-nowrap cursor-pointer soft-cta-shadow"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                Master Database
+                <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+                <span>Master Database</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => setActiveTab('terpadu')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] rounded-xl transition-all whitespace-nowrap cursor-pointer soft-cta-shadow"
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 text-[11px] font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] rounded-xl transition-all whitespace-nowrap cursor-pointer soft-cta-shadow"
               >
-                <FilePlus2 className="w-3.5 h-3.5" />
-                Buat Surat Terpadu
+                <FilePlus2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Buat Surat Terpadu</span>
               </button>
             )}
           </div>
@@ -2702,6 +2759,44 @@ export default function App() {
             desktopSidebarOpen ? 'max-w-[1600px]' : 'max-w-none'
           }`}
         >
+          {activeTab === 'dashboard' && (
+            <DashboardTab
+              siswaList={db.siswa}
+              dudiList={db.dudi}
+              suratList={db.surat}
+              lampiranList={db.lampiran}
+              plotingList={db.ploting}
+              changeLogs={db.changeLogs}
+              settings={db.settings}
+              lastEditInfo={db.lastEditInfo}
+              onNavigateTab={(tab) => setActiveTab(tab)}
+              onCreateNewSurat={() => {
+                setEditingSurat(null);
+                setPlotingPrefill(null);
+                setActiveTab('terpadu');
+              }}
+              onOpenDataSurat={() => {
+                setArsipSubTab('surat');
+                setActiveTab('database_arsip');
+              }}
+              onEditSurat={(surat) => {
+                setPlotingPrefill(null);
+                setEditingSurat(surat);
+                setActiveTab('terpadu');
+                const nomorLabel =
+                  surat.nomor_surat_penarikan ||
+                  surat.nomor_surat_pengantar ||
+                  surat.nomor_surat_permohonan ||
+                  surat.dudi;
+                notify(`Mode Edit aktif untuk surat ${nomorLabel}.`, 'info');
+              }}
+              onPreviewPrintSurat={(surat) => {
+                setPrintPreviewTarget({ surat, nonce: Date.now() });
+                setActiveTab('cetak');
+              }}
+            />
+          )}
+
           {activeTab === 'terpadu' && (
             <UnifiedInputPreviewTab
               siswaList={db.siswa}

@@ -222,7 +222,13 @@ export interface AppDatabase {
   lastEditInfo?: LastEditInfo;
 }
 
-export type ActiveTab = 'terpadu' | 'ploting' | 'database_arsip' | 'master' | 'cetak';
+export type ActiveTab =
+  | 'dashboard'
+  | 'terpadu'
+  | 'ploting'
+  | 'database_arsip'
+  | 'master'
+  | 'cetak';
 
 export type JenisSurat = 'permohonan' | 'pengantar' | 'penarikan';
 export type PaperSize = 'F4' | 'A4';
