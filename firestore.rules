@@ -38,7 +38,32 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
     }
 
+    function isValidYearId(yearId) {
+      return yearId is string &&
+        yearId.size() == 10 &&
+        yearId.matches('^tahun_[0-9]{4}$');
+    }
+
+    function hasValidYearWorkspace(userId, yearId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/years/$(yearId)) &&
+        get(/databases/$(database)/documents/users/$(userId)/years/$(yearId)).data.ownerId == request.auth.uid;
+    }
+
     // --- Validation Blueprints ---
+    function isValidYearWorkspace(data, userId, yearId) {
+      return data.keys().hasAll(['ownerId', 'year', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'year', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.ownerId.size() <= 128 &&
+        data.year is string &&
+        data.year.size() == 4 &&
+        data.year.matches('^[0-9]{4}$') &&
+        ('tahun_' + data.year) == yearId &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
     function isValidUserWorkspace(data, userId) {
       return data.keys().hasAll(['ownerId', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly(['ownerId', 'createdAt', 'updatedAt']) &&
@@ -433,6 +458,185 @@ service cloud.firestore {
           ]) &&
           hasValidParentWorkspace(userId);
         allow delete: if false;
+      }
+
+      // Isolated multi-year workspaces (2028, 2029, custom years) — keeps Tahun 2027 root paths intact
+      match /years/{yearId} {
+        allow get: if isValidId(userId) && isValidYearId(yearId) &&
+          isOwner(userId) && existing().ownerId == request.auth.uid &&
+          hasValidParentWorkspace(userId);
+        allow list: if isValidId(userId) && isOwner(userId) &&
+          existing().ownerId == request.auth.uid;
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidYearId(yearId) &&
+          isOwner(userId) &&
+          isValidYearWorkspace(incoming(), userId, yearId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentWorkspace(userId);
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidYearId(yearId) &&
+          isOwner(userId) &&
+          isValidYearWorkspace(incoming(), userId, yearId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().year == existing().year &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']) &&
+          hasValidParentWorkspace(userId);
+        allow delete: if false;
+
+        match /datasets/{datasetId} {
+          allow get: if isValidId(userId) && isValidYearId(yearId) && isValidId(datasetId) &&
+            isAllowedDatasetKey(datasetId) &&
+            isOwner(userId) && existing().ownerId == request.auth.uid &&
+            hasValidParentWorkspace(userId) &&
+            hasValidYearWorkspace(userId, yearId);
+          allow list: if isValidId(userId) && isValidYearId(yearId) && isOwner(userId) &&
+            existing().ownerId == request.auth.uid;
+          allow create: if isVerified() &&
+            isValidId(userId) &&
+            isValidYearId(yearId) &&
+            isValidId(datasetId) &&
+            isOwner(userId) &&
+            isValidDatasetListDoc(incoming(), userId, datasetId) &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time &&
+            hasValidParentWorkspace(userId) &&
+            hasValidYearWorkspace(userId, yearId);
+          allow update: if isVerified() &&
+            isValidId(userId) &&
+            isValidYearId(yearId) &&
+            isValidId(datasetId) &&
+            isOwner(userId) &&
+            isValidDatasetListDoc(incoming(), userId, datasetId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().datasetKey == existing().datasetKey &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'items',
+              'last_updated',
+              'updatedByEmail',
+              'updatedAt'
+            ]) &&
+            hasValidParentWorkspace(userId) &&
+            hasValidYearWorkspace(userId, yearId);
+          allow delete: if isVerified() &&
+            isValidId(userId) &&
+            isValidYearId(yearId) &&
+            isValidId(datasetId) &&
+            isAllowedDatasetKey(datasetId) &&
+            isOwner(userId) &&
+            existing().ownerId == request.auth.uid &&
+            hasValidParentWorkspace(userId) &&
+            hasValidYearWorkspace(userId, yearId);
+        }
+
+        match /settings/{docId} {
+          allow get: if isValidId(userId) && isValidYearId(yearId) && isValidId(docId) &&
+            (docId == 'school' || docId == 'letter_preferences') &&
+            isOwner(userId) && existing().ownerId == request.auth.uid &&
+            hasValidParentWorkspace(userId) &&
+            hasValidYearWorkspace(userId, yearId);
+          allow list: if isValidId(userId) && isValidYearId(yearId) && isOwner(userId) &&
+            existing().ownerId == request.auth.uid;
+          allow create: if isVerified() &&
+            isValidId(userId) &&
+            isValidYearId(yearId) &&
+            isValidId(docId) &&
+            isOwner(userId) &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time &&
+            hasValidParentWorkspace(userId) &&
+            hasValidYearWorkspace(userId, yearId) &&
+            ((docId == 'school' && isValidSettingsDoc(incoming(), userId)) ||
+              (docId == 'letter_preferences' && isValidLetterPreferencesDoc(incoming(), userId)));
+          allow update: if isVerified() &&
+            isValidId(userId) &&
+            isValidYearId(yearId) &&
+            isValidId(docId) &&
+            isOwner(userId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            hasValidParentWorkspace(userId) &&
+            hasValidYearWorkspace(userId, yearId) &&
+            ((docId == 'school' &&
+              isValidSettingsDoc(incoming(), userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'provinsi',
+                'dinas',
+                'namaSekolah',
+                'alamat',
+                'kontak',
+                'tempatSurat',
+                'tahunPkl',
+                'lampiranText',
+                'kepalaSekolah',
+                'pangkat',
+                'nip',
+                'logoWidthPx',
+                'logoHeightPx',
+                'logoOffsetX',
+                'logoOffsetY',
+                'logoLockAspect',
+                'showBuiltInStamp',
+                'last_updated',
+                'updatedAt'
+              ])) ||
+              (docId == 'letter_preferences' &&
+                isValidLetterPreferencesDoc(incoming(), userId) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'defaultPengantarNarasi',
+                  'last_updated',
+                  'updatedByEmail',
+                  'updatedAt'
+                ])));
+          allow delete: if false;
+        }
+
+        match /assets/{docId} {
+          allow get: if isValidId(userId) && isValidYearId(yearId) && isValidId(docId) && docId == 'media' &&
+            isOwner(userId) && existing().ownerId == request.auth.uid &&
+            hasValidParentWorkspace(userId) &&
+            hasValidYearWorkspace(userId, yearId);
+          allow list: if isValidId(userId) && isValidYearId(yearId) && isOwner(userId) &&
+            existing().ownerId == request.auth.uid;
+          allow create: if isVerified() &&
+            isValidId(userId) &&
+            isValidYearId(yearId) &&
+            isValidId(docId) &&
+            docId == 'media' &&
+            isOwner(userId) &&
+            isValidAssetsDoc(incoming(), userId) &&
+            incoming().createdAt == request.time &&
+            incoming().updatedAt == request.time &&
+            hasValidParentWorkspace(userId) &&
+            hasValidYearWorkspace(userId, yearId);
+          allow update: if isVerified() &&
+            isValidId(userId) &&
+            isValidYearId(yearId) &&
+            isValidId(docId) &&
+            docId == 'media' &&
+            isOwner(userId) &&
+            isValidAssetsDoc(incoming(), userId) &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'logoDataUrl',
+              'ttdDataUrl',
+              'stempelDataUrl',
+              'last_updated',
+              'updatedAt'
+            ]) &&
+            hasValidParentWorkspace(userId) &&
+            hasValidYearWorkspace(userId, yearId);
+          allow delete: if false;
+        }
       }
     }
 

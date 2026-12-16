@@ -323,8 +323,12 @@ export const PlotingTimetableTab: React.FC<PlotingTimetableTabProps> = ({
   const [modalPkManualOverride, setModalPkManualOverride] = useState(false);
   const [modalGelPkl, setModalGelPkl] = useState('Gel 1');
   const [modalGelManualOverride, setModalGelManualOverride] = useState(false);
-  const [modalTanggalAwal, setModalTanggalAwal] = useState('4 Januari 2027');
-  const [modalTanggalAkhir, setModalTanggalAkhir] = useState('30 Maret 2027');
+  const [modalTanggalAwal, setModalTanggalAwal] = useState(
+    () => `4 Januari ${settings.tahunPkl || '2027'}`
+  );
+  const [modalTanggalAkhir, setModalTanggalAkhir] = useState(
+    () => `30 Maret ${settings.tahunPkl || '2027'}`
+  );
   const [modalPeriodePkl, setModalPeriodePkl] = useState('Periode 3 (tiga) bulan');
   const [modalStatus, setModalStatus] = useState<PlotingStatus>('rencana');
   const [modalCatatan, setModalCatatan] = useState('');

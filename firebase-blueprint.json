@@ -311,6 +311,35 @@
         "updatedAt"
       ]
     },
+    "YearWorkspaceDoc": {
+      "title": "YearWorkspaceDoc",
+      "description": "Isolated annual PKL administration workspace document under users/{userId}/years/tahun_{year} (used for years 2028, 2029, and custom years while Tahun 2027 remains on root legacy paths).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the workspace owner.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "year": {
+          "type": "string",
+          "pattern": "^[0-9]{4}$",
+          "description": "4-digit PKL administration year matching tahun_{year} document ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the annual workspace was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest annual workspace update."
+        }
+      },
+      "required": ["ownerId", "year", "createdAt", "updatedAt"]
+    },
     "AppVersionMetadata": {
       "title": "AppVersionMetadata",
       "description": "Global application version/force-reload metadata document (system_metadata/app_version) used to lock stale clients.",
@@ -354,19 +383,43 @@
       "schema": {
         "$ref": "#/entities/DatasetListDoc"
       },
-      "description": "Synchronized list datasets (siswa, dudi, cqList, programKeahlianList, surat, lampiran, changeLogs)."
+      "description": "Synchronized list datasets for legacy primary year 2027 (siswa, dudi, cqList, programKeahlianList, surat, lampiran, ploting, changeLogs)."
     },
     "/users/{userId}/settings/{docId}": {
       "schema": {
         "$ref": "#/entities/SettingsDoc"
       },
-      "description": "Synchronized school header & manual logo positioning settings (docId = 'school')."
+      "description": "Synchronized school header & letter preferences for legacy primary year 2027 (docId = 'school' or 'letter_preferences')."
     },
     "/users/{userId}/assets/{docId}": {
       "schema": {
         "$ref": "#/entities/AssetsDoc"
       },
-      "description": "Synchronized school logo, TTD, and stempel image assets (docId = 'media')."
+      "description": "Synchronized school logo, TTD, and stempel image assets for legacy primary year 2027 (docId = 'media')."
+    },
+    "/users/{userId}/years/{yearId}": {
+      "schema": {
+        "$ref": "#/entities/YearWorkspaceDoc"
+      },
+      "description": "Isolated annual workspace parent document (yearId = 'tahun_2028', 'tahun_2029', etc.)."
+    },
+    "/users/{userId}/years/{yearId}/datasets/{datasetId}": {
+      "schema": {
+        "$ref": "#/entities/DatasetListDoc"
+      },
+      "description": "Year-isolated list datasets (siswa, dudi, cqList, programKeahlianList, surat, lampiran, ploting, changeLogs)."
+    },
+    "/users/{userId}/years/{yearId}/settings/{docId}": {
+      "schema": {
+        "$ref": "#/entities/SettingsDoc"
+      },
+      "description": "Year-isolated school settings and custom letter narrative preferences (docId = 'school' or 'letter_preferences')."
+    },
+    "/users/{userId}/years/{yearId}/assets/{docId}": {
+      "schema": {
+        "$ref": "#/entities/AssetsDoc"
+      },
+      "description": "Year-isolated school logo, TTD, and stempel image assets (docId = 'media')."
     },
     "/system_metadata/{docId}": {
       "schema": {

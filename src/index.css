@@ -264,3 +264,38 @@
     page-break-before: avoid !important;
   }
 }
+
+/* Portal Gate gentle vector micro-animations (compositor-only) */
+@keyframes portalFloat {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0);
+  }
+}
+
+@keyframes portalFloatAlt {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, 5px, 0);
+  }
+}
+
+.portal-float {
+  animation: portalFloat 4.8s ease-in-out infinite;
+}
+
+.portal-float-alt {
+  animation: portalFloatAlt 5.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-float,
+  .portal-float-alt {
+    animation: none !important;
+  }
+}
+

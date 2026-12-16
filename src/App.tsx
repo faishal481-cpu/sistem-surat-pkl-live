@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   AlertCircle,
+  ArrowLeftRight,
+  CalendarDays,
   CalendarRange,
   CheckCircle2,
   ChevronDown,
@@ -34,7 +36,8 @@ import { PlotingTimetableTab } from './components/PlotingTimetableTab';
 import { PrintPreviewTab } from './components/PrintPreviewTab';
 import { SettingsModal } from './components/SettingsModal';
 import { UnifiedInputPreviewTab } from './components/UnifiedInputPreviewTab';
-import { getSeedDatabase } from './data/seedData';
+import { YearPortalGate } from './components/YearPortalGate';
+import { getEmptyDatabaseForYear, getSeedDatabase } from './data/seedData';
 import { auth } from './firebase';
 import {
   ActiveTab,
@@ -51,6 +54,7 @@ import {
   Siswa,
   SuratRecord,
   SyncSliceKey,
+  YearWorkspaceSummary,
 } from './types';
 import {
   createChangeLogEntry,
@@ -69,6 +73,8 @@ import {
   CloudSyncPatch,
   CloudSyncState,
   DATASET_KEYS,
+  fetchCloudYearSummaries,
+  fetchMasterTemplateFromYear2027,
   pushAllLocalToCloud,
   pushSlicesBatchToCloud,
   pushSliceToCloud,
@@ -106,9 +112,16 @@ import {
   matchesCanonicalStudentIdentity,
 } from './utils/studentDeduplication';
 import {
+  getAllAvailableYears,
+  LEGACY_PRIMARY_YEAR,
   loadDatabase,
+  loadLastActiveYear,
+  normalizePklYear,
+  readLocalYearSummary,
   resetDatabaseToSeed,
+  saveCustomPklYears,
   saveDatabase,
+  saveLastActiveYear,
   saveStoredDefaultPengantarNarasi,
 } from './utils/storage';
 
@@ -214,7 +227,21 @@ function formatCompactWibTime(value?: string | number): string {
 }
 
 export default function App() {
-  const [db, setDb] = useState<AppDatabase>(() => getSeedDatabase());
+  // Multi-Year Workspace & Login Gate State
+  const [activeYear, setActiveYear] = useState<string>(() => loadLastActiveYear());
+  const [hasEnteredWorkspace, setHasEnteredWorkspace] = useState<boolean>(false);
+  const [availableYears, setAvailableYears] = useState<string[]>(() => getAllAvailableYears());
+  const [yearSummaries, setYearSummaries] = useState<Record<string, YearWorkspaceSummary>>({});
+  const [isLoadingSummaries, setIsLoadingSummaries] = useState<boolean>(false);
+  const [isEnteringWorkspace, setIsEnteringWorkspace] = useState<boolean>(false);
+  const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
+  const [isCopyingFrom2027, setIsCopyingFrom2027] = useState<boolean>(false);
+
+  const [db, setDb] = useState<AppDatabase>(() =>
+    loadLastActiveYear() === LEGACY_PRIMARY_YEAR
+      ? getSeedDatabase()
+      : getEmptyDatabaseForYear(loadLastActiveYear())
+  );
   const [isLoaded, setIsLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [arsipSubTab, setArsipSubTab] = useState<'surat' | 'lampiran' | 'log'>('surat');
@@ -266,6 +293,9 @@ export default function App() {
 
   const dbRef = useRef<AppDatabase>(db);
   dbRef.current = db;
+  const activeYearRef = useRef<string>(activeYear);
+  activeYearRef.current = activeYear;
+  const loadedYearRef = useRef<string | null>(null);
   const cloudUserRef = useRef<User | null>(null);
   cloudUserRef.current = cloudUser;
   const googleMenuRef = useRef<HTMLDivElement | null>(null);
@@ -309,24 +339,84 @@ export default function App() {
     []
   );
 
+  // Refresh status summaries for all available years (local first, plus Firestore if signed in)
+  const refreshYearSummaries = useCallback(
+    async (userOverride?: User | null, yearsOverride?: string[]) => {
+      const targetUser = userOverride !== undefined ? userOverride : cloudUserRef.current;
+      const targetYears = yearsOverride || getAllAvailableYears();
+      setIsLoadingSummaries(true);
+      try {
+        const localEntries = await Promise.all(
+          targetYears.map(async (y) => [y, await readLocalYearSummary(y)] as const)
+        );
+        const localMap: Record<string, YearWorkspaceSummary> = Object.fromEntries(localEntries);
+        setYearSummaries((prev) => ({ ...prev, ...localMap }));
+
+        if (targetUser) {
+          const { summaries, discoveredYears } = await fetchCloudYearSummaries(
+            targetUser,
+            targetYears
+          );
+          const mergedYears = getAllAvailableYears(discoveredYears);
+          saveCustomPklYears(mergedYears);
+          setAvailableYears(mergedYears);
+          setYearSummaries((prev) => ({ ...prev, ...localMap, ...summaries }));
+        }
+      } catch (err) {
+        console.warn('Gagal memeriksa ringkasan tahun PKL:', err);
+      } finally {
+        setIsLoadingSummaries(false);
+      }
+    },
+    []
+  );
+
+  // Firebase Auth listener runs immediately on app mount (supports Login Gate & Workspace)
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      setCloudUser(user);
+      cloudUserRef.current = user;
+      if (!user) {
+        setCloudSyncState('offline');
+      }
+      refreshYearSummaries(user);
+    });
+    return () => unsubAuth();
+  }, [refreshYearSummaries]);
+
+  // Load local database for the activeYear whenever workspace is entered or activeYear changes
   useEffect(() => {
     let active = true;
-    loadDatabase().then((loaded) => {
+    setIsLoaded(false);
+    loadedYearRef.current = null;
+    loadDatabase(activeYear).then((loaded) => {
       if (active) {
-        setDb(loaded);
-        dbRef.current = loaded;
+        const yearNormalizedDb: AppDatabase =
+          activeYear === LEGACY_PRIMARY_YEAR
+            ? loaded
+            : {
+                ...loaded,
+                settings: {
+                  ...loaded.settings,
+                  tahunPkl: activeYear,
+                },
+              };
+        setDb(yearNormalizedDb);
+        dbRef.current = yearNormalizedDb;
+        loadedYearRef.current = activeYear;
         setIsLoaded(true);
       }
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [activeYear]);
 
+  // Persist local database strictly to the loaded year's namespace (prevents cross-year leakage)
   useEffect(() => {
-    if (!isLoaded) return;
-    saveDatabase(db);
-  }, [db, isLoaded]);
+    if (!isLoaded || loadedYearRef.current !== activeYear) return;
+    saveDatabase(db, activeYear);
+  }, [db, isLoaded, activeYear]);
 
   const applyCloudPatch = useCallback(
     (cloudPatch: CloudSyncPatch) => {
@@ -391,39 +481,42 @@ export default function App() {
     [notify]
   );
 
-  // Firebase Auth & Real-time Firestore Listener (onSnapshot)
+  // Real-time Firestore reconciliation & onSnapshot listener scoped strictly to activeYear
   useEffect(() => {
-    if (!isLoaded) return;
+    if (!hasEnteredWorkspace || !isLoaded || loadedYearRef.current !== activeYear || !cloudUser) {
+      if (!cloudUser) setCloudSyncState('offline');
+      return;
+    }
+
     let unsubSnapshot: (() => void) | null = null;
     let cancelled = false;
+    const targetYear = activeYear;
 
-    const unsubAuth = onAuthStateChanged(auth, async (user) => {
-      if (unsubSnapshot) {
-        unsubSnapshot();
-        unsubSnapshot = null;
-      }
-
-      if (cancelled) return;
-      setCloudUser(user);
-      cloudUserRef.current = user;
-
-      if (!user) {
-        setCloudSyncState('offline');
-        return;
-      }
-
+    const connectYearSync = async () => {
       setCloudSyncState('syncing');
       try {
-        await reconcileCloudOnConnect({
-          user,
+        const reconcileRes = await reconcileCloudOnConnect({
+          user: cloudUser,
           getLocalDb: () => dbRef.current,
           onApplyCloudPatch: applyCloudPatch,
+          year: targetYear,
         });
         if (cancelled) return;
+
+        if (reconcileRes.yearRulesRestricted) {
+          setCloudSyncState('offline');
+          notify(
+            `Ruang data Tahun ${targetYear} berjalan aman secara lokal (perbarui firestore.rules project Firebase untuk sinkronisasi cloud multi-tahun).`,
+            'info'
+          );
+          return;
+        }
+
         unsubSnapshot = subscribeCloudWorkspace({
-          user,
+          user: cloudUser,
           getLocalDb: () => dbRef.current,
           onApplyCloudPatch: applyCloudPatch,
+          year: targetYear,
           onSyncActivity: ({ timestamp, editInfo }) => {
             setCloudSyncState('synced');
             setLastSyncedAt(timestamp);
@@ -445,22 +538,28 @@ export default function App() {
         setCloudSyncState('synced');
         setLastSyncedAt(Date.now());
       } catch (err) {
+        if (cancelled) return;
         console.error('Cloud sync init error:', err);
         setCloudSyncState('error');
-        notify('Gagal sinkronisasi awal ke Cloud Firestore. Data tetap aman secara lokal.', 'error');
+        notify(
+          `Gagal sinkronisasi awal Tahun ${targetYear} ke Cloud Firestore. Data tetap aman secara lokal.`,
+          'error'
+        );
       }
-    });
+    };
+
+    connectYearSync();
 
     return () => {
       cancelled = true;
-      unsubAuth();
       if (unsubSnapshot) unsubSnapshot();
     };
-  }, [isLoaded, applyCloudPatch, notify]);
+  }, [hasEnteredWorkspace, isLoaded, activeYear, cloudUser, applyCloudPatch, notify]);
 
   const syncSlicesInBackground = useCallback(
-    (slices: SyncSliceKey[], nextDb: AppDatabase, timestamp: number) => {
+    (slices: SyncSliceKey[], nextDb: AppDatabase, timestamp: number, yearOverride?: string) => {
       const user = cloudUserRef.current;
+      const targetYear = yearOverride || activeYearRef.current;
       if (!user || slices.length === 0) return;
       setCloudSyncState('syncing');
       const syncPromise =
@@ -470,12 +569,14 @@ export default function App() {
               slices,
               dbState: nextDb,
               timestamp,
+              year: targetYear,
             })
           : pushSliceToCloud({
               user,
               slice: slices[0],
               dbState: nextDb,
               timestamp,
+              year: targetYear,
             });
 
       syncPromise
@@ -495,6 +596,7 @@ export default function App() {
     (slices: SyncSliceKey[], updater: (prev: AppDatabase) => AppDatabase, debounceLogo = false) => {
       const ts = Date.now();
       const editor = getActiveEditorEmail();
+      const targetYear = activeYearRef.current;
       setDb((prev) => {
         const updated = updater(prev);
         const nextMap: LastUpdatedMap = { ...(updated.lastUpdatedMap || prev.lastUpdatedMap || {}) };
@@ -515,10 +617,10 @@ export default function App() {
         if (debounceLogo) {
           if (logoPushTimerRef.current) window.clearTimeout(logoPushTimerRef.current);
           logoPushTimerRef.current = window.setTimeout(() => {
-            syncSlicesInBackground(slices, dbRef.current, ts);
+            syncSlicesInBackground(slices, dbRef.current, ts, targetYear);
           }, 500);
         } else {
-          syncSlicesInBackground(slices, nextDb, ts);
+          syncSlicesInBackground(slices, nextDb, ts, targetYear);
         }
         return nextDb;
       });
@@ -527,6 +629,7 @@ export default function App() {
   );
 
   const handleSignInGoogle = async () => {
+    setIsSigningIn(true);
     try {
       const user = await signInWithGoogle();
       notify(
@@ -538,6 +641,8 @@ export default function App() {
         err instanceof Error ? `Login Akun Google dibatalkan/gagal: ${err.message}` : 'Login Akun Google gagal.',
         'error'
       );
+    } finally {
+      setIsSigningIn(false);
     }
   };
 
@@ -552,19 +657,165 @@ export default function App() {
     }
   };
 
+  const handleAddCustomYear = (rawYear: string): { ok: boolean; message?: string } => {
+    const clean = normalizePklYear(rawYear);
+    if (availableYears.includes(clean)) {
+      setActiveYear(clean);
+      return { ok: false, message: `Tahun PKL ${clean} sudah tersedia di daftar.` };
+    }
+    const nextYears = getAllAvailableYears([...availableYears, clean]);
+    saveCustomPklYears(nextYears);
+    setAvailableYears(nextYears);
+    setYearSummaries((prev) => ({
+      ...prev,
+      [clean]: {
+        year: clean,
+        siswaCount: 0,
+        dudiCount: 0,
+        suratCount: 0,
+        plotingCount: 0,
+        hasData: false,
+        source: 'empty',
+      },
+    }));
+    setActiveYear(clean);
+    notify(`Ruang Tahun Administrasi PKL ${clean} berhasil ditambahkan.`, 'success');
+    return { ok: true };
+  };
+
+  const handleEnterWorkspace = async (year: string) => {
+    const cleanYear = normalizePklYear(year);
+    setIsEnteringWorkspace(true);
+    try {
+      saveLastActiveYear(cleanYear);
+      setEditingSurat(null);
+      setPlotingPrefill(null);
+      setPrintPreviewTarget(null);
+      setActiveTab('dashboard');
+      setMobileMenuOpen(false);
+      setGoogleMenuOpen(false);
+
+      const loaded = await loadDatabase(cleanYear);
+      const yearNormalizedDb: AppDatabase =
+        cleanYear === LEGACY_PRIMARY_YEAR
+          ? loaded
+          : {
+              ...loaded,
+              settings: {
+                ...loaded.settings,
+                tahunPkl: cleanYear,
+              },
+            };
+
+      activeYearRef.current = cleanYear;
+      loadedYearRef.current = cleanYear;
+      dbRef.current = yearNormalizedDb;
+      setActiveYear(cleanYear);
+      setDb(yearNormalizedDb);
+      setIsLoaded(true);
+      setHasEnteredWorkspace(true);
+      notify(`Masuk ke Workspace Tahun PKL ${cleanYear}.`, 'success');
+    } finally {
+      setIsEnteringWorkspace(false);
+    }
+  };
+
+  const handleReturnToPortal = () => {
+    setMobileMenuOpen(false);
+    setGoogleMenuOpen(false);
+    setSettingsOpen(false);
+    setEditingSurat(null);
+    setPlotingPrefill(null);
+    setPrintPreviewTarget(null);
+    setHasEnteredWorkspace(false);
+    refreshYearSummaries(cloudUserRef.current, availableYears);
+  };
+
+  const handleCopyMasterFrom2027 = async () => {
+    if (activeYearRef.current === LEGACY_PRIMARY_YEAR || isCopyingFrom2027) return;
+    setIsCopyingFrom2027(true);
+    try {
+      const template = await fetchMasterTemplateFromYear2027(cloudUserRef.current);
+      if (
+        template.dudi.length === 0 &&
+        template.programKeahlianList.length === 0 &&
+        template.cqList.length === 0
+      ) {
+        notify('Master DUDI & Jurusan di Tahun 2027 belum memiliki data untuk disalin.', 'info');
+        return;
+      }
+
+      const prevDb = dbRef.current;
+      const editorEmail = cloudUserRef.current?.email || 'Admin Lokal';
+      const nowTs = Date.now();
+      const mergedDudi = sortDudiAlphabetical(
+        mergeDudiLists(prevDb.dudi, template.dudi, 'merge', editorEmail, nowTs)
+      );
+      const mergedPk = mergeProgramKeahlianLists(
+        prevDb.programKeahlianList,
+        template.programKeahlianList,
+        'merge',
+        editorEmail,
+        nowTs
+      );
+      const mergedCq = mergeCqLists(prevDb.cqList, template.cqList, 'merge', editorEmail, nowTs);
+
+      const addedDudi = Math.max(0, mergedDudi.length - prevDb.dudi.length);
+      const addedPk = Math.max(0, mergedPk.length - prevDb.programKeahlianList.length);
+      const addedCq = Math.max(0, mergedCq.length - prevDb.cqList.length);
+
+      mutateDb(['dudi', 'programKeahlianList', 'cqList'], (prev) => ({
+        ...prev,
+        dudi: sortDudiAlphabetical(
+          mergeDudiLists(prev.dudi, template.dudi, 'merge', editorEmail, nowTs)
+        ),
+        programKeahlianList: mergeProgramKeahlianLists(
+          prev.programKeahlianList,
+          template.programKeahlianList,
+          'merge',
+          editorEmail,
+          nowTs
+        ),
+        cqList: mergeCqLists(prev.cqList, template.cqList, 'merge', editorEmail, nowTs),
+      }));
+
+      notify(
+        `Berhasil menyalin dari Tahun 2027 (${template.source === 'cloud' ? 'Cloud' : 'Lokal'}): +${addedDudi} DUDI, +${addedPk} Program Keahlian, dan +${addedCq} CQ/Jabatan.`,
+        'success'
+      );
+    } catch (err) {
+      console.error('Copy Master from 2027 failed:', err);
+      notify('Gagal menyalin Master DUDI & Jurusan dari Tahun 2027.', 'error');
+    } finally {
+      setIsCopyingFrom2027(false);
+    }
+  };
+
   const handleSyncNow = async () => {
     if (!cloudUser) return;
     setCloudSyncState('syncing');
     try {
-      await reconcileCloudOnConnect({
+      const res = await reconcileCloudOnConnect({
         user: cloudUser,
         getLocalDb: () => dbRef.current,
         onApplyCloudPatch: applyCloudPatch,
         forceFromServer: true,
+        year: activeYearRef.current,
       });
+      if (res.yearRulesRestricted) {
+        setCloudSyncState('offline');
+        notify(
+          `Ruang Tahun ${activeYearRef.current} berjalan di penyimpanan lokal (aturan Firebase multi-tahun belum diterapkan).`,
+          'info'
+        );
+        return;
+      }
       setCloudSyncState('synced');
       setLastSyncedAt(Date.now());
-      notify('Sinkronisasi Cloud Firestore selesai (versi terbaru diterapkan).', 'success');
+      notify(
+        `Sinkronisasi Cloud Firestore Tahun ${activeYearRef.current} selesai (versi terbaru diterapkan).`,
+        'success'
+      );
     } catch {
       setCloudSyncState('error');
       notify('Gagal melakukan sinkronisasi dengan Cloud Firestore.', 'error');
@@ -574,6 +825,7 @@ export default function App() {
   const handleInPlaceRefresh = async () => {
     if (isRefreshing) return;
     setIsRefreshing(true);
+    const targetYear = activeYearRef.current;
     try {
       const [deployUpdate, fbUpdate] = await Promise.all([
         checkBuildVersionOnce(),
@@ -592,19 +844,27 @@ export default function App() {
           getLocalDb: () => dbRef.current,
           onApplyCloudPatch: applyCloudPatch,
           forceFromServer: true,
+          year: targetYear,
         });
+        if (result.yearRulesRestricted) {
+          setCloudSyncState('offline');
+          if (!detectedUpdate) {
+            notify(`Refresh lokal Tahun ${targetYear} selesai.`, 'info');
+          }
+          return;
+        }
         setCloudSyncState('synced');
         setLastSyncedAt(Date.now());
         if (!detectedUpdate) {
           notify(
             result.pulledSlices.length > 0
-              ? `Data terbaru berhasil dimuat ulang dari Cloud Firestore (${result.pulledSlices.length} bagian diperbarui).`
-              : 'Refresh selesai: data sudah paling baru dan tersinkron.',
+              ? `Data terbaru Tahun ${targetYear} berhasil dimuat ulang dari Cloud Firestore (${result.pulledSlices.length} bagian diperbarui).`
+              : `Refresh selesai: data Tahun ${targetYear} sudah paling baru dan tersinkron.`,
             'success'
           );
         }
       } else {
-        const freshLocal = await loadDatabase();
+        const freshLocal = await loadDatabase(targetYear);
         setDb((prev) => {
           let changed = false;
           const nextDb: AppDatabase = { ...prev };
@@ -644,7 +904,7 @@ export default function App() {
 
         if (!detectedUpdate) {
           notify(
-            'Refresh lokal & pemeriksaan pembaruan selesai. Login Akun Google untuk sinkronisasi Cloud Firestore.',
+            `Refresh lokal Tahun ${targetYear} selesai. Login Akun Google untuk sinkronisasi Cloud Firestore.`,
             'info'
           );
         }
@@ -661,16 +921,18 @@ export default function App() {
   const handleForcePushLocalToCloud = async () => {
     if (!cloudUser) return;
     setCloudSyncState('syncing');
+    const targetYear = activeYearRef.current;
     try {
       const nextMap = await pushAllLocalToCloud({
         user: cloudUser,
         dbState: dbRef.current,
         forceNewTimestamp: true,
+        year: targetYear,
       });
       setDb((prev) => ({ ...prev, lastUpdatedMap: nextMap }));
       setCloudSyncState('synced');
       setLastSyncedAt(Date.now());
-      notify('Seluruh data lokal berhasil diunggah ke Cloud Firestore.', 'success');
+      notify(`Seluruh data lokal Tahun ${targetYear} berhasil diunggah ke Cloud Firestore.`, 'success');
     } catch {
       setCloudSyncState('error');
       notify('Gagal mengunggah seluruh data ke Cloud Firestore.', 'error');
@@ -2115,7 +2377,8 @@ export default function App() {
   };
 
   const handleResetToSeed = async () => {
-    const fresh = await resetDatabaseToSeed();
+    const targetYear = activeYearRef.current;
+    const fresh = await resetDatabaseToSeed(targetYear);
     const ts = Date.now();
     const allMap: LastUpdatedMap = {
       siswa: ts,
@@ -2148,7 +2411,8 @@ export default function App() {
         'letterPrefs',
       ],
       nextDb,
-      ts
+      ts,
+      targetYear
     );
   };
 
@@ -2159,7 +2423,7 @@ export default function App() {
 
   const handleSaveDefaultPengantarNarasi = (template: string) => {
     const ts = Date.now();
-    saveStoredDefaultPengantarNarasi(template, ts);
+    saveStoredDefaultPengantarNarasi(template, ts, activeYearRef.current);
     mutateDb(['letterPrefs'], (prev) => ({
       ...prev,
       letterPrefs: {
@@ -2172,7 +2436,7 @@ export default function App() {
 
   const handleResetDefaultPengantarNarasi = () => {
     const ts = Date.now();
-    saveStoredDefaultPengantarNarasi('', ts);
+    saveStoredDefaultPengantarNarasi('', ts, activeYearRef.current);
     mutateDb(['letterPrefs'], (prev) => ({
       ...prev,
       letterPrefs: {
@@ -2200,6 +2464,60 @@ export default function App() {
 
   const currentNav = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
 
+  if (!hasEnteredWorkspace) {
+    return (
+      <>
+        <YearPortalGate
+          availableYears={availableYears}
+          selectedYear={activeYear}
+          yearSummaries={yearSummaries}
+          isLoadingSummaries={isLoadingSummaries}
+          isEnteringWorkspace={isEnteringWorkspace}
+          cloudUser={cloudUser}
+          isSigningIn={isSigningIn}
+          onSelectYear={(year) => setActiveYear(normalizePklYear(year))}
+          onAddCustomYear={handleAddCustomYear}
+          onEnterWorkspace={handleEnterWorkspace}
+          onSignInGoogle={handleSignInGoogle}
+          onSignOutGoogle={handleSignOutGoogle}
+          onRefreshSummaries={() => refreshYearSummaries(cloudUserRef.current, availableYears)}
+        />
+
+        {toast && (
+          <div
+            role="status"
+            className={`no-print fixed bottom-5 right-5 z-50 max-w-md flex items-start gap-2.5 px-4 py-3 rounded-2xl soft-shadow border text-xs font-medium ${
+              toast.type === 'success'
+                ? 'bg-[#DCFCE7] text-[#15803D] border-[#BBF7D0]'
+                : toast.type === 'error'
+                  ? 'bg-[#FCE7F3] text-[#BE185D] border-[#FBCFE8]'
+                  : 'bg-[#FFFFFF] text-[#1E293B] border-[#E2EBF8]'
+            }`}
+          >
+            {toast.type === 'success' && (
+              <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0 mt-0.5" />
+            )}
+            {toast.type === 'error' && (
+              <AlertCircle className="w-4 h-4 text-[#BE185D] shrink-0 mt-0.5" />
+            )}
+            {toast.type === 'info' && (
+              <Info className="w-4 h-4 text-[#6C63FF] shrink-0 mt-0.5" />
+            )}
+            <span className="flex-1 leading-relaxed">{toast.message}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="text-[#64748B] hover:text-[#1E293B] cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+        <BlockingUpdateModal updateInfo={appUpdateInfo} />
+      </>
+    );
+  }
+
   return (
     <div className="app-shell min-h-screen flex bg-gradient-to-br from-[#EEF4FC] to-[#F6F9FE] text-[#1E293B]">
       {/* Desktop Collapsible Sidebar (Full <-> Mini Icon-Only Rail) */}
@@ -2212,7 +2530,7 @@ export default function App() {
           {/* Sidebar Header */}
           <div
             className={`border-b border-[#E4ECF7] flex items-center ${
-              desktopSidebarOpen ? 'px-4 py-4 justify-between gap-2' : 'px-2 py-4 justify-center'
+              desktopSidebarOpen ? 'px-4 py-3.5 justify-between gap-2' : 'px-2 py-3.5 justify-center'
             }`}
           >
             {desktopSidebarOpen && (
@@ -2220,7 +2538,7 @@ export default function App() {
                 <div className="text-sm font-bold text-[#1E293B] leading-snug">
                   Administrasi Surat PKL
                 </div>
-                <div className="text-xs text-[#64748B] mt-1">
+                <div className="text-xs text-[#64748B] mt-0.5">
                   SMK Negeri 3 Kota Madiun
                 </div>
               </div>
@@ -2242,6 +2560,45 @@ export default function App() {
                 <PanelLeftOpen className="w-4 h-4 text-[#6C63FF]" />
               )}
             </button>
+          </div>
+
+          {/* Active PKL Year Indicator & Quick Switcher in Sidebar */}
+          <div
+            className={`border-b border-[#E4ECF7] bg-[#F8FBFF]/80 ${
+              desktopSidebarOpen ? 'px-3 py-2.5' : 'px-2 py-2 flex justify-center'
+            }`}
+          >
+            {desktopSidebarOpen ? (
+              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#DCE7FA]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CalendarDays className="w-3.5 h-3.5 text-[#6C63FF] shrink-0" />
+                  <span className="text-xs font-bold font-mono-tabular text-[#1E293B] whitespace-nowrap">
+                    Tahun PKL {activeYear}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleReturnToPortal}
+                  title="Ganti Tahun Administrasi PKL atau kembali ke halaman Portal Login"
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[10.5px] font-semibold text-[#6C63FF] bg-[#F1F0FF] hover:bg-[#E4E1FF] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <ArrowLeftRight className="w-3 h-3" />
+                  <span>Ganti</span>
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleReturnToPortal}
+                title={`Tahun PKL ${activeYear} — Klik untuk Ganti Tahun`}
+                aria-label={`Tahun PKL ${activeYear}, Ganti Tahun`}
+                className="w-11 h-9 inline-flex flex-col items-center justify-center rounded-xl bg-[#F1F0FF] hover:bg-[#E4E1FF] text-[#6C63FF] border border-[#DDD6FE] transition-colors cursor-pointer"
+              >
+                <span className="text-[11px] font-extrabold font-mono-tabular leading-none">
+                  {activeYear}
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Navigation Items */}
@@ -2328,20 +2685,37 @@ export default function App() {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              title={!desktopSidebarOpen ? 'Pengaturan Kop & TTD' : undefined}
-              aria-label="Pengaturan Kop & TTD"
-              className={
-                desktopSidebarOpen
-                  ? 'w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-[#1E293B] bg-[#FFFFFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl transition-colors cursor-pointer'
-                  : 'w-11 h-11 inline-flex items-center justify-center text-[#1E293B] bg-[#FFFFFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl transition-colors cursor-pointer'
-              }
-            >
-              <Settings2 className={desktopSidebarOpen ? 'w-3.5 h-3.5 text-[#6C63FF]' : 'w-5 h-5 text-[#6C63FF]'} />
-              {desktopSidebarOpen && <span>Pengaturan Kop &amp; TTD</span>}
-            </button>
+            <div className={desktopSidebarOpen ? 'space-y-1.5' : 'flex flex-col items-center gap-1.5'}>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                title={!desktopSidebarOpen ? 'Pengaturan Kop & TTD' : undefined}
+                aria-label="Pengaturan Kop & TTD"
+                className={
+                  desktopSidebarOpen
+                    ? 'w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-[#1E293B] bg-[#FFFFFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl transition-colors cursor-pointer'
+                    : 'w-11 h-11 inline-flex items-center justify-center text-[#1E293B] bg-[#FFFFFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl transition-colors cursor-pointer'
+                }
+              >
+                <Settings2 className={desktopSidebarOpen ? 'w-3.5 h-3.5 text-[#6C63FF]' : 'w-5 h-5 text-[#6C63FF]'} />
+                {desktopSidebarOpen && <span>Pengaturan Kop &amp; TTD</span>}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleReturnToPortal}
+                title="Ganti Tahun PKL / Kembali ke Portal Login"
+                aria-label="Ganti Tahun / Keluar"
+                className={
+                  desktopSidebarOpen
+                    ? 'w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-[#475569] bg-[#F4F7FE] hover:bg-[#EDE9FE] hover:text-[#5B54D6] border border-[#E2EBF8] rounded-xl transition-colors cursor-pointer'
+                    : 'w-11 h-10 inline-flex items-center justify-center text-[#475569] bg-[#F4F7FE] hover:bg-[#EDE9FE] hover:text-[#5B54D6] border border-[#E2EBF8] rounded-xl transition-colors cursor-pointer'
+                }
+              >
+                <ArrowLeftRight className={desktopSidebarOpen ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
+                {desktopSidebarOpen && <span>Ganti Tahun / Keluar</span>}
+              </button>
+            </div>
           </div>
         </div>
       </aside>
@@ -2376,6 +2750,24 @@ export default function App() {
             >
               <PanelLeftClose className="w-4 h-4" />
             </button>
+          </div>
+          <div className="px-3 py-2.5 border-b border-[#E4ECF7] bg-[#F8FBFF]/80">
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#DCE7FA]">
+              <div className="flex items-center gap-2 min-w-0">
+                <CalendarDays className="w-3.5 h-3.5 text-[#6C63FF] shrink-0" />
+                <span className="text-xs font-bold font-mono-tabular text-[#1E293B]">
+                  Tahun PKL {activeYear}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleReturnToPortal}
+                className="inline-flex items-center gap-1 px-2 py-1 text-[10.5px] font-semibold text-[#6C63FF] bg-[#F1F0FF] hover:bg-[#E4E1FF] rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <ArrowLeftRight className="w-3 h-3" />
+                <span>Ganti</span>
+              </button>
+            </div>
           </div>
           <nav className="flex-1 p-3 space-y-1.5 overflow-y-auto" aria-label="Navigasi Mobile">
             {NAV_ITEMS.map((item) => {
@@ -2441,17 +2833,27 @@ export default function App() {
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                setSettingsOpen(true);
-              }}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-[#1E293B] bg-[#FFFFFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl transition-colors cursor-pointer"
-            >
-              <Settings2 className="w-3.5 h-3.5 text-[#6C63FF]" />
-              Pengaturan Kop &amp; TTD
-            </button>
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setSettingsOpen(true);
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-[#1E293B] bg-[#FFFFFF] hover:bg-[#EEF4FC] border border-[#E2EBF8] rounded-xl transition-colors cursor-pointer"
+              >
+                <Settings2 className="w-3.5 h-3.5 text-[#6C63FF]" />
+                Pengaturan Kop &amp; TTD
+              </button>
+              <button
+                type="button"
+                onClick={handleReturnToPortal}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-[#475569] bg-[#F4F7FE] hover:bg-[#EDE9FE] hover:text-[#5B54D6] border border-[#E2EBF8] rounded-xl transition-colors cursor-pointer"
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5" />
+                Ganti Tahun / Keluar
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -2471,15 +2873,22 @@ export default function App() {
               <Menu className="w-3.5 h-3.5" />
             </button>
             <div className="min-w-0 flex-1 space-y-0.5">
-              <h1 className="text-sm font-bold text-[#1E293B] leading-tight">
-                {currentNav.label}
-              </h1>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-sm font-bold text-[#1E293B] leading-tight">
+                  {currentNav.label}
+                </h1>
+                <button
+                  type="button"
+                  onClick={handleReturnToPortal}
+                  title="Klik untuk ganti Tahun Administrasi PKL"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-bold font-mono-tabular text-[#6C63FF] bg-[#F1F0FF] hover:bg-[#E4E1FF] border border-[#DDD6FE] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <CalendarDays className="w-3 h-3" />
+                  <span>Tahun PKL {activeYear}</span>
+                </button>
+              </div>
               <div className="text-[11px] text-[#64748B] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-tight">
                 <span className="whitespace-nowrap">SMKN 3 Kota Madiun</span>
-                <span aria-hidden="true" className="text-[#CBD5E1]">
-                  ·
-                </span>
-                <span className="whitespace-nowrap">PKL {db.settings.tahunPkl}</span>
                 <span aria-hidden="true" className="text-[#CBD5E1]">
                   ·
                 </span>
@@ -2545,6 +2954,15 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleReturnToPortal}
+              title="Kembali ke Gerbang Login & Pilih Tahun Administrasi PKL"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 text-[11px] font-medium text-[#5B54D6] bg-[#F5F4FF] hover:bg-[#EAE8FF] border border-[#DDD6FE] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden md:inline">Ganti Tahun</span>
+            </button>
             <button
               type="button"
               onClick={handleInPlaceRefresh}
@@ -2849,12 +3267,15 @@ export default function App() {
           {activeTab === 'master' && (
             <MasterDataExcelTab
               db={db}
+              activeYear={activeYear}
               onSaveSiswaList={handleSaveSiswaList}
               onSaveDudiList={handleSaveDudiList}
               onSaveCqList={handleSaveCqList}
               onSaveProgramKeahlianList={handleSaveProgramKeahlianList}
               onImportExcelResult={handleImportExcelResult}
               onDeduplicateStudents={handleDeduplicateStudents}
+              onCopyMasterFrom2027={handleCopyMasterFrom2027}
+              isCopyingFrom2027={isCopyingFrom2027}
               onResetToSeed={handleResetToSeed}
               onNotify={notify}
             />

@@ -233,3 +233,14 @@ export type ActiveTab =
 export type JenisSurat = 'permohonan' | 'pengantar' | 'penarikan';
 export type PaperSize = 'F4' | 'A4';
 export type LampiranOrientation = 'landscape' | 'portrait';
+
+export interface YearWorkspaceSummary {
+  year: string;
+  siswaCount: number;
+  dudiCount: number;
+  suratCount: number;
+  plotingCount: number;
+  hasData: boolean;
+  source: 'cloud' | 'local' | 'empty';
+}
+

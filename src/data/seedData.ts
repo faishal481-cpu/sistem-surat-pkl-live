@@ -529,3 +529,27 @@ export function getSeedDatabase(): AppDatabase {
   };
 }
 
+export function getEmptyDatabaseForYear(year: string): AppDatabase {
+  const cleanYear = String(year || '2028').trim() || '2028';
+  return {
+    siswa: [],
+    dudi: [],
+    cqList: [],
+    programKeahlianList: [],
+    surat: [],
+    lampiran: [],
+    ploting: [],
+    changeLogs: [],
+    settings: {
+      ...DEFAULT_SETTINGS,
+      tahunPkl: cleanYear,
+    },
+    letterPrefs: {
+      defaultPengantarNarasi: '',
+      updatedAt: 0,
+    },
+    lastUpdatedMap: {},
+  };
+}
+
+

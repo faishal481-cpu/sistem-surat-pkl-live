@@ -3,12 +3,14 @@ import {
   AlertTriangle,
   Briefcase,
   Building2,
+  Copy,
   Download,
   Eraser,
   FileSpreadsheet,
   GitMerge,
   GraduationCap,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Search,
@@ -64,12 +66,15 @@ import { ProgramKeahlianCombobox } from './ProgramKeahlianCombobox';
 
 interface MasterDataExcelTabProps {
   db: AppDatabase;
+  activeYear?: string;
   onSaveSiswaList: (list: Siswa[]) => void;
   onSaveDudiList: (list: Dudi[]) => void;
   onSaveCqList: (list: CqJabatanItem[]) => void;
   onSaveProgramKeahlianList: (list: ProgramKeahlianItem[]) => void;
   onImportExcelResult: (result: ImportedExcelResult, mode: 'replace' | 'merge') => void;
   onDeduplicateStudents?: () => void;
+  onCopyMasterFrom2027?: () => Promise<void>;
+  isCopyingFrom2027?: boolean;
   onResetToSeed: () => void;
   onNotify: (message: string, type?: 'success' | 'error' | 'info') => void;
 }
@@ -78,12 +83,15 @@ type MasterSubView = 'siswa' | 'dudi' | 'cq' | 'program_keahlian';
 
 export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
   db,
+  activeYear = '2027',
   onSaveSiswaList,
   onSaveDudiList,
   onSaveCqList,
   onSaveProgramKeahlianList,
   onImportExcelResult,
   onDeduplicateStudents,
+  onCopyMasterFrom2027,
+  isCopyingFrom2027 = false,
   onResetToSeed,
   onNotify,
 }) => {
@@ -657,6 +665,45 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Quick Copy Master DUDI & Jurusan from Year 2027 for New Year Workspaces */}
+      {activeYear !== '2027' && onCopyMasterFrom2027 && (
+        <section className="bg-gradient-to-r from-[#F5F4FF] via-[#F7FAFF] to-[#EEF8F4] border border-[#D9D6FE] rounded-2xl p-4 sm:p-5 soft-shadow">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#6C63FF]">
+                <span>Ruang Data Tahun PKL {activeYear}</span>
+                <span aria-hidden="true">·</span>
+                <span className="text-[#15803D]">Terpisah dari Tahun 2027</span>
+              </div>
+              <h3 className="text-sm font-bold text-[#1E293B] mt-0.5">
+                Butuh daftar mitra DUDI &amp; Jurusan yang sama dengan Tahun 2027?
+              </h3>
+              <p className="text-xs text-[#475569] mt-0.5 leading-relaxed">
+                Salin otomatis daftar Master DUDI, Program Keahlian, dan CQ/Jabatan dari Tahun 2027
+                tanpa menyalin data siswa, ploting, ataupun surat lama.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isCopyingFrom2027}
+              onClick={onCopyMasterFrom2027}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-gradient-to-r from-[#6C63FF] to-[#7B74FF] hover:from-[#5A52E8] hover:to-[#6C63FF] rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer soft-cta-shadow disabled:opacity-60"
+            >
+              {isCopyingFrom2027 ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <Copy className="w-4 h-4" />
+              )}
+              <span>
+                {isCopyingFrom2027
+                  ? 'Menyalin Data Tahun 2027...'
+                  : 'Salin Master DUDI & Jurusan dari Tahun 2027'}
+              </span>
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Global Workbook Backup / Restore Bar */}
       <section className="bg-[#FFFFFF] border border-[#E2EBF8] rounded-2xl p-5 soft-shadow">
         <div className="flex flex-wrap items-start justify-between gap-4 pb-4 mb-4 border-b border-[#E4ECF7]">
@@ -753,10 +800,16 @@ export const MasterDataExcelTab: React.FC<MasterDataExcelTabProps> = ({
               onClick={() =>
                 setConfirmDialog({
                   open: true,
-                  title: 'Reset Data Contoh Awal',
+                  title:
+                    activeYear === '2027'
+                      ? 'Reset Data Contoh Awal'
+                      : `Kosongkan Ruang Data Tahun ${activeYear}`,
                   message:
-                    'Seluruh database akan dikembalikan ke data awal SMKN 3 Kota Madiun (20 siswa, 4 DUDI, 7 CQ, 8 Program Keahlian, dan contoh PT. KENINDO). Lanjutkan?',
-                  confirmLabel: 'Ya, Reset Data Contoh',
+                    activeYear === '2027'
+                      ? 'Seluruh database Tahun 2027 akan dikembalikan ke data awal SMKN 3 Kota Madiun (20 siswa, 4 DUDI, 7 CQ, 8 Program Keahlian, dan contoh PT. KENINDO). Lanjutkan?'
+                      : `Seluruh data siswa, DUDI, ploting, surat, dan lampiran di Tahun ${activeYear} akan dikosongkan kembali (data Tahun 2027 tetap aman). Lanjutkan?`,
+                  confirmLabel:
+                    activeYear === '2027' ? 'Ya, Reset Data Contoh' : `Ya, Kosongkan Tahun ${activeYear}`,
                   onConfirm: () => {
                     onResetToSeed();
                     setSelectedSiswaIds([]);

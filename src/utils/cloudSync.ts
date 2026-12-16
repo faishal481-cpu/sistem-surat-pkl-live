@@ -26,13 +26,24 @@ import {
 } from '../firebase';
 import {
   AppDatabase,
+  CqJabatanItem,
   DatasetKey,
+  Dudi,
   LastEditInfo,
   LetterPreferences,
+  ProgramKeahlianItem,
   SchoolSettings,
   SyncSliceKey,
+  YearWorkspaceSummary,
 } from '../types';
-import { saveStoredDefaultPengantarNarasi } from './storage';
+import {
+  isLegacyPrimaryYear,
+  LEGACY_PRIMARY_YEAR,
+  loadDatabase,
+  normalizePklYear,
+  readLocalYearSummary,
+  saveStoredDefaultPengantarNarasi,
+} from './storage';
 
 export const DATASET_KEYS: DatasetKey[] = [
   'siswa',
@@ -64,18 +75,72 @@ export interface CloudSyncPatch {
   updatedSlices?: SyncSliceKey[];
 }
 
-// Per-user, per-slice synchronization guards to prevent out-of-order writes and clock-skew drops
+// Per-user, per-year, per-slice synchronization guards
 const slicePushQueues = new Map<string, Promise<void>>();
 const inFlightPushCountMap = new Map<string, number>();
 const lastPushedClientTsMap = new Map<string, number>();
 const lastServerUpdatedAtMap = new Map<string, number>();
 
-function sliceKey(uid: string, slice: SyncSliceKey): string {
-  return `${uid}::${slice}`;
+function getYearDocId(year?: string): string {
+  return `tahun_${normalizePklYear(year)}`;
 }
 
-function getInFlightCount(uid: string, slice: SyncSliceKey): number {
-  return inFlightPushCountMap.get(sliceKey(uid, slice)) || 0;
+function getWorkspacePathPrefix(uid: string, year?: string): string {
+  if (isLegacyPrimaryYear(year)) {
+    return `users/${uid}`;
+  }
+  return `users/${uid}/years/${getYearDocId(year)}`;
+}
+
+function getDatasetsCollectionRef(
+  uid: string,
+  year?: string
+): CollectionReference<DocumentData> {
+  if (isLegacyPrimaryYear(year)) {
+    return collection(db, 'users', uid, 'datasets');
+  }
+  return collection(db, 'users', uid, 'years', getYearDocId(year), 'datasets');
+}
+
+function getDatasetDocRef(
+  uid: string,
+  datasetKey: DatasetKey,
+  year?: string
+): DocumentReference<DocumentData> {
+  if (isLegacyPrimaryYear(year)) {
+    return doc(db, 'users', uid, 'datasets', datasetKey);
+  }
+  return doc(db, 'users', uid, 'years', getYearDocId(year), 'datasets', datasetKey);
+}
+
+function getSettingsDocRef(
+  uid: string,
+  docId: 'school' | 'letter_preferences',
+  year?: string
+): DocumentReference<DocumentData> {
+  if (isLegacyPrimaryYear(year)) {
+    return doc(db, 'users', uid, 'settings', docId);
+  }
+  return doc(db, 'users', uid, 'years', getYearDocId(year), 'settings', docId);
+}
+
+function getAssetsDocRef(uid: string, year?: string): DocumentReference<DocumentData> {
+  if (isLegacyPrimaryYear(year)) {
+    return doc(db, 'users', uid, 'assets', 'media');
+  }
+  return doc(db, 'users', uid, 'years', getYearDocId(year), 'assets', 'media');
+}
+
+function sliceKey(uid: string, slice: SyncSliceKey, year: string = LEGACY_PRIMARY_YEAR): string {
+  return `${uid}::${normalizePklYear(year)}::${slice}`;
+}
+
+function getInFlightCount(
+  uid: string,
+  slice: SyncSliceKey,
+  year: string = LEGACY_PRIMARY_YEAR
+): number {
+  return inFlightPushCountMap.get(sliceKey(uid, slice, year)) || 0;
 }
 
 function getTimestampMillis(val: unknown): number {
@@ -96,7 +161,7 @@ function getTimestampMillis(val: unknown): number {
   return 0;
 }
 
-function isPermissionDeniedError(error: unknown): boolean {
+export function isPermissionDeniedError(error: unknown): boolean {
   const msg = error instanceof Error ? error.message : String(error);
   return msg.includes('Missing or insufficient permissions') || msg.includes('permission-denied');
 }
@@ -276,19 +341,68 @@ export async function ensureUserWorkspace(user: User): Promise<void> {
   }
 }
 
+/**
+ * Ensures /users/{uid}/years/tahun_{year} exists for non-2027 isolated workspaces.
+ * Returns false (without throwing) if live project's firestore.rules does not yet permit /years.
+ */
+export async function ensureYearWorkspace(
+  user: User,
+  year: string = LEGACY_PRIMARY_YEAR
+): Promise<boolean> {
+  const cleanYear = normalizePklYear(year);
+  if (isLegacyPrimaryYear(cleanYear)) {
+    return true;
+  }
+  const yearDocId = getYearDocId(cleanYear);
+  const yearPath = `users/${user.uid}/years/${yearDocId}`;
+  const yearRef = doc(db, 'users', user.uid, 'years', yearDocId);
+  try {
+    const snap = await getDoc(yearRef);
+    if (!snap.exists()) {
+      await setDoc(yearRef, {
+        ownerId: user.uid,
+        year: cleanYear,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(yearRef, {
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return true;
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      console.warn(
+        `Ruang Firestore "${yearPath}" belum diizinkan oleh firestore.rules live project. Data Tahun ${cleanYear} tetap tersimpan aman secara lokal.`
+      );
+      return false;
+    }
+    handleFirestoreError(error, OperationType.WRITE, yearPath);
+  }
+}
+
 async function executePushSlice(params: {
   user: User;
   slice: SyncSliceKey;
   dbState: AppDatabase;
   timestamp: number;
+  year?: string;
 }): Promise<void> {
   const { user, slice, dbState, timestamp } = params;
+  const cleanYear = normalizePklYear(params.year);
   const uid = user.uid;
   const email = clampString(user.email || '', 254);
+  const prefix = getWorkspacePathPrefix(uid, cleanYear);
+
+  if (!isLegacyPrimaryYear(cleanYear)) {
+    const allowed = await ensureYearWorkspace(user, cleanYear);
+    if (!allowed) return;
+  }
 
   if (slice === 'settings') {
-    const path = `users/${uid}/settings/school`;
-    const ref = doc(db, 'users', uid, 'settings', 'school');
+    const path = `${prefix}/settings/school`;
+    const ref = getSettingsDocRef(uid, 'school', cleanYear);
     const s = dbState.settings;
     const baseFields = {
       provinsi: clampString(s.provinsi, 200),
@@ -297,7 +411,7 @@ async function executePushSlice(params: {
       alamat: clampString(s.alamat, 300),
       kontak: clampString(s.kontak, 300),
       tempatSurat: clampString(s.tempatSurat, 120),
-      tahunPkl: clampString(s.tahunPkl, 32),
+      tahunPkl: clampString(isLegacyPrimaryYear(cleanYear) ? s.tahunPkl : cleanYear, 32),
       lampiranText: clampString(s.lampiranText, 120),
       kepalaSekolah: clampString(s.kepalaSekolah, 160),
       pangkat: clampString(s.pangkat, 160),
@@ -327,14 +441,17 @@ async function executePushSlice(params: {
         });
       }
     } catch (error) {
+      if (!isLegacyPrimaryYear(cleanYear) && isPermissionDeniedError(error)) {
+        return;
+      }
       handleFirestoreError(error, OperationType.WRITE, path);
     }
     return;
   }
 
   if (slice === 'assets') {
-    const path = `users/${uid}/assets/media`;
-    const ref = doc(db, 'users', uid, 'assets', 'media');
+    const path = `${prefix}/assets/media`;
+    const ref = getAssetsDocRef(uid, cleanYear);
     const s = dbState.settings;
     const [logoDataUrl, ttdDataUrl, stempelDataUrl] = await Promise.all([
       compressDataUrlIfNeeded(s.logoDataUrl || ''),
@@ -364,14 +481,17 @@ async function executePushSlice(params: {
         });
       }
     } catch (error) {
+      if (!isLegacyPrimaryYear(cleanYear) && isPermissionDeniedError(error)) {
+        return;
+      }
       handleFirestoreError(error, OperationType.WRITE, path);
     }
     return;
   }
 
   if (slice === 'letterPrefs') {
-    const path = `users/${uid}/settings/letter_preferences`;
-    const ref = doc(db, 'users', uid, 'settings', 'letter_preferences');
+    const path = `${prefix}/settings/letter_preferences`;
+    const ref = getSettingsDocRef(uid, 'letter_preferences', cleanYear);
     const prefText = clampString(dbState.letterPrefs?.defaultPengantarNarasi || '', 4000);
     try {
       const snap = await getDoc(ref);
@@ -406,8 +526,8 @@ async function executePushSlice(params: {
 
   // Dataset list slice
   const datasetKey: DatasetKey = slice;
-  const path = `users/${uid}/datasets/${datasetKey}`;
-  const ref = doc(db, 'users', uid, 'datasets', datasetKey);
+  const path = `${prefix}/datasets/${datasetKey}`;
+  const ref = getDatasetDocRef(uid, datasetKey, cleanYear);
   const rawItems = dbState[datasetKey] || [];
   const boundedItems = stripUndefinedDeep(rawItems.slice(0, 5000));
 
@@ -432,9 +552,9 @@ async function executePushSlice(params: {
       });
     }
   } catch (error) {
-    if (datasetKey === 'ploting' && isPermissionDeniedError(error)) {
+    if ((datasetKey === 'ploting' || !isLegacyPrimaryYear(cleanYear)) && isPermissionDeniedError(error)) {
       console.warn(
-        'Dataset "ploting" belum diizinkan oleh firestore.rules live project. Data ploting tetap tersimpan secara lokal & tersinkronisasi via Surat/Lampiran.'
+        `Dataset "${path}" belum diizinkan oleh firestore.rules live project. Data tetap tersimpan secara lokal.`
       );
       return;
     }
@@ -447,9 +567,11 @@ export function pushSliceToCloud(params: {
   slice: SyncSliceKey;
   dbState: AppDatabase;
   timestamp: number;
+  year?: string;
 }): Promise<void> {
   const { user, slice, timestamp } = params;
-  const key = sliceKey(user.uid, slice);
+  const cleanYear = normalizePklYear(params.year);
+  const key = sliceKey(user.uid, slice, cleanYear);
 
   lastPushedClientTsMap.set(key, timestamp);
   inFlightPushCountMap.set(key, (inFlightPushCountMap.get(key) || 0) + 1);
@@ -459,7 +581,7 @@ export function pushSliceToCloud(params: {
     .catch(() => {
       // Continue queue even if a previous write failed
     })
-    .then(() => executePushSlice(params))
+    .then(() => executePushSlice({ ...params, year: cleanYear }))
     .finally(() => {
       const remaining = Math.max(0, (inFlightPushCountMap.get(key) || 1) - 1);
       inFlightPushCountMap.set(key, remaining);
@@ -474,18 +596,26 @@ async function executePushDatasetsBatch(params: {
   datasetSlices: DatasetKey[];
   dbState: AppDatabase;
   timestamp: number;
+  year?: string;
 }): Promise<void> {
   const { user, datasetSlices, dbState, timestamp } = params;
   if (datasetSlices.length === 0) return;
 
+  const cleanYear = normalizePklYear(params.year);
   const uid = user.uid;
   const email = clampString(user.email || '', 254);
+  const prefix = getWorkspacePathPrefix(uid, cleanYear);
+
+  if (!isLegacyPrimaryYear(cleanYear)) {
+    const allowed = await ensureYearWorkspace(user, cleanYear);
+    if (!allowed) return;
+  }
 
   const commitBatchForSlices = async (targetSlices: DatasetKey[]) => {
     if (targetSlices.length === 0) return;
     const refs = targetSlices.map((datasetKey) => ({
       datasetKey,
-      ref: doc(db, 'users', uid, 'datasets', datasetKey),
+      ref: getDatasetDocRef(uid, datasetKey, cleanYear),
     }));
     const snaps = await Promise.all(refs.map(({ ref }) => getDoc(ref)));
 
@@ -519,6 +649,12 @@ async function executePushDatasetsBatch(params: {
   try {
     await commitBatchForSlices(datasetSlices);
   } catch (error) {
+    if (!isLegacyPrimaryYear(cleanYear) && isPermissionDeniedError(error)) {
+      console.warn(
+        `Batch "${prefix}/datasets" belum diizinkan oleh firestore.rules live project. Data Tahun ${cleanYear} tetap tersimpan aman secara lokal.`
+      );
+      return;
+    }
     if (datasetSlices.includes('ploting') && isPermissionDeniedError(error)) {
       console.warn(
         'Dataset "ploting" belum diizinkan oleh firestore.rules live project. Melanjutkan batch untuk dataset lainnya.'
@@ -528,10 +664,10 @@ async function executePushDatasetsBatch(params: {
         await commitBatchForSlices(fallbackSlices);
         return;
       } catch (fallbackErr) {
-        handleFirestoreError(fallbackErr, OperationType.WRITE, `users/${uid}/datasets`);
+        handleFirestoreError(fallbackErr, OperationType.WRITE, `${prefix}/datasets`);
       }
     }
-    handleFirestoreError(error, OperationType.WRITE, `users/${uid}/datasets`);
+    handleFirestoreError(error, OperationType.WRITE, `${prefix}/datasets`);
   }
 }
 
@@ -540,8 +676,10 @@ export function pushSlicesBatchToCloud(params: {
   slices: SyncSliceKey[];
   dbState: AppDatabase;
   timestamp: number;
+  year?: string;
 }): Promise<void> {
   const { user, slices, dbState, timestamp } = params;
+  const cleanYear = normalizePklYear(params.year);
   const uniqueSlices = Array.from(new Set(slices));
   const datasetSlices = uniqueSlices.filter((s): s is DatasetKey =>
     DATASET_KEYS.includes(s as DatasetKey)
@@ -559,10 +697,11 @@ export function pushSlicesBatchToCloud(params: {
         slice: datasetSlices[0],
         dbState,
         timestamp,
+        year: cleanYear,
       })
     );
   } else if (datasetSlices.length > 1) {
-    const keys = datasetSlices.map((s) => sliceKey(user.uid, s));
+    const keys = datasetSlices.map((s) => sliceKey(user.uid, s, cleanYear));
     keys.forEach((k) => {
       lastPushedClientTsMap.set(k, timestamp);
       inFlightPushCountMap.set(k, (inFlightPushCountMap.get(k) || 0) + 1);
@@ -581,6 +720,7 @@ export function pushSlicesBatchToCloud(params: {
           datasetSlices,
           dbState,
           timestamp,
+          year: cleanYear,
         })
       )
       .finally(() => {
@@ -603,6 +743,7 @@ export function pushSlicesBatchToCloud(params: {
         slice,
         dbState,
         timestamp,
+        year: cleanYear,
       })
     );
   });
@@ -614,8 +755,10 @@ export async function pushAllLocalToCloud(params: {
   user: User;
   dbState: AppDatabase;
   forceNewTimestamp?: boolean;
+  year?: string;
 }): Promise<Record<SyncSliceKey, number>> {
   const { user, dbState, forceNewTimestamp } = params;
+  const cleanYear = normalizePklYear(params.year);
   const now = Date.now();
   const nextMap: Record<SyncSliceKey, number> = {
     siswa: dbState.lastUpdatedMap?.siswa || now,
@@ -638,12 +781,14 @@ export async function pushAllLocalToCloud(params: {
   }
 
   await ensureUserWorkspace(user);
+  await ensureYearWorkspace(user, cleanYear);
   for (const slice of ALL_SYNC_SLICES) {
     await pushSliceToCloud({
       user,
       slice,
       dbState,
       timestamp: nextMap[slice],
+      year: cleanYear,
     });
   }
 
@@ -653,6 +798,7 @@ export async function pushAllLocalToCloud(params: {
 export interface ReconcileCloudResult {
   pulledSlices: SyncSliceKey[];
   pushedSlices: SyncSliceKey[];
+  yearRulesRestricted?: boolean;
 }
 
 export async function reconcileCloudOnConnect(params: {
@@ -660,30 +806,43 @@ export async function reconcileCloudOnConnect(params: {
   getLocalDb: () => AppDatabase;
   onApplyCloudPatch: (patch: CloudSyncPatch) => void;
   forceFromServer?: boolean;
+  year?: string;
 }): Promise<ReconcileCloudResult> {
   const { user, getLocalDb, onApplyCloudPatch, forceFromServer } = params;
+  const cleanYear = normalizePklYear(params.year);
+  const isLegacy = isLegacyPrimaryYear(cleanYear);
   const uid = user.uid;
+  const prefix = getWorkspacePathPrefix(uid, cleanYear);
 
   await ensureUserWorkspace(user);
+  if (!isLegacy) {
+    const allowed = await ensureYearWorkspace(user, cleanYear);
+    if (!allowed) {
+      return { pulledSlices: [], pushedSlices: [], yearRulesRestricted: true };
+    }
+  }
 
-  const datasetsPath = `users/${uid}/datasets`;
-  const settingsPath = `users/${uid}/settings/school`;
-  const assetsPath = `users/${uid}/assets/media`;
+  const datasetsPath = `${prefix}/datasets`;
+  const settingsPath = `${prefix}/settings/school`;
+  const assetsPath = `${prefix}/assets/media`;
+  const letterPrefsPath = `${prefix}/settings/letter_preferences`;
 
   const datasetDocsMap = new Map<string, Record<string, unknown>>();
   try {
-    const snap = await fetchDocsSmart(collection(db, 'users', uid, 'datasets'), forceFromServer);
+    const snap = await fetchDocsSmart(getDatasetsCollectionRef(uid, cleanYear), forceFromServer);
     snap.forEach((d) => {
       datasetDocsMap.set(d.id, d.data() as Record<string, unknown>);
     });
   } catch (error) {
     if (isPermissionDeniedError(error)) {
-      // Fallback per-document read if collection list is restricted (e.g. partial rule rollout on live project)
+      if (!isLegacy) {
+        return { pulledSlices: [], pushedSlices: [], yearRulesRestricted: true };
+      }
       await Promise.all(
         DATASET_KEYS.map(async (key) => {
           try {
             const docSnap = await fetchDocSmart(
-              doc(db, 'users', uid, 'datasets', key),
+              getDatasetDocRef(uid, key, cleanYear),
               forceFromServer
             );
             if (docSnap.exists()) {
@@ -703,31 +862,30 @@ export async function reconcileCloudOnConnect(params: {
 
   let settingsCloud: Record<string, unknown> | null = null;
   try {
-    const sSnap = await fetchDocSmart(
-      doc(db, 'users', uid, 'settings', 'school'),
-      forceFromServer
-    );
+    const sSnap = await fetchDocSmart(getSettingsDocRef(uid, 'school', cleanYear), forceFromServer);
     if (sSnap.exists()) settingsCloud = sSnap.data() as Record<string, unknown>;
   } catch (error) {
+    if (!isLegacy && isPermissionDeniedError(error)) {
+      return { pulledSlices: [], pushedSlices: [], yearRulesRestricted: true };
+    }
     handleFirestoreError(error, OperationType.GET, settingsPath);
   }
 
   let assetsCloud: Record<string, unknown> | null = null;
   try {
-    const aSnap = await fetchDocSmart(
-      doc(db, 'users', uid, 'assets', 'media'),
-      forceFromServer
-    );
+    const aSnap = await fetchDocSmart(getAssetsDocRef(uid, cleanYear), forceFromServer);
     if (aSnap.exists()) assetsCloud = aSnap.data() as Record<string, unknown>;
   } catch (error) {
+    if (!isLegacy && isPermissionDeniedError(error)) {
+      return { pulledSlices: [], pushedSlices: [], yearRulesRestricted: true };
+    }
     handleFirestoreError(error, OperationType.GET, assetsPath);
   }
 
   let letterPrefsCloud: Record<string, unknown> | null = null;
-  const letterPrefsPath = `users/${uid}/settings/letter_preferences`;
   try {
     const lpSnap = await fetchDocSmart(
-      doc(db, 'users', uid, 'settings', 'letter_preferences'),
+      getSettingsDocRef(uid, 'letter_preferences', cleanYear),
       forceFromServer
     );
     if (lpSnap.exists()) letterPrefsCloud = lpSnap.data() as Record<string, unknown>;
@@ -756,7 +914,7 @@ export async function reconcileCloudOnConnect(params: {
     const serverMs = getTimestampMillis(docData.updatedAt);
     const effectiveTs = Math.max(clientTs, serverMs);
     if (serverMs > 0) {
-      const k = sliceKey(uid, slice);
+      const k = sliceKey(uid, slice, cleanYear);
       lastServerUpdatedAtMap.set(k, Math.max(lastServerUpdatedAtMap.get(k) || 0, serverMs));
     }
     if (effectiveTs > 0 && (!latestCloudEdit || effectiveTs >= latestCloudEdit.updatedAt)) {
@@ -769,9 +927,10 @@ export async function reconcileCloudOnConnect(params: {
   };
 
   for (const key of DATASET_KEYS) {
-    const k = sliceKey(uid, key);
+    const k = sliceKey(uid, key, cleanYear);
     const prevKnownServerMs = lastServerUpdatedAtMap.get(k) || 0;
     const localTs = Number(localDb.lastUpdatedMap?.[key] || 0);
+    const localItems = localDb[key] || [];
     const cloudDoc = datasetDocsMap.get(key);
     const cloudTs = Number(cloudDoc?.last_updated || 0);
     const cloudServerMs = getTimestampMillis(cloudDoc?.updatedAt);
@@ -780,7 +939,7 @@ export async function reconcileCloudOnConnect(params: {
     const serverHasNewerCommit =
       Boolean(forceFromServer) &&
       cloudServerMs > prevKnownServerMs &&
-      getInFlightCount(uid, key) === 0;
+      getInFlightCount(uid, key, cleanYear) === 0;
 
     if (
       cloudDoc &&
@@ -791,7 +950,10 @@ export async function reconcileCloudOnConnect(params: {
       (datasetsPatch as Record<DatasetKey, unknown[]>)[key] = cloudDoc.items;
       nextTimestamps[key] = appliedTs;
       updatedSlices.push(key);
-    } else if (!cloudDoc || (localTs > cloudTs && !serverHasNewerCommit)) {
+    } else if (
+      (!cloudDoc && (isLegacy || localTs > 0 || localItems.length > 0)) ||
+      (cloudDoc && localTs > cloudTs && !serverHasNewerCommit)
+    ) {
       const uploadTs = localTs > 0 ? localTs : Date.now();
       nextTimestamps[key] = uploadTs;
       toUpload.push({ slice: key, ts: uploadTs });
@@ -799,7 +961,7 @@ export async function reconcileCloudOnConnect(params: {
   }
 
   // Settings slice
-  const settingsKnownServerMs = lastServerUpdatedAtMap.get(sliceKey(uid, 'settings')) || 0;
+  const settingsKnownServerMs = lastServerUpdatedAtMap.get(sliceKey(uid, 'settings', cleanYear)) || 0;
   const localSettingsTs = Number(localDb.lastUpdatedMap?.settings || 0);
   const cloudSettingsTs = Number(settingsCloud?.last_updated || 0);
   const cloudSettingsServerMs = getTimestampMillis(settingsCloud?.updatedAt);
@@ -807,7 +969,7 @@ export async function reconcileCloudOnConnect(params: {
   const settingsServerNewer =
     Boolean(forceFromServer) &&
     cloudSettingsServerMs > settingsKnownServerMs &&
-    getInFlightCount(uid, 'settings') === 0;
+    getInFlightCount(uid, 'settings', cleanYear) === 0;
 
   if (
     settingsCloud &&
@@ -815,9 +977,11 @@ export async function reconcileCloudOnConnect(params: {
       (localSettingsTs === 0 && cloudSettingsServerMs > 0) ||
       settingsServerNewer)
   ) {
+    const extracted = extractSettingsPatch(settingsCloud);
     settingsPatch = {
       ...(settingsPatch || {}),
-      ...extractSettingsPatch(settingsCloud),
+      ...extracted,
+      ...(isLegacy ? {} : { tahunPkl: cleanYear }),
     };
     nextTimestamps.settings = Math.max(
       cloudSettingsTs,
@@ -826,14 +990,17 @@ export async function reconcileCloudOnConnect(params: {
       1
     );
     updatedSlices.push('settings');
-  } else if (!settingsCloud || (localSettingsTs > cloudSettingsTs && !settingsServerNewer)) {
+  } else if (
+    (!settingsCloud && (isLegacy || localSettingsTs > 0)) ||
+    (settingsCloud && localSettingsTs > cloudSettingsTs && !settingsServerNewer)
+  ) {
     const uploadTs = localSettingsTs > 0 ? localSettingsTs : Date.now();
     nextTimestamps.settings = uploadTs;
     toUpload.push({ slice: 'settings', ts: uploadTs });
   }
 
   // Assets slice
-  const assetsKnownServerMs = lastServerUpdatedAtMap.get(sliceKey(uid, 'assets')) || 0;
+  const assetsKnownServerMs = lastServerUpdatedAtMap.get(sliceKey(uid, 'assets', cleanYear)) || 0;
   const localAssetsTs = Number(localDb.lastUpdatedMap?.assets || 0);
   const cloudAssetsTs = Number(assetsCloud?.last_updated || 0);
   const cloudAssetsServerMs = getTimestampMillis(assetsCloud?.updatedAt);
@@ -841,7 +1008,7 @@ export async function reconcileCloudOnConnect(params: {
   const assetsServerNewer =
     Boolean(forceFromServer) &&
     cloudAssetsServerMs > assetsKnownServerMs &&
-    getInFlightCount(uid, 'assets') === 0;
+    getInFlightCount(uid, 'assets', cleanYear) === 0;
 
   if (
     assetsCloud &&
@@ -862,14 +1029,17 @@ export async function reconcileCloudOnConnect(params: {
       1
     );
     updatedSlices.push('assets');
-  } else if (!assetsCloud || (localAssetsTs > cloudAssetsTs && !assetsServerNewer)) {
+  } else if (
+    (!assetsCloud && (isLegacy || localAssetsTs > 0)) ||
+    (assetsCloud && localAssetsTs > cloudAssetsTs && !assetsServerNewer)
+  ) {
     const uploadTs = localAssetsTs > 0 ? localAssetsTs : Date.now();
     nextTimestamps.assets = uploadTs;
     toUpload.push({ slice: 'assets', ts: uploadTs });
   }
 
-  // Letter Preferences slice (custom default Pengantar narrative)
-  const lpKnownServerMs = lastServerUpdatedAtMap.get(sliceKey(uid, 'letterPrefs')) || 0;
+  // Letter Preferences slice
+  const lpKnownServerMs = lastServerUpdatedAtMap.get(sliceKey(uid, 'letterPrefs', cleanYear)) || 0;
   const localLpTs = Number(
     localDb.lastUpdatedMap?.letterPrefs || localDb.letterPrefs?.updatedAt || 0
   );
@@ -879,7 +1049,7 @@ export async function reconcileCloudOnConnect(params: {
   const lpServerNewer =
     Boolean(forceFromServer) &&
     cloudLpServerMs > lpKnownServerMs &&
-    getInFlightCount(uid, 'letterPrefs') === 0;
+    getInFlightCount(uid, 'letterPrefs', cleanYear) === 0;
 
   if (
     letterPrefsCloud &&
@@ -898,7 +1068,7 @@ export async function reconcileCloudOnConnect(params: {
       defaultPengantarNarasi: syncedNarasi,
       updatedAt: appliedTs,
     };
-    saveStoredDefaultPengantarNarasi(syncedNarasi, appliedTs);
+    saveStoredDefaultPengantarNarasi(syncedNarasi, appliedTs, cleanYear);
     nextTimestamps.letterPrefs = appliedTs;
     updatedSlices.push('letterPrefs');
   } else if (
@@ -934,6 +1104,7 @@ export async function reconcileCloudOnConnect(params: {
       slice: item.slice,
       dbState: localDb,
       timestamp: item.ts,
+      year: cleanYear,
     });
   }
 
@@ -949,9 +1120,13 @@ export function subscribeCloudWorkspace(params: {
   onApplyCloudPatch: (patch: CloudSyncPatch) => void;
   onSyncActivity?: (activity: { timestamp: number; editInfo?: LastEditInfo }) => void;
   onSyncError?: (message: string) => void;
+  year?: string;
 }): () => void {
   const { user, getLocalDb, onApplyCloudPatch, onSyncActivity, onSyncError } = params;
+  const cleanYear = normalizePklYear(params.year);
+  const isLegacy = isLegacyPrimaryYear(cleanYear);
   const uid = user.uid;
+  const prefix = getWorkspacePathPrefix(uid, cleanYear);
 
   const processDatasetDoc = (
     key: DatasetKey,
@@ -963,7 +1138,7 @@ export function subscribeCloudWorkspace(params: {
     editInfo?: LastEditInfo;
     ackedOwnWrite?: boolean;
   } => {
-    const k = sliceKey(uid, key);
+    const k = sliceKey(uid, key, cleanYear);
     const cloudTs = Number(data?.last_updated || 0);
     const serverMs = getTimestampMillis(data?.updatedAt);
     const updatedBy = String(data?.updatedByEmail || user.email || 'Admin PKL');
@@ -987,12 +1162,11 @@ export function subscribeCloudWorkspace(params: {
           }
         : undefined;
 
-    // Own write confirmation from server: update server timestamp baseline without overwriting
     if (cloudTs > 0 && cloudTs === lastPushedTs) {
       return { ackedOwnWrite: true, editInfo };
     }
 
-    if (getInFlightCount(uid, key) > 0) {
+    if (getInFlightCount(uid, key, cleanYear) > 0) {
       return {};
     }
 
@@ -1020,9 +1194,9 @@ export function subscribeCloudWorkspace(params: {
   const attachPerDocDatasetListeners = () => {
     if (disposed || perDocUnsubs.length > 0) return;
     DATASET_KEYS.forEach((key) => {
-      const docPath = `users/${uid}/datasets/${key}`;
+      const docPath = `${prefix}/datasets/${key}`;
       const unsub = onSnapshot(
-        doc(db, 'users', uid, 'datasets', key),
+        getDatasetDocRef(uid, key, cleanYear),
         (docSnap) => {
           if (!docSnap.exists()) return;
           const res = processDatasetDoc(key, docSnap.data(), docSnap.metadata.hasPendingWrites);
@@ -1040,7 +1214,7 @@ export function subscribeCloudWorkspace(params: {
           }
         },
         (error) => {
-          if (key === 'ploting' && isPermissionDeniedError(error)) {
+          if ((key === 'ploting' || !isLegacy) && isPermissionDeniedError(error)) {
             return;
           }
           const info = reportFirestoreError(error, OperationType.GET, docPath);
@@ -1051,9 +1225,9 @@ export function subscribeCloudWorkspace(params: {
     });
   };
 
-  const datasetsPath = `users/${uid}/datasets`;
+  const datasetsPath = `${prefix}/datasets`;
   unsubDatasetsPrimary = onSnapshot(
-    collection(db, 'users', uid, 'datasets'),
+    getDatasetsCollectionRef(uid, cleanYear),
     (snapshot) => {
       const datasetsPatch: Partial<Pick<AppDatabase, DatasetKey>> = {};
       const nextTs: Partial<Record<SyncSliceKey, number>> = {};
@@ -1092,6 +1266,7 @@ export function subscribeCloudWorkspace(params: {
     },
     (error) => {
       if (isPermissionDeniedError(error)) {
+        if (!isLegacy) return;
         attachPerDocDatasetListeners();
         return;
       }
@@ -1100,12 +1275,12 @@ export function subscribeCloudWorkspace(params: {
     }
   );
 
-  const settingsPath = `users/${uid}/settings/school`;
+  const settingsPath = `${prefix}/settings/school`;
   const unsubSettings = onSnapshot(
-    doc(db, 'users', uid, 'settings', 'school'),
+    getSettingsDocRef(uid, 'school', cleanYear),
     (docSnap) => {
       if (!docSnap.exists() || docSnap.metadata.hasPendingWrites) return;
-      const k = sliceKey(uid, 'settings');
+      const k = sliceKey(uid, 'settings', cleanYear);
       const data = docSnap.data();
       const cloudTs = Number(data?.last_updated || 0);
       const serverMs = getTimestampMillis(data?.updatedAt);
@@ -1126,7 +1301,7 @@ export function subscribeCloudWorkspace(params: {
         onSyncActivity?.({ timestamp: Date.now(), editInfo });
         return;
       }
-      if (getInFlightCount(uid, 'settings') > 0) return;
+      if (getInFlightCount(uid, 'settings', cleanYear) > 0) return;
 
       const localDb = getLocalDb();
       const localTs = Number(localDb.lastUpdatedMap?.settings || 0);
@@ -1136,7 +1311,10 @@ export function subscribeCloudWorkspace(params: {
       if (isNewerByClient || isNewerByServer) {
         const appliedTs = Math.max(cloudTs, localTs + 1);
         onApplyCloudPatch({
-          settingsPatch: extractSettingsPatch(data),
+          settingsPatch: {
+            ...extractSettingsPatch(data),
+            ...(isLegacy ? {} : { tahunPkl: cleanYear }),
+          },
           timestamps: { settings: appliedTs },
           lastEditInfo: editInfo,
           isRemote: true,
@@ -1146,17 +1324,18 @@ export function subscribeCloudWorkspace(params: {
       }
     },
     (error) => {
+      if (!isLegacy && isPermissionDeniedError(error)) return;
       const info = reportFirestoreError(error, OperationType.GET, settingsPath);
       onSyncError?.(info.error);
     }
   );
 
-  const assetsPath = `users/${uid}/assets/media`;
+  const assetsPath = `${prefix}/assets/media`;
   const unsubAssets = onSnapshot(
-    doc(db, 'users', uid, 'assets', 'media'),
+    getAssetsDocRef(uid, cleanYear),
     (docSnap) => {
       if (!docSnap.exists() || docSnap.metadata.hasPendingWrites) return;
-      const k = sliceKey(uid, 'assets');
+      const k = sliceKey(uid, 'assets', cleanYear);
       const data = docSnap.data();
       const cloudTs = Number(data?.last_updated || 0);
       const serverMs = getTimestampMillis(data?.updatedAt);
@@ -1177,7 +1356,7 @@ export function subscribeCloudWorkspace(params: {
         onSyncActivity?.({ timestamp: Date.now(), editInfo });
         return;
       }
-      if (getInFlightCount(uid, 'assets') > 0) return;
+      if (getInFlightCount(uid, 'assets', cleanYear) > 0) return;
 
       const localDb = getLocalDb();
       const localTs = Number(localDb.lastUpdatedMap?.assets || 0);
@@ -1201,17 +1380,18 @@ export function subscribeCloudWorkspace(params: {
       }
     },
     (error) => {
+      if (!isLegacy && isPermissionDeniedError(error)) return;
       const info = reportFirestoreError(error, OperationType.GET, assetsPath);
       onSyncError?.(info.error);
     }
   );
 
-  const letterPrefsPath = `users/${uid}/settings/letter_preferences`;
+  const letterPrefsPath = `${prefix}/settings/letter_preferences`;
   const unsubLetterPrefs = onSnapshot(
-    doc(db, 'users', uid, 'settings', 'letter_preferences'),
+    getSettingsDocRef(uid, 'letter_preferences', cleanYear),
     (docSnap) => {
       if (!docSnap.exists() || docSnap.metadata.hasPendingWrites) return;
-      const k = sliceKey(uid, 'letterPrefs');
+      const k = sliceKey(uid, 'letterPrefs', cleanYear);
       const data = docSnap.data();
       const cloudTs = Number(data?.last_updated || 0);
       const serverMs = getTimestampMillis(data?.updatedAt);
@@ -1232,7 +1412,7 @@ export function subscribeCloudWorkspace(params: {
         onSyncActivity?.({ timestamp: Date.now(), editInfo });
         return;
       }
-      if (getInFlightCount(uid, 'letterPrefs') > 0) return;
+      if (getInFlightCount(uid, 'letterPrefs', cleanYear) > 0) return;
 
       const localDb = getLocalDb();
       const localTs = Number(
@@ -1244,7 +1424,7 @@ export function subscribeCloudWorkspace(params: {
       if (isNewerByClient || isNewerByServer) {
         const appliedTs = Math.max(cloudTs, localTs + 1);
         const syncedNarasi = String(data.defaultPengantarNarasi ?? '');
-        saveStoredDefaultPengantarNarasi(syncedNarasi, appliedTs);
+        saveStoredDefaultPengantarNarasi(syncedNarasi, appliedTs, cleanYear);
         onApplyCloudPatch({
           letterPrefsPatch: {
             defaultPengantarNarasi: syncedNarasi,
@@ -1274,5 +1454,125 @@ export function subscribeCloudWorkspace(params: {
     unsubSettings();
     unsubAssets();
     unsubLetterPrefs();
+  };
+}
+
+/**
+ * Fetches live status & counts for every year card on the Login Gate & Year Selector portal.
+ */
+export async function fetchCloudYearSummaries(
+  user: User,
+  years: string[]
+): Promise<{
+  summaries: Record<string, YearWorkspaceSummary>;
+  discoveredYears: string[];
+}> {
+  const uid = user.uid;
+  const discoveredSet = new Set<string>(years.map((y) => normalizePklYear(y)));
+
+  // Discover any custom year workspaces created on other devices
+  try {
+    const yearsSnap = await getDocs(collection(db, 'users', uid, 'years'));
+    yearsSnap.forEach((d) => {
+      const m = /^tahun_(\d{4})$/.exec(d.id);
+      if (m) discoveredSet.add(m[1]);
+    });
+  } catch {
+    // Ignore if /years collection is not yet populated or restricted by rules
+  }
+
+  const allYears = Array.from(discoveredSet).sort();
+  const summaries: Record<string, YearWorkspaceSummary> = {};
+
+  await Promise.all(
+    allYears.map(async (year) => {
+      const localSummary = await readLocalYearSummary(year);
+      try {
+        const snap = await getDocs(getDatasetsCollectionRef(uid, year));
+        if (snap.empty) {
+          summaries[year] = localSummary;
+          return;
+        }
+        let siswaCount = 0;
+        let dudiCount = 0;
+        let suratCount = 0;
+        let plotingCount = 0;
+        snap.forEach((d) => {
+          const items = d.data()?.items;
+          const len = Array.isArray(items) ? items.length : 0;
+          if (d.id === 'siswa') siswaCount = len;
+          if (d.id === 'dudi') dudiCount = len;
+          if (d.id === 'surat') suratCount = len;
+          if (d.id === 'ploting') plotingCount = len;
+        });
+        const cloudHasData =
+          siswaCount > 0 || dudiCount > 0 || suratCount > 0 || plotingCount > 0;
+        if (cloudHasData) {
+          summaries[year] = {
+            year,
+            siswaCount,
+            dudiCount,
+            suratCount,
+            plotingCount,
+            hasData: true,
+            source: 'cloud',
+          };
+        } else {
+          summaries[year] = localSummary;
+        }
+      } catch {
+        summaries[year] = localSummary;
+      }
+    })
+  );
+
+  return { summaries, discoveredYears: allYears };
+}
+
+/**
+ * Fetches Master DUDI, Program Keahlian, and CQ/Jabatan from Year 2027 (Cloud first, fallback local)
+ * for one-click copying into a new year workspace (2028, 2029, etc.).
+ */
+export async function fetchMasterTemplateFromYear2027(user: User | null): Promise<{
+  dudi: Dudi[];
+  programKeahlianList: ProgramKeahlianItem[];
+  cqList: CqJabatanItem[];
+  source: 'cloud' | 'local';
+}> {
+  if (user) {
+    try {
+      const [dudiSnap, pkSnap, cqSnap] = await Promise.all([
+        getDoc(getDatasetDocRef(user.uid, 'dudi', LEGACY_PRIMARY_YEAR)),
+        getDoc(getDatasetDocRef(user.uid, 'programKeahlianList', LEGACY_PRIMARY_YEAR)),
+        getDoc(getDatasetDocRef(user.uid, 'cqList', LEGACY_PRIMARY_YEAR)),
+      ]);
+      const cloudDudi = dudiSnap.exists() && Array.isArray(dudiSnap.data()?.items)
+        ? (dudiSnap.data().items as Dudi[])
+        : [];
+      const cloudPk = pkSnap.exists() && Array.isArray(pkSnap.data()?.items)
+        ? (pkSnap.data().items as ProgramKeahlianItem[])
+        : [];
+      const cloudCq = cqSnap.exists() && Array.isArray(cqSnap.data()?.items)
+        ? (cqSnap.data().items as CqJabatanItem[])
+        : [];
+      if (cloudDudi.length > 0 || cloudPk.length > 0 || cloudCq.length > 0) {
+        return {
+          dudi: cloudDudi,
+          programKeahlianList: cloudPk,
+          cqList: cloudCq,
+          source: 'cloud',
+        };
+      }
+    } catch {
+      // Fallback to local 2027 database below
+    }
+  }
+
+  const local2027 = await loadDatabase(LEGACY_PRIMARY_YEAR);
+  return {
+    dudi: local2027.dudi || [],
+    programKeahlianList: local2027.programKeahlianList || [],
+    cqList: local2027.cqList || [],
+    source: 'local',
   };
 }
